@@ -1,0 +1,520 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Flame,
+  Clock,
+  Sparkles,
+  FileQuestion,
+  TrendingUp,
+  Check,
+  Calendar,
+} from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import {
+  getDashboardSummary,
+  updateAssignmentStatus,
+} from "@/lib/starter-data";
+import type { DashboardSummary, AssignmentStatus } from "@/types/dashboard";
+import { ProgressTrackingChart } from "@/components/dashboard/progress-tracking-chart";
+import { LearningStrengthsWeaknesses } from "@/components/dashboard/learning-strengths-weaknesses";
+import { PageTransition } from "@/components/layout/page-transition";
+import { emptyDashboardSummary } from "@/lib/services/dashboard-aggregation";
+import { formatStudyDuration } from "@/lib/format-study-duration";
+import { getStableSubjectColor } from "@/lib/ui/subject-color";
+import {
+  getTemporaryDashboardSummary,
+  isTemporaryDashboardEnabled,
+  TEMPORARY_DASHBOARD_USER_ID,
+  updateTemporaryAssignmentStatus,
+} from "@/lib/services/temporary-dashboard";
+
+function AnimatedStat({
+  value,
+  suffix = "",
+  decimals = 0,
+  formatter,
+}: {
+  value: number;
+  suffix?: string;
+  decimals?: number;
+  formatter?: (value: number) => string;
+}) {
+  const [val, setVal] = useState(value);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) {
+      const id = requestAnimationFrame(() => setVal(value));
+      return () => cancelAnimationFrame(id);
+    }
+
+    let startTime: number | null = null;
+    let frameId: number;
+
+    const step = (timestamp: number) => {
+      if (!startTime) startTime = timestamp;
+      const progress = Math.min((timestamp - startTime) / 850, 1);
+      // easeOutCubic: 1 - Math.pow(1 - progress, 3)
+      const ease = 1 - Math.pow(1 - progress, 3);
+      const current = ease * value;
+      setVal(decimals > 0 ? parseFloat(current.toFixed(decimals)) : Math.round(current));
+
+      if (progress < 1) {
+        frameId = requestAnimationFrame(step);
+      } else {
+        setVal(value);
+      }
+    };
+
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  }, [value, decimals]);
+
+  return (
+    <span className="tabular-nums">
+      {formatter ? formatter(val) : `${decimals > 0 ? val.toFixed(decimals) : val}${suffix}`}
+    </span>
+  );
+}
+
+export default function DashboardPage() {
+  const { user, session } = useAuth();
+  const useRemoteDashboard = Boolean(user?.id && session?.access_token);
+  const useTempDashboard = isTemporaryDashboardEnabled && !useRemoteDashboard;
+  const [summary, setSummary] = useState<DashboardSummary>(() => useTempDashboard
+    ? emptyDashboardSummary(TEMPORARY_DASHBOARD_USER_ID)
+    : user?.id ? emptyDashboardSummary(user.id) : getDashboardSummary());
+
+  useEffect(() => {
+    if (useTempDashboard) {
+      let cancelled = false;
+      void getTemporaryDashboardSummary().then((nextSummary) => { if (!cancelled) setSummary(nextSummary); });
+      return () => { cancelled = true; };
+    }
+    if (!user?.id || !session?.access_token) {
+      return;
+    }
+    let cancelled = false;
+    void fetch("/api/dashboard", { headers: { Authorization: `Bearer ${session.access_token}` } })
+      .then(async (response) => response.ok ? response.json() as Promise<{ summary: DashboardSummary }> : null)
+      .then((data) => { if (!cancelled && data?.summary?.userId === user.id) setSummary(data.summary); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [user?.id, session?.access_token, useTempDashboard]);
+
+  // Listen to cross-section store mutations (batched with rAF to prevent event-storm lag)
+  useEffect(() => {
+    let frameId: number | null = null;
+    const refresh = () => {
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        if (useTempDashboard) {
+          void getTemporaryDashboardSummary().then(setSummary);
+        } else if (user?.id && session?.access_token) {
+          void fetch("/api/dashboard", { headers: { Authorization: `Bearer ${session.access_token}` } })
+            .then(async (response) => response.ok ? response.json() as Promise<{ summary: DashboardSummary }> : null)
+            .then((data) => { if (data?.summary?.userId === user.id) setSummary(data.summary); })
+            .catch(() => undefined);
+        } else {
+          setSummary(getDashboardSummary());
+        }
+        frameId = null;
+      });
+    };
+    window.addEventListener("comega_data_initialized", refresh);
+    window.addEventListener("comega_subjects_updated", refresh);
+    window.addEventListener("comega_documents_updated", refresh);
+    window.addEventListener("comega_assignments_updated", refresh);
+    window.addEventListener("comega_outputs_updated", refresh);
+    window.addEventListener("comega_attempts_updated", refresh);
+    window.addEventListener("comega_activities_updated", refresh);
+    window.addEventListener("comega:temporary-dashboard-updated", refresh);
+    return () => {
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      window.removeEventListener("comega_data_initialized", refresh);
+      window.removeEventListener("comega_subjects_updated", refresh);
+      window.removeEventListener("comega_documents_updated", refresh);
+      window.removeEventListener("comega_assignments_updated", refresh);
+      window.removeEventListener("comega_outputs_updated", refresh);
+      window.removeEventListener("comega_attempts_updated", refresh);
+      window.removeEventListener("comega_activities_updated", refresh);
+      window.removeEventListener("comega:temporary-dashboard-updated", refresh);
+    };
+  }, [user?.id, session?.access_token, useTempDashboard]);
+
+  const {
+    totalStudyHoursThisWeek,
+    averageQuizScore,
+    documentsIndexed,
+    topicSignals,
+    recentActivities,
+    nextActions,
+    assignments = [],
+    progressDataset,
+    subjectProgress = [],
+    studyStreakDays = 0,
+    learningInsights,
+  } = summary;
+
+  const displayName = useTempDashboard
+    ? "Akshit"
+    : user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split("@")[0] || "Akshit";
+
+  const pendingAssignmentsCount = assignments.filter((a) => a.status !== "completed").length;
+
+  const handleToggleAssignment = (id: string, currentStatus: AssignmentStatus) => {
+    const nextStatus = currentStatus === "completed" ? "pending" : "completed";
+    if (useTempDashboard) {
+      updateTemporaryAssignmentStatus(id, nextStatus);
+      void getTemporaryDashboardSummary().then(setSummary);
+      return;
+    }
+    updateAssignmentStatus(id, nextStatus);
+    setSummary(getDashboardSummary());
+  };
+
+  return (
+    <PageTransition>
+      <div className="app-page font-sans max-w-5xl">
+        {/* ── 1. Welcome Banner ── */}
+        <div className="relative overflow-hidden p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#1b1b1b] border border-white/[0.08] shadow-sm flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4 transition-colors duration-200 hover:border-white/[0.16]">
+          {/* Animated dark-blue → pink gradient, contained inside this box. */}
+          <div aria-hidden className="dashboard-aurora pointer-events-none absolute inset-0">
+            <span className="dashboard-aurora-blob dashboard-aurora-pink -right-[20%] -top-[12%] h-[160%] w-[92%]" />
+          </div>
+          {/* Dark core so the copy stays readable over the glow. */}
+          <div aria-hidden className="dashboard-aurora-veil pointer-events-none absolute inset-0" />
+          <div className="relative min-w-0 space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 px-2 py-px rounded-[8px] bg-[#55C98A]/10 border border-[#55C98A]/20 text-[#55C98A] text-[11px] font-medium transition-transform duration-200 hover:scale-[1.03] cursor-default">
+              <Flame className="w-3 h-3 fill-[#55C98A] animate-streak-pop" />
+              <span>{useTempDashboard ? `Test data · ${studyStreakDays}-day streak` : studyStreakDays > 0 ? `${studyStreakDays}-day study streak` : "Start a study streak"}</span>
+            </div>
+            <h1 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[#E5E5E5] leading-tight">
+              Welcome back, {displayName}
+            </h1>
+            <p className="text-[13px] text-[#A1A1AA] font-normal">
+              {pendingAssignmentsCount > 0
+                ? `You have ${pendingAssignmentsCount} upcoming ${
+                    pendingAssignmentsCount === 1 ? "assignment" : "assignments"
+                  } and ${documentsIndexed} study ${
+                    documentsIndexed === 1 ? "file" : "files"
+                  } indexed.`
+                : `All caught up! You have ${documentsIndexed} study ${
+                    documentsIndexed === 1 ? "file" : "files"
+                  } ready in your library.`}
+            </p>
+          </div>
+
+          <div className="relative flex items-center gap-2.5 shrink-0">
+            <Link
+              href="/tutor"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#579BFF] animate-ai-tutor-sparkle" />
+              Comega AI
+            </Link>
+            <Link
+              href="/assessment"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium transition-all duration-200 active:scale-95"
+            >
+              <FileQuestion className="w-3.5 h-3.5 text-[#E5E5E5]" />
+              Practice Quiz
+            </Link>
+          </div>
+        </div>
+
+        {/* ── 2. KPI Stats Grid ── */}
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] shadow-sm flex flex-col justify-between group overflow-hidden">
+            <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
+              <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0" title="Average Score">
+                <span className="hidden sm:inline">Average Score</span>
+                <span className="sm:hidden">Avg Score</span>
+              </span>
+              <TrendingUp className="w-4 h-4 text-[#55C98A] stroke-[1.35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
+            </div>
+            <div className="mt-2 sm:mt-2.5 min-w-0">
+              <span className="text-[20px] sm:text-[24px] font-semibold text-[#E5E5E5] tracking-tight tabular-nums block">
+                <AnimatedStat value={averageQuizScore} suffix="%" />
+              </span>
+              <span className="text-[10px] sm:text-[11px] text-[#71717A] block mt-0.5 font-normal truncate" title={averageQuizScore > 0 ? "Across completed quizzes" : "No quiz attempts yet"}>
+                <span className="hidden sm:inline">{averageQuizScore > 0 ? "Across completed quizzes" : "No quiz attempts yet"}</span>
+                <span className="sm:hidden">{averageQuizScore > 0 ? "Completed quizzes" : "No quizzes yet"}</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] shadow-sm flex flex-col justify-between group overflow-hidden">
+            <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
+              <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0">Study Time</span>
+              <Clock className="w-4 h-4 text-[#579BFF] stroke-[1.35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
+            </div>
+            <div className="mt-2 sm:mt-2.5 min-w-0">
+              <span className="text-[20px] sm:text-[24px] font-semibold text-[#E5E5E5] tracking-tight tabular-nums block">
+                <AnimatedStat value={Math.round(totalStudyHoursThisWeek * 3600)} formatter={formatStudyDuration} />
+              </span>
+              <span className="text-[10px] sm:text-[11px] text-[#71717A] block mt-0.5 font-normal truncate">This week</span>
+            </div>
+          </div>
+
+          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] shadow-sm flex flex-col justify-between group overflow-hidden">
+            <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
+              <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0">Study Files</span>
+              <BookOpen className="w-4 h-4 text-[#D97757] stroke-[1.35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
+            </div>
+            <div className="mt-2 sm:mt-2.5 min-w-0">
+              <span className="text-[20px] sm:text-[24px] font-semibold text-[#E5E5E5] tracking-tight tabular-nums block">
+                <AnimatedStat value={documentsIndexed} />
+              </span>
+              <span className="text-[10px] sm:text-[11px] text-[#71717A] block mt-0.5 font-normal truncate" title="Indexed documents">
+                <span className="hidden sm:inline">Indexed documents</span>
+                <span className="sm:hidden">Indexed files</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* ── 3. Student Progress Tracking Graph Section ── */}
+        <ProgressTrackingChart dataset={progressDataset} subjectProgress={subjectProgress} />
+
+        {subjectProgress.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">Subject Progress</h2>
+              {useTempDashboard && <span className="text-[11px] text-[#71717A]">Temporary session data</span>}
+            </div>
+            <div className="rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
+              {subjectProgress.map((subject) => {
+                // Each subject keeps its own color; never fall back to one shared blue.
+                const subjectColor = subject.subjectColor
+                  || getStableSubjectColor(subject.subjectId, subject.subjectTitle);
+                return (
+                <div key={subject.subjectId} className="p-4 sm:p-4.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="font-medium text-[#E5E5E5] truncate text-[13px] sm:text-[14px]">{subject.subjectTitle}</span>
+                    <span className="text-[11px] text-[#A1A1AA] tabular-nums shrink-0">{formatStudyDuration(subject.activeStudyHours * 3600)} active</span>
+                  </div>
+                  <div className="w-full bg-[#181818] h-1.5 rounded-full overflow-hidden border border-white/[0.04]" aria-label={`${subject.activitySharePercent}% of tracked subject study time`}>
+                    <div
+                      className="h-full rounded-full transition-all duration-700"
+                      style={{ width: `${subject.activitySharePercent}%`, backgroundColor: subjectColor }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] text-[#71717A]">
+                    <span>{subject.activitySharePercent}% of tracked study time</span>
+                    <span>{subject.studyFiles} files</span>
+                    {subject.averageAssessmentScore !== undefined && <span>{subject.averageAssessmentScore}% average score</span>}
+                  </div>
+                </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ── 4. Upcoming Assignments & Tasks ── */}
+        {assignments.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
+                Upcoming Assignments & Tasks
+              </h2>
+              <span className="text-[12px] text-[#71717A] font-normal">
+                {pendingAssignmentsCount} pending
+              </span>
+            </div>
+
+            <div className="rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
+              {assignments.map((assign) => {
+                const isDone = assign.status === "completed";
+                return (
+                  <div
+                    key={assign.id}
+                    className="p-4 sm:p-4.5 flex items-start justify-between gap-4 hover:bg-white/[0.02] transition-colors"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAssignment(assign.id, assign.status)}
+                        className={`mt-0.5 w-5 h-5 rounded-[6px] border flex items-center justify-center shrink-0 transition-all ${
+                          isDone
+                            ? "bg-[#55C98A] border-[#55C98A] text-[#121212]"
+                            : "border-white/20 hover:border-white/40 text-transparent"
+                        }`}
+                        title={isDone ? "Mark as pending" : "Mark as completed"}
+                        aria-label={isDone ? "Mark as pending" : "Mark as completed"}
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </button>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`text-[13px] sm:text-[14px] font-medium transition-colors ${
+                              isDone ? "line-through text-[#71717A]" : "text-[#E5E5E5]"
+                            }`}
+                          >
+                            {assign.title}
+                          </span>
+                          <span className="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-[5px] bg-[#579BFF]/10 text-[#579BFF] border border-[#579BFF]/20">
+                            {assign.subjectTitle}
+                          </span>
+                          {assign.priority === "high" && !isDone && (
+                            <span className="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-[5px] bg-[#E05252]/10 text-[#E05252] border border-[#E05252]/20">
+                              High Priority
+                            </span>
+                          )}
+                          {isDone && (
+                            <span className="text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-[5px] bg-[#55C98A]/10 text-[#55C98A] border border-[#55C98A]/20">
+                              Done
+                            </span>
+                          )}
+                        </div>
+                        <p
+                          className={`text-[12px] sm:text-[13px] mt-1 leading-relaxed ${
+                            isDone ? "text-[#52525B]" : "text-[#A1A1AA]"
+                          }`}
+                        >
+                          {assign.description}
+                        </p>
+                        <div className="flex items-center gap-2 mt-2 text-[11px] text-[#71717A]">
+                          <Calendar className="w-3 h-3" />
+                          <span>{assign.dueDate}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Link
+                      href={`/library/${assign.subjectId}`}
+                      className="text-[#A1A1AA] hover:text-[#579BFF] text-[12px] sm:text-[13px] font-medium shrink-0 flex items-center gap-1 transition-colors mt-0.5"
+                    >
+                      <span>Subject</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ── 5. Recommended Next Actions ("What's Next") ── */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
+              Recommended for You
+            </h2>
+            <span className="text-[12px] text-[#71717A] font-normal">AI Study Picks</span>
+          </div>
+
+          {nextActions.length === 0 ? (
+            <div className="app-empty-state rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] text-[#71717A] text-[13px]">
+              <p>No recommendations yet. Add subjects and study materials to receive personalized AI study picks.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {nextActions.map((action, idx) => (
+                <div
+                  key={action.id}
+                  className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 ease-out flex flex-col justify-between space-y-3 group shadow-sm hover:bg-[#282828]/80 animate-item-slide-up"
+                  style={{ animationDelay: `${idx * 100}ms` }}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-[#579BFF]/10 text-[#579BFF] border border-[#579BFF]/20 animate-badge-entrance">
+                        {action.subjectTitle}
+                      </span>
+                    </div>
+                    <h3 className="text-[14px] sm:text-[15px] font-medium text-[#E5E5E5] group-hover:text-white transition-colors leading-snug">
+                      {action.title}
+                    </h3>
+                    <p className="text-[12px] sm:text-[13px] text-[#A1A1AA] mt-1 line-clamp-2 leading-relaxed font-normal">
+                      {action.description}
+                    </p>
+                  </div>
+
+                  <div className="pt-2.5 flex items-center justify-between text-[12px] text-[#A1A1AA] border-t border-white/[0.06]">
+                    <Link
+                      href={action.href}
+                      className="text-[#A1A1AA] hover:text-[#579BFF] flex items-center gap-1.5 text-[12px] sm:text-[13px] font-medium transition-colors"
+                    >
+                      <span>{action.actionLabel}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#71717A] group-hover:text-[#579BFF] group-hover:translate-x-0.5 transition-all" />
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* ── 6. Learning Strengths & Weaknesses (CPIE Diagnostics) ── */}
+        <LearningStrengthsWeaknesses
+          insights={learningInsights}
+          fallbackTopicSignals={topicSignals}
+        />
+
+        {/* ── 7. Recent Activity ── */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
+              Recent Activity
+            </h3>
+            <span className="text-[12px] text-[#71717A] font-normal">Last 7 days</span>
+          </div>
+
+          <div className="rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
+            {recentActivities.length === 0 ? (
+              <div className="app-empty-state text-[#71717A] text-[13px]">
+                <p>No recent activity yet. Study files or complete a quiz to see your activity here.</p>
+              </div>
+            ) : (
+              recentActivities.map((act, idx) => (
+                <Link
+                  key={act.id}
+                  href={act.href}
+                  className="px-4.5 py-3.5 flex items-center justify-between hover:bg-white/[0.02] transition-colors group animate-item-slide-up"
+                  style={{ animationDelay: `${idx * 100}ms` }}
+                >
+                  <div className="flex items-center gap-3 min-w-0 pr-3">
+                    <div className="shrink-0 transition-transform duration-200 group-hover:scale-110">
+                      {act.type === "quiz_attempt" ? (
+                        <CheckCircle2 className="w-5 h-5 text-[#55C98A]" />
+                      ) : act.type === "tutor_session" ? (
+                        <Sparkles className="w-5 h-5 text-[#579BFF]" />
+                      ) : (
+                        <BookOpen className="w-5 h-5 text-[#D97757]" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] sm:text-[14px] font-medium text-[#E5E5E5] group-hover:text-white transition-colors truncate">
+                        {act.title}
+                      </div>
+                      <div className="text-[12px] text-[#A1A1AA] mt-0.5">
+                        {act.subjectTitle} • {act.timestamp}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {act.score !== undefined && (
+                      <span className="text-[11px] font-medium text-[#55C98A] bg-[#55C98A]/10 px-2 py-0.5 rounded-[6px] border border-[#55C98A]/20 tabular-nums animate-badge-entrance">
+                        {act.score}%
+                      </span>
+                    )}
+                    <ArrowRight className="w-3.5 h-3.5 text-[#71717A] group-hover:text-[#E5E5E5] group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                </Link>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    </PageTransition>
+  );
+}

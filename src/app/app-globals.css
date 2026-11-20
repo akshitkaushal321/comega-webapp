@@ -1,0 +1,1105 @@
+/* Tailwind is imported once by styles.css (loaded before this file in the root layout). */
+@theme {
+  --color-canvas: #121212;
+  --color-surface: #181818;
+  --color-surface-elevated: #242424;
+  --color-surface-hover: #282828;
+  --color-sidebar: #171717;
+  --color-border-subtle: rgba(255, 255, 255, 0.08);
+  --color-border-hover: rgba(255, 255, 255, 0.18);
+  --color-text-primary: #e5e5e5;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #71717a;
+
+  /* Purposeful Accent System (~5% Visual Emphasis) */
+  --color-accent-green: #55c98a;
+  --color-accent-blue: #579bff;
+  --color-accent-orange: #d97757;
+  --color-accent-yellow: #e8c65a;
+  --color-accent-purple: #a78bfa;
+
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Card & Element Radii Tokens */
+  --radius-card-outer: 16px;
+  --radius-card-inner: 12px;
+  --radius-btn: 10px;
+  --radius-control: 10px;
+  --radius-pill: 9999px;
+
+  /* Shared layout and interaction tokens */
+  --space-page-gutter: 16px;
+  --space-section: 24px;
+  --space-section-label: 12px;
+  --space-card-padding: 16px;
+  --duration-ui: 200ms;
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  --background: #121212;
+  --foreground: #e5e5e5;
+}
+
+body {
+  background-color: #121212;
+  color: #e5e5e5;
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  letter-spacing: -0.01em;
+}
+
+/* Shared visual primitives for workspace pages. */
+.app-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  width: 100%;
+  padding-top: 4px;
+  padding-bottom: 24px;
+}
+
+/* ── Modern, Crisp & Professional Thin Line Icon Stroke ── */
+svg.lucide {
+  stroke-width: 1.35px;
+}
+
+.workspace-main {
+  padding-inline: var(--space-page-gutter);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.app-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.app-section-label { line-height: 1.4; }
+
+.app-surface-card {
+  border-radius: var(--radius-card-outer);
+  transition-property: border-color, background-color, transform;
+  transition-duration: var(--duration-ui);
+  transition-timing-function: var(--ease-ui);
+}
+
+.app-card-padding { padding: var(--space-card-padding); }
+
+.app-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 24px;
+  border-radius: var(--radius-card-outer);
+  text-align: center;
+}
+
+.app-empty-state > :where(p, h2, h3, div) {
+  max-width: 260px;
+}
+
+.app-segmented-track {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 2px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-control);
+  background: #141414;
+}
+
+.app-segmented-option {
+  min-width: 44px;
+  min-height: 36px;
+  padding-inline: 8px;
+  border-radius: 8px;
+  transition: color var(--duration-ui) var(--ease-ui), background-color var(--duration-ui) var(--ease-ui), transform var(--duration-ui) var(--ease-ui);
+}
+
+.app-segmented-option:active,
+.app-interactive:active {
+  transform: scale(0.98);
+}
+
+.dashboard-stat-label {
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+}
+
+.app-focusable:focus-visible,
+:where(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
+/* The Tutor composer provides its own focus state on the outer surface. */
+.tutor-composer-input:focus-visible {
+  outline: none;
+  outline-offset: 0;
+}
+
+/* A quiet, consistent tactile finish for native action buttons. */
+button:not([data-instant]),
+a[class*="px-"][class*="bg-"]:not([class*="group"]) {
+  -webkit-tap-highlight-color: transparent;
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity, filter;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:not(.rounded-full),
+a[class*="px-"][class*="bg-"]:not([class*="group"]):not([class*="rounded-full"]) {
+  border-radius: 12px;
+}
+
+button:hover:not(:disabled),
+a[class*="px-"][class*="bg-"]:not([class*="group"]):hover {
+  filter: brightness(1.025);
+}
+
+button:active:not(:disabled),
+a[class*="px-"][class*="bg-"]:active {
+  transform: scale(0.98);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-surface-card,
+  .app-segmented-option,
+  .app-interactive,
+  button:not([data-instant]),
+  a[class*="px-"][class*="bg-"]:not([class*="group"]) {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  button:hover:not(:disabled),
+  a[class*="px-"][class*="bg-"]:hover { filter: none; }
+  button:active:not(:disabled),
+  a[class*="px-"][class*="bg-"]:active { transform: none; }
+}
+
+/* ─── Centralized Typography Token System (Claude-Inspired Editorial Hierarchy) ─── */
+.text-heading-page {
+  font-size: 26px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+@media (min-width: 640px) {
+  .text-heading-page {
+    font-size: 28px;
+  }
+}
+
+.text-heading-section {
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+@media (min-width: 640px) {
+  .text-heading-section {
+    font-size: 20px;
+  }
+}
+
+.text-title-card {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@media (min-width: 640px) {
+  .text-title-card {
+    font-size: 16px;
+  }
+}
+
+.text-body-base {
+  font-size: 14px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+@media (min-width: 640px) {
+  .text-body-base {
+    font-size: 15px;
+  }
+}
+
+.text-chat-content {
+  font-size: 15px;
+  line-height: 1.65;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+@media (min-width: 640px) {
+  .text-chat-content {
+    font-size: 16px;
+  }
+}
+
+.text-nav-item {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+.text-button-label {
+  font-size: 14px;
+  line-height: 1;
+  font-weight: 500;
+}
+
+.text-input-field {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+.text-meta-info {
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+@media (min-width: 640px) {
+  .text-meta-info {
+    font-size: 13px;
+  }
+}
+
+.text-caption-caps {
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@media (min-width: 640px) {
+  .text-caption-caps {
+    font-size: 12px;
+  }
+}
+
+/* ─── Eclipse Gradient Animation (Hardware-Accelerated 3D Compositing) ───
+   - Three-color atmospheric blend: purple (primary), green, pink
+   - Each layer has a slightly offset animation cycle for organic movement
+   - Offloaded strictly to GPU compositor thread (0% main thread paint)
+   ─────────────────────────────────────────────────────────────────────── */
+@keyframes eclipseFloat {
+  0%   { transform: translate3d(0, 0, 0) scale(1);        opacity: 0.90; }
+  25%  { transform: translate3d(4%, 3%, 0) scale(1.05);  opacity: 0.98; }
+  50%  { transform: translate3d(-2%, 4%, 0) scale(1.02); opacity: 0.92; }
+  75%  { transform: translate3d(-3%, -2%, 0) scale(0.97);opacity: 0.95; }
+  100% { transform: translate3d(0, 0, 0) scale(1);        opacity: 0.90; }
+}
+
+@keyframes eclipseFloatGreen {
+  0%   { transform: translate3d(0, 0, 0) scale(1);       opacity: 0.85; }
+  30%  { transform: translate3d(-3%, 5%, 0) scale(1.06); opacity: 0.95; }
+  60%  { transform: translate3d(3%, -2%, 0) scale(0.98); opacity: 0.88; }
+  100% { transform: translate3d(0, 0, 0) scale(1);       opacity: 0.85; }
+}
+
+@keyframes eclipseFloatPink {
+  0%   { transform: translate3d(0, 0, 0) scale(1);       opacity: 0.82; }
+  35%  { transform: translate3d(5%, 2%, 0) scale(1.04);  opacity: 0.92; }
+  65%  { transform: translate3d(-4%, -3%, 0) scale(0.96);opacity: 0.86; }
+  100% { transform: translate3d(0, 0, 0) scale(1);       opacity: 0.82; }
+}
+
+.animate-eclipse-glow {
+  animation: eclipseFloat 6s ease-in-out infinite;
+  will-change: transform, opacity;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.animate-eclipse-glow-green {
+  animation: eclipseFloatGreen 8s ease-in-out infinite;
+  will-change: transform, opacity;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.animate-eclipse-glow-pink {
+  animation: eclipseFloatPink 7s ease-in-out infinite;
+  will-change: transform, opacity;
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+/* ─── Dashboard Aurora Fill ──────────────────────────────────────────────
+   - A pink gradient that lives INSIDE the welcome box only
+   - One soft blurred blob, clipped by the card's rounded corners
+   - A dark core keeps the headline readable, like the reference image
+   - Movement is transform-only, so it stays on the compositor
+   ─────────────────────────────────────────────────────────────────────── */
+@keyframes auroraDriftPink {
+  0%, 100% { transform: translate3d(8%, 12%, 0) scale(1.1); }
+  50%      { transform: translate3d(-26%, -16%, 0) scale(1.4); }
+}
+
+.dashboard-aurora {
+  border-radius: inherit;
+  background-color: #1b1b1b;
+}
+
+.dashboard-aurora-blob {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  will-change: transform;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+}
+
+.dashboard-aurora-pink {
+  background: radial-gradient(circle at 50% 50%, rgba(236, 72, 153, 0.95) 0%, rgba(190, 24, 93, 0) 68%);
+  animation: auroraDriftPink 21s ease-in-out infinite;
+}
+
+/* Dark soft core over the glow: colored rim, readable center. */
+.dashboard-aurora-veil {
+  background: radial-gradient(
+    72% 88% at 44% 50%,
+    rgba(17, 17, 17, 0.8) 0%,
+    rgba(17, 17, 17, 0.44) 52%,
+    rgba(17, 17, 17, 0) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-aurora-pink {
+    animation: none;
+  }
+}
+
+/* ─── Split Text Word Reveal Animation (GPU Accelerated) ────────────────── */
+@keyframes wordReveal {
+  0%   { opacity: 0; transform: translate3d(0, 10px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.word-reveal {
+  display: inline-block;
+  opacity: 0;
+  will-change: transform, opacity;
+  transform: translate3d(0, 0, 0);
+  animation: wordReveal 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes welcomeTextGradient {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.welcome-gradient-animated {
+  background-image: linear-gradient(100deg, #e05252, #ec4899, #a78bfa, #55c98a, #579bff, #e05252);
+  background-size: 300% 100%;
+  background-position: 0% 50%;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: welcomeTextGradient 5s ease-in-out infinite;
+}
+
+.welcome-emoji {
+  background: none;
+  color: initial;
+  -webkit-text-fill-color: initial;
+}
+
+@keyframes aiTutorSparkle {
+  0%, 100% { transform: rotate(-6deg) scale(0.96); }
+  50% { transform: rotate(6deg) scale(1.08); }
+}
+
+.animate-ai-tutor-sparkle {
+  animation: aiTutorSparkle 2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-gradient-animated,
+  .animate-ai-tutor-sparkle {
+    animation: none;
+  }
+  .welcome-gradient-animated { background-position: 50% 50%; }
+}
+
+/* ─── Premium Sidebar Left-to-Right Reveal Highlight (Linear & Claude Style) ─── */
+.sidebar-reveal-highlight {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(255, 255, 255, 0.038) 60%,
+    rgba(255, 255, 255, 0.015) 100%
+  );
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.group:hover .sidebar-reveal-highlight,
+.group:focus-visible .sidebar-reveal-highlight {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+/* ─── Dashboard Premium Animations ────────────────────────────────────── */
+@keyframes chartWipeReveal {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.animate-chart-reveal {
+  animation: chartWipeReveal 900ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: clip-path;
+}
+
+@keyframes streakPop {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.5;
+  }
+  65% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-streak-pop {
+  animation: streakPop 550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes pulseSubtle {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.4);
+    opacity: 0.55;
+  }
+}
+
+.animate-pulse-subtle {
+  animation: pulseSubtle 2.8s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes badgeEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-badge-entrance {
+  animation: badgeEntrance 450ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes itemSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-item-slide-up {
+  animation: itemSlideUp 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* ─── Subject Library Animations ─────────────────────────────────────── */
+@keyframes modalEntrance {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes modalExit {
+  0% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.97) translate3d(0, 6px, 0);
+  }
+}
+
+.animate-modal-in {
+  animation: modalEntrance 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-modal-out {
+  animation: modalExit 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes backdropFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes backdropFadeOut {
+  from { opacity: 1; }
+  to   { opacity: 0; }
+}
+
+.animate-backdrop-in {
+  animation: backdropFadeIn 220ms ease-out forwards;
+}
+
+.animate-backdrop-out {
+  animation: backdropFadeOut 190ms ease-out forwards;
+}
+
+@keyframes checkmarkPop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-checkmark-pop {
+  animation: checkmarkPop 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: center;
+}
+
+@keyframes processingPulse {
+  0%, 100% {
+    opacity: 0.6;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+.animate-processing-pulse {
+  animation: processingPulse 1.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes rowDeleteSlide {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    max-height: 90px;
+  }
+  35% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-color: transparent;
+    overflow: hidden;
+  }
+}
+
+.animate-row-delete {
+  animation: rowDeleteSlide 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@keyframes filterItemEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-filter-item {
+  animation: filterItemEntrance 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* ─── Reduced Motion ─────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .animate-eclipse-glow,
+  .animate-eclipse-glow-green,
+  .animate-eclipse-glow-pink { animation: none; opacity: 0.88; transform: none; }
+  .word-reveal { animation: none; opacity: 1; transform: none; }
+  .sidebar-reveal-highlight {
+    transform: none !important;
+    transition: opacity 150ms ease-out !important;
+  }
+  .animate-chart-reveal,
+  .animate-streak-pop,
+  .animate-pulse-subtle,
+  .animate-badge-entrance,
+  .animate-item-slide-up,
+  .animate-modal-in,
+  .animate-modal-out,
+  .animate-backdrop-in,
+  .animate-backdrop-out,
+  .animate-checkmark-pop,
+  .animate-processing-pulse,
+  .animate-row-delete,
+  .animate-filter-item {
+    animation: none !important;
+    transform: none !important;
+    clip-path: none !important;
+    opacity: 1 !important;
+  }
+  .animate-pulse-subtle,
+  .animate-badge-entrance,
+  .animate-item-slide-up {
+    animation: none !important;
+    transform: none !important;
+    clip-path: none !important;
+    opacity: 1 !important;
+  }
+  .animate-audio-bar-1,
+  .animate-audio-bar-2,
+  .animate-audio-bar-3,
+  .animate-audio-bar-4,
+  .animate-typing-dot-1,
+  .animate-typing-dot-2,
+  .animate-typing-dot-3 { animation: none; transform: none; opacity: 1; }
+}
+
+/* ─── Audio Waveform Bars (TTS Playback) ─── */
+@keyframes audioWave {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.animate-audio-bar-1 {
+  animation: audioWave 0.75s ease-in-out infinite;
+  transform-origin: bottom;
+}
+.animate-audio-bar-2 {
+  animation: audioWave 0.6s ease-in-out infinite 0.15s;
+  transform-origin: bottom;
+}
+.animate-audio-bar-3 {
+  animation: audioWave 0.7s ease-in-out infinite 0.3s;
+  transform-origin: bottom;
+}
+.animate-audio-bar-4 {
+  animation: audioWave 0.55s ease-in-out infinite 0.1s;
+  transform-origin: bottom;
+}
+
+/* ─── Typing Indicator Pulse ─── */
+@keyframes typingDot {
+  0%, 80%, 100% { transform: scale(0.65); opacity: 0.4; }
+  40% { transform: scale(1.1); opacity: 1; }
+}
+
+.animate-typing-dot-1 {
+  animation: typingDot 1.2s ease-in-out infinite;
+}
+.animate-typing-dot-2 {
+  animation: typingDot 1.2s ease-in-out infinite 0.2s;
+}
+.animate-typing-dot-3 {
+  animation: typingDot 1.2s ease-in-out infinite 0.4s;
+}
+
+/* ─── Fade In (pure opacity, zero vertical displacement) ──────────────── */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out forwards;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in { animation: none; opacity: 1; transform: none; }
+}
+
+/* ─── Custom Scrollbar ───────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 9999px;
+}
+
+/* ─── Subtle Section Crossfade + Motion Transitions (ViewTransition API) ─── */
+
+/* Let pointer events pass through the VT overlay so rapid taps work */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Anchor the top-nav pill — it must not slide or fade with the page content */
+::view-transition-group(comega-topnav) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(comega-topnav) {
+  display: none;
+}
+::view-transition-new(comega-topnav) {
+  animation: none;
+}
+
+/* ── Crossfade & Subtle 8px Motion Keyframes ── */
+@keyframes sectionFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sectionEnterFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sectionEnterFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sectionFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── Forward navigation: moving to a section on the right */
+::view-transition-old(.nav-forward) {
+  animation: 200ms cubic-bezier(0.22, 1, 0.36, 1) both sectionFadeOut;
+}
+::view-transition-new(.nav-forward) {
+  animation: 210ms cubic-bezier(0.22, 1, 0.36, 1) both sectionEnterFromRight;
+}
+
+/* ── Backward navigation: moving to a section on the left */
+::view-transition-old(.nav-back) {
+  animation: 200ms cubic-bezier(0.22, 1, 0.36, 1) both sectionFadeOut;
+}
+::view-transition-new(.nav-back) {
+  animation: 210ms cubic-bezier(0.22, 1, 0.36, 1) both sectionEnterFromLeft;
+}
+
+/* ── Fallback transition for any untyped route changes ── */
+::view-transition-old(root) {
+  animation: 200ms cubic-bezier(0.22, 1, 0.36, 1) both sectionFadeOut;
+}
+::view-transition-new(root) {
+  animation: 210ms cubic-bezier(0.22, 1, 0.36, 1) both sectionFadeIn;
+}
+
+/* ── Reduced motion: instant swap, no positional movement ── */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* ── Gemini Style Response Animation ── */
+@keyframes geminiResponseEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes geminiCaret {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes geminiShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes geminiGlowPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px -2px rgba(87, 155, 255, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 20px 2px rgba(167, 139, 250, 0.55);
+  }
+}
+
+@keyframes tutorStreamBlockReveal {
+  from {
+    opacity: 0.35;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.response-streaming > * {
+  animation: tutorStreamBlockReveal 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .response-streaming > * {
+    animation: none;
+  }
+}
+
+.animate-gemini-in {
+  animation: geminiResponseEntrance 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.animate-gemini-caret {
+  animation: geminiCaret 1s ease-in-out infinite;
+}
+
+.gemini-thinking-shimmer {
+  background: linear-gradient(90deg, #9ca3af 0%, #ffffff 40%, #579bff 55%, #c084fc 70%, #9ca3af 100%);
+  background-size: 200% auto;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: geminiShimmer 2.4s linear infinite;
+}
+
+.gemini-glow-pulse {
+  animation: geminiGlowPulse 2.5s ease-in-out infinite;
+}
+
+/* ── Professional AI Tutor Motion System ── */
+@keyframes userMessageEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes composerGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 10px 30px -10px rgba(0, 0, 0, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(87, 155, 255, 0.35), 0 10px 35px -8px rgba(87, 155, 255, 0.15);
+  }
+}
+
+@keyframes micSonarPing {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.8;
+  }
+  75%, 100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes resourceCardEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  70% {
+    transform: translate3d(0, -1px, 0) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cardCascadeEntrance {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-user-msg-in {
+  animation: userMessageEntrance 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.animate-composer-glow {
+  animation: composerGlow 3s ease-in-out infinite;
+}
+
+.animate-mic-sonar {
+  animation: micSonarPing 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.animate-resource-card {
+  animation: resourceCardEntrance 340ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform;
+}
+
+.animate-card-cascade {
+  animation: cardCascadeEntrance 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  will-change: opacity, transform;
+}
+
+/* ── Audio Equalizer Bars for Voice Speaker ── */
+@keyframes audioBarWave1 {
+  0%, 100% { height: 4px; }
+  50% { height: 12px; }
+}
+@keyframes audioBarWave2 {
+  0%, 100% { height: 11px; }
+  50% { height: 4px; }
+}
+@keyframes audioBarWave3 {
+  0%, 100% { height: 6px; }
+  50% { height: 13px; }
+}
+@keyframes audioBarWave4 {
+  0%, 100% { height: 13px; }
+  50% { height: 5px; }
+}
+
+.animate-audio-bar-1 { animation: audioBarWave1 0.75s ease-in-out infinite; }
+.animate-audio-bar-2 { animation: audioBarWave2 0.65s ease-in-out infinite 0.15s; }
+.animate-audio-bar-3 { animation: audioBarWave3 0.85s ease-in-out infinite 0.05s; }
+.animate-audio-bar-4 { animation: audioBarWave4 0.70s ease-in-out infinite 0.25s; }
+
+/* ── Desktop web-app shell ────────────────────────────────────────────── */
+@media (min-width: 1024px) {
+  .workspace-main {
+    padding-inline: 32px;
+    padding-bottom: 48px;
+  }
+
+  .app-page {
+    padding-top: 8px;
+  }
+
+  /* Wide, multi-column card grids on desktop */
+  .app-page .grid.gap-2\.5,
+  .app-page .grid.gap-3 {
+    gap: 16px;
+  }
+
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+  }
+}
+
+/* Chat reads better with a comfortable line length on large screens */
+@media (min-width: 1024px) {
+  .tutor-readable-width {
+    max-width: 920px;
+    margin-inline: auto;
+    width: 100%;
+  }
+}

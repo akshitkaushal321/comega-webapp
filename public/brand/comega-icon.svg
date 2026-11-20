@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Purple learning spark icon facing left</title>
+  <g fill="#7138F5" transform="translate(128 0) scale(-1 1)">
+    <path d="M18 45C34 24 54 16 82 18L112 18C103 36 88 47 69 48C53 49 38 42 18 45Z"/>
+    <path d="M10 67C12 52 24 43 38 44C51 45 60 55 61 68C62 79 69 86 81 88C67 94 52 88 44 77C36 66 23 63 10 67Z"/>
+    <path d="M10 73C28 70 39 79 50 93C61 107 73 111 91 111H111C106 97 96 87 82 83C68 79 57 82 48 81C60 98 76 107 93 111C62 118 38 111 22 96C14 88 10 80 10 73Z"/>
+    <path d="M91 56C93 65 97 69 106 71C97 73 93 77 91 86C89 77 85 73 76 71C85 69 89 65 91 56Z"/>
+  </g>
+</svg>

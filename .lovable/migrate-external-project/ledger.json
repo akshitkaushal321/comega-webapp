@@ -1,0 +1,14 @@
+{
+  "source": "code-archive",
+  "archive": "comega-ai.zip",
+  "scope": "Build a public Comega marketing site using the archive as visual/product reference; do not migrate or recreate the application.",
+  "capabilities": [
+    {"capability":"public website code","source":"Lovable project","outcome":"Build a separate public landing experience; uploaded application remains reference only.","status":"implemented","next_action":"Preview is live; account creation will need a later auth connection."},
+    {"capability":"application schema and records","source":"Original Comega app","outcome":"Not imported; original application is outside requested scope.","status":"out_of_scope","next_action":"None for this landing-site request."},
+    {"capability":"application auth identities and authorization","source":"Original Comega app","outcome":"Not migrated; Get Started remains a future auth connection point.","status":"out_of_scope","next_action":"Connect CTA to Comega authentication when requested."},
+    {"capability":"original app assets","source":"Original Comega archive","outcome":"Use existing branding and UI as reference; import only public-brand assets needed for the landing site.","status":"implemented","next_action":"Original logo and icon are used on the public landing site."},
+    {"capability":"external providers, API endpoints, callbacks, webhooks, schedules, secrets","source":"Original Comega app","outcome":"Not migrated or changed; original app retained outside this site.","status":"out_of_scope","next_action":"None for this landing-site request."},
+    {"capability":"cutover","source":"Original Comega app","outcome":"No cutover requested; landing site is a distinct public experience.","status":"out_of_scope","next_action":"None for this landing-site request."},
+    {"capability":"public landing site verification","source":"Lovable preview","outcome":"Verified at desktop and 390px mobile widths; navigation, Get Started notice, FAQ accordion, logo rendering, home route, and no-overflow layout checked with no browser errors.","status":"verified","next_action":"Connect account creation when the Comega learning app is ready."}
+  ]
+}

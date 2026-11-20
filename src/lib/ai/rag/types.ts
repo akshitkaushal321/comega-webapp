@@ -1,0 +1,61 @@
+/**
+ * Academic Knowledge Base — RAG (Retrieval Augmented Generation) Architecture
+ * Prepares Comega for vector search with Supabase + pgvector.
+ */
+
+export interface AcademicDocument {
+  id: string;
+  subjectId: string;
+  filename: string;
+  storageUrl?: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  pageCount: number;
+  totalChunks: number;
+  status: "pending" | "processing" | "indexed" | "failed";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DocumentChunk {
+  id: string;
+  documentId: string;
+  subjectId: string;
+  chunkIndex: number;
+  content: string;
+  pageNumber: number;
+  tokenCount?: number;
+  embedding?: number[];
+  metadata?: {
+    sectionHeading?: string;
+    hasEquations?: boolean;
+    hasCodeBlock?: boolean;
+  };
+}
+
+export interface SimilaritySearchResult {
+  chunkId: string;
+  documentId: string;
+  documentTitle: string;
+  content: string;
+  pageNumber: number;
+  similarity: number; // Cosine similarity score [0.0 - 1.0]
+}
+
+export interface RAGSearchQuery {
+  query: string;
+  subjectId: string;
+  limit?: number;
+  similarityThreshold?: number;
+}
+
+export interface RAGContext {
+  formattedContext: string;
+  matchedChunks: SimilaritySearchResult[];
+  sourceCitations: {
+    documentId: string;
+    documentTitle: string;
+    pageLocator: string;
+    quote: string;
+  }[];
+}
