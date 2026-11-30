@@ -1,4 +1,4 @@
-import { DocumentChunk } from "./types";
+import type { DocumentChunk } from "./types.ts";
 
 export interface ChunkerOptions {
   chunkSize?: number; // Target character length per chunk (default: 800)
@@ -25,7 +25,7 @@ export function chunkDocumentText(
     return [];
   }
 
-  // Split primarily on double line breaks (paragraphs) or section headings
+  // Split primarily on double line breaks (paragraphs) or section headings.
   const paragraphs = text
     .split(/\n\s*\n/)
     .map((p) => p.trim())
@@ -34,35 +34,44 @@ export function chunkDocumentText(
   const chunks: DocumentChunk[] = [];
   let currentBuffer = "";
   let chunkIndex = 0;
+  // Markdown-style headings label the section a chunk belongs to, so headings
+  // and their content stay addressable after chunking instead of being flattened.
+  let pendingHeading: string | undefined;
+
+  const flush = () => {
+    if (currentBuffer.trim().length >= minChunkLength) {
+      chunks.push(createChunk(currentBuffer, documentId, subjectId, chunkIndex++, pageNumber, pendingHeading));
+    }
+    currentBuffer = "";
+    pendingHeading = undefined;
+  };
 
   for (const para of paragraphs) {
+    const heading = para.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) {
+      pendingHeading = heading[2].trim();
+      continue;
+    }
     if ((currentBuffer + "\n\n" + para).length <= chunkSize) {
       currentBuffer = currentBuffer ? `${currentBuffer}\n\n${para}` : para;
     } else {
-      if (currentBuffer.length >= minChunkLength) {
-        chunks.push(createChunk(currentBuffer, documentId, subjectId, chunkIndex++, pageNumber));
-      }
-
-      // Preserve overlap from the end of the previous buffer
       const overlapStart = Math.max(0, currentBuffer.length - chunkOverlap);
       const overlapText = currentBuffer.slice(overlapStart).trim();
-
+      const headingForChunk = pendingHeading;
+      flush();
       currentBuffer = overlapText ? `${overlapText}\n\n${para}` : para;
-
-      // If a single paragraph is larger than chunkSize, split it by sentence boundaries
       if (currentBuffer.length > chunkSize) {
         const subChunks = splitBySentences(currentBuffer, chunkSize, chunkOverlap);
         for (const sub of subChunks) {
-          chunks.push(createChunk(sub, documentId, subjectId, chunkIndex++, pageNumber));
+          chunks.push(createChunk(sub, documentId, subjectId, chunkIndex++, pageNumber, headingForChunk));
         }
         currentBuffer = "";
+        pendingHeading = undefined;
       }
     }
   }
 
-  if (currentBuffer.trim().length >= minChunkLength) {
-    chunks.push(createChunk(currentBuffer.trim(), documentId, subjectId, chunkIndex++, pageNumber));
-  }
+  flush();
 
   return chunks;
 }
@@ -72,7 +81,8 @@ function createChunk(
   documentId: string,
   subjectId: string,
   chunkIndex: number,
-  pageNumber: number
+  pageNumber: number,
+  sectionHeading?: string
 ): DocumentChunk {
   const hasEquations = content.includes("$") || content.includes("\\");
   const hasCodeBlock = content.includes("```");
@@ -86,6 +96,7 @@ function createChunk(
     pageNumber,
     tokenCount: Math.ceil(content.length / 4), // standard approximation
     metadata: {
+      sectionHeading,
       hasEquations,
       hasCodeBlock,
     },

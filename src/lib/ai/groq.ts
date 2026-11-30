@@ -1,6 +1,38 @@
 import Groq from "groq-sdk";
+import { EFFORT_PROFILES, type EffortProfile } from "./effort.ts";
 
-let groqClient: Groq | null = null;
+const groqClients = new Map<string, Groq>();
+
+/** All configured Groq keys. Keys from different organisations have separate quotas. */
+function getGroqKeys(): string[] {
+  const keys = [
+    process.env.GROQ_API_KEY,
+    ...Array.from({ length: 4 }, (_, index) => process.env[`GROQ_API_KEY_${index + 2}`]),
+  ];
+  return keys.filter((key): key is string => Boolean(key?.trim()));
+}
+
+function buildAttempts(models: string[]): Array<{ key: string; model: string }> {
+  const attempts: Array<{ key: string; model: string }> = [];
+  for (const key of getGroqKeys()) {
+    for (const model of models) attempts.push({ key, model });
+  }
+  return attempts;
+}
+
+function waitForRetry(seconds: number | null, signal?: AbortSignal): Promise<void> {
+  const ms = Math.min(Math.max(seconds ?? 1, 1), 3) * 1000;
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const timer = setTimeout(finish, ms);
+    function finish() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    }
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
 
 export class TutorRateLimitError extends Error {
   readonly retryAfterSeconds: number | null;
@@ -12,7 +44,23 @@ export class TutorRateLimitError extends Error {
 }
 
 export function isRateLimitError(error: unknown): boolean {
-  return error instanceof TutorRateLimitError || /429|rate.?limit|tokens per minute/i.test(error instanceof Error ? error.message : String(error));
+  return error instanceof TutorRateLimitError || /429|rate.?limit|tokens per (?:minute|day)|\bTPD\b|\bTPM\b/i.test(error instanceof Error ? error.message : String(error));
+}
+
+/** Raised when the provider stops with a token/safety limit before a full answer. */
+export class TutorIncompleteError extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(`Response incomplete: ${reason}`);
+    this.name = "TutorIncompleteError";
+    this.reason = reason;
+  }
+}
+
+/** Errors worth retrying once before falling through to another model/provider. */
+export function isTransientProviderError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return isRateLimitError(error) || /5\d\d|timeout|timed out|ECONNRESET|ECONNREFUSED|EPIPE|fetch failed|temporar|unavailable|overloaded|socket hang up/i.test(message);
 }
 
 /**
@@ -20,15 +68,13 @@ export function isRateLimitError(error: unknown): boolean {
  * (2 retries with exponential backoff) turns one 429 into a 20-second stall.
  * We disable it and fail over to the next model instantly instead.
  */
-function getGroqClient(): Groq {
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    throw new Error("GROQ_API_KEY is not configured in .env.local");
+function getGroqClient(apiKey: string): Groq {
+  let client = groqClients.get(apiKey);
+  if (!client) {
+    client = new Groq({ apiKey, maxRetries: 0 });
+    groqClients.set(apiKey, client);
   }
-  if (!groqClient) {
-    groqClient = new Groq({ apiKey, maxRetries: 0 });
-  }
-  return groqClient;
+  return client;
 }
 
 /** Extracts the provider's suggested wait from a 429 so the UI can say how long. */
@@ -57,6 +103,9 @@ export interface StreamTutorParams {
   messages: ChatMessagePayload[];
   systemInstruction?: string;
   preferredModel?: string;
+  /** Optional explicit attempt order. Default behaviour is unchanged when omitted. */
+  modelOrder?: string[];
+  effort?: EffortProfile;
   abortSignal?: AbortSignal;
 }
 
@@ -103,58 +152,76 @@ export async function* streamTutorChat({
   messages,
   systemInstruction,
   preferredModel,
+  modelOrder,
+  effort = EFFORT_PROFILES.medium,
   abortSignal,
   onTrace,
 }: StreamTutorChatOptions): AsyncGenerator<string, void, unknown> {
-  const groq = getGroqClient();
   const startedAt = performance.now();
-  const candidateModels = [
-    ...(preferredModel ? [preferredModel] : []),
-    PRIMARY_MODEL,
-    ...FALLBACK_MODELS,
-  ].filter((v, i, arr) => arr.indexOf(v) === i);
+  const candidateModels = modelOrder?.length
+    ? [...modelOrder]
+    : [
+        ...(preferredModel ? [preferredModel] : []),
+        PRIMARY_MODEL,
+        ...FALLBACK_MODELS,
+      ].filter((value, index, array) => array.indexOf(value) === index);
+  const attempts = buildAttempts(candidateModels);
+  if (!attempts.length) throw new Error("GROQ_API_KEY is not configured in .env.local");
 
   const groqMessages = buildGroqMessages(messages, systemInstruction);
   let activeModel = candidateModels[0];
   let lastError: unknown = null;
-  let streamResponse: Awaited<ReturnType<typeof groq.chat.completions.create>> | null = null;
+  let streamResponse: Awaited<ReturnType<Groq["chat"]["completions"]["create"]>> | null = null;
   let sawRateLimit = false;
   let rateLimitWait: number | null = null;
+  let previousKey: string | null = null;
 
-  for (const model of candidateModels) {
-    try {
-      activeModel = model;
-      emitTrace(onTrace, { phase: "connection_start", elapsedMs: Math.round(performance.now() - startedAt), model });
-      streamResponse = await groq.chat.completions.create(
-        {
+  connectionAttempts:
+  for (const { key, model } of attempts) {
+    for (let retry = 0; retry < 2; retry++) {
+      try {
+        activeModel = model;
+        // A brief pause when rotating keys respects the provider's retry hint.
+        if (previousKey && previousKey !== key && sawRateLimit) {
+          await waitForRetry(rateLimitWait, abortSignal);
+        }
+        previousKey = key;
+        emitTrace(onTrace, { phase: "connection_start", elapsedMs: Math.round(performance.now() - startedAt), model });
+        streamResponse = await getGroqClient(key).chat.completions.create(
+          {
+            model,
+            messages: groqMessages,
+            temperature: effort.temperature,
+            max_tokens: effort.maxTokens,
+            stream: true,
+          },
+          { signal: abortSignal }
+        );
+        emitTrace(onTrace, { phase: "connection_open", elapsedMs: Math.round(performance.now() - startedAt), model });
+        break connectionAttempts;
+      } catch (err) {
+        if (abortSignal?.aborted || err instanceof TutorIncompleteError) throw err;
+        lastError = err;
+        const waitSeconds = getRateLimitWaitSeconds(err);
+        if (waitSeconds !== null || isRateLimitError(err)) {
+          sawRateLimit = true;
+          if (waitSeconds !== null) rateLimitWait = waitSeconds;
+        }
+        emitTrace(onTrace, {
+          phase: "stream_error",
+          elapsedMs: Math.round(performance.now() - startedAt),
           model,
-          messages: groqMessages,
-          temperature: 0.6,
-          max_tokens: 2048,
-          stream: true,
-        },
-        { signal: abortSignal }
-      );
-      emitTrace(onTrace, { phase: "connection_open", elapsedMs: Math.round(performance.now() - startedAt), model });
-      break;
-    } catch (err) {
-      if (abortSignal?.aborted) throw err;
-      lastError = err;
-      const waitSeconds = getRateLimitWaitSeconds(err);
-      if (waitSeconds !== null || isRateLimitError(err)) {
-        sawRateLimit = true;
-        if (waitSeconds !== null) rateLimitWait = waitSeconds;
+          error: err instanceof Error ? err.message : String(err),
+        });
+        if (!isRetryableError(err)) break connectionAttempts;
+        // One short retry for transient 503/network failures before moving on.
+        if (isTransientProviderError(err) && !isRateLimitError(err) && retry === 0) {
+          await waitForRetry(1, abortSignal);
+          continue;
+        }
+        console.warn(`Groq stream attempt failed on ${model}, trying next:`, err);
+        continue connectionAttempts;
       }
-      emitTrace(onTrace, {
-        phase: "stream_error",
-        elapsedMs: Math.round(performance.now() - startedAt),
-        model,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      if (!isRetryableError(err)) break;
-      // No sleeping here: the next model has its own rate-limit bucket, so a
-      // 429 on one model should become an answer from another within ~1s.
-      console.warn(`Groq stream attempt failed on ${model}, trying next:`, err);
     }
   }
 
@@ -168,21 +235,28 @@ export async function* streamTutorChat({
   }
 
   let chunkCount = 0;
+  let finishReason: string | null = null;
 
   try {
     // The streaming response is an async iterable of chat completion chunks
     for await (const chunk of streamResponse as AsyncIterable<Groq.Chat.ChatCompletionChunk>) {
       if (abortSignal?.aborted) break;
-      const text = chunk.choices[0]?.delta?.content ?? "";
-      if (!text) continue;
-      chunkCount += 1;
-      if (chunkCount === 1) {
-        emitTrace(onTrace, { phase: "first_chunk", elapsedMs: Math.round(performance.now() - startedAt), model: activeModel });
+      const choice = chunk.choices?.[0];
+      if (choice?.finish_reason) finishReason = String(choice.finish_reason);
+      const text = choice?.delta?.content ?? "";
+      if (text) {
+        chunkCount += 1;
+        if (chunkCount === 1) {
+          emitTrace(onTrace, { phase: "first_chunk", elapsedMs: Math.round(performance.now() - startedAt), model: activeModel });
+        }
+        yield text;
       }
-      yield text;
-      if (chunk.choices[0]?.finish_reason) break;
+      if (choice?.finish_reason) break;
     }
-    emitTrace(onTrace, { phase: "iterator_complete", elapsedMs: Math.round(performance.now() - startedAt), model: activeModel });
+    emitTrace(onTrace, { phase: "iterator_complete", elapsedMs: Math.round(performance.now() - startedAt), model: activeModel, error: finishReason || undefined });
+    if (finishReason && !["stop", "end_turn"].includes(finishReason)) {
+      throw new TutorIncompleteError(finishReason);
+    }
   } catch (error) {
     emitTrace(onTrace, {
       phase: "stream_error",
@@ -202,36 +276,49 @@ export async function generateTutorChat({
   messages,
   systemInstruction,
   preferredModel,
+  modelOrder,
+  effort = EFFORT_PROFILES.medium,
   abortSignal,
 }: StreamTutorParams): Promise<string> {
-  const groq = getGroqClient();
-  const candidateModels = [
-    ...(preferredModel ? [preferredModel] : []),
-    PRIMARY_MODEL,
-    ...FALLBACK_MODELS,
-  ].filter((v, i, arr) => arr.indexOf(v) === i);
+  const candidateModels = modelOrder?.length
+    ? [...modelOrder]
+    : [
+        ...(preferredModel ? [preferredModel] : []),
+        PRIMARY_MODEL,
+        ...FALLBACK_MODELS,
+      ].filter((value, index, array) => array.indexOf(value) === index);
+  const attempts = buildAttempts(candidateModels);
+  if (!attempts.length) throw new Error("GROQ_API_KEY is not configured in .env.local");
 
   const groqMessages = buildGroqMessages(messages, systemInstruction);
   let lastError: unknown = null;
   let sawRateLimit = false;
   let rateLimitWait: number | null = null;
+  let previousKey: string | null = null;
 
-  for (const model of candidateModels) {
+  for (const { key, model } of attempts) {
     try {
-      const response = await groq.chat.completions.create(
+      if (previousKey && previousKey !== key && sawRateLimit) {
+        await waitForRetry(rateLimitWait, abortSignal);
+      }
+      previousKey = key;
+      const response = await getGroqClient(key).chat.completions.create(
         {
           model,
           messages: groqMessages,
-          temperature: 0.6,
-          max_tokens: 2048,
+          temperature: effort.temperature,
+          max_tokens: effort.maxTokens,
           stream: false,
         },
         { signal: abortSignal }
       );
-      const text = response.choices[0]?.message?.content ?? "";
+      const choice = response.choices[0];
+      const text = choice?.message?.content ?? "";
+      const finish = choice?.finish_reason ? String(choice.finish_reason) : null;
+      if (finish && !["stop", "end_turn"].includes(finish)) throw new TutorIncompleteError(finish);
       if (text.trim()) return text;
     } catch (err) {
-      if (abortSignal?.aborted) throw err;
+      if (abortSignal?.aborted || err instanceof TutorIncompleteError) throw err;
       lastError = err;
       const waitSeconds = getRateLimitWaitSeconds(err);
       if (waitSeconds !== null || isRateLimitError(err)) {

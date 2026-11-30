@@ -1,0 +1,171 @@
+/* ==========================================================
+   comega-motion.css
+   Layer of motion + polish on top of the existing Comega UI.
+   No layout or component changes. Import LAST in globals.css:
+     @import "./comega-motion.css";
+   ========================================================== */
+
+:root {
+  --cm-ease: cubic-bezier(0.22, 1, 0.36, 1);      /* smooth decel */
+  --cm-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --cm-fast: 160ms;
+  --cm-base: 280ms;
+  --cm-slow: 600ms;
+
+  --cm-line: rgba(255, 255, 255, 0.08);
+  --cm-line-hover: rgba(255, 255, 255, 0.16);
+  --cm-surface-hover: rgba(255, 255, 255, 0.035);
+  --cm-blue: #5b8cff;
+  --cm-pink: #d9468f;
+  --cm-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+  --cm-glow: 0 0 0 1px rgba(91, 140, 255, 0.35), 0 8px 32px -8px rgba(91, 140, 255, 0.35);
+}
+
+/* ---------- 1. Type polish ---------- */
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "ss01", "cv11";
+}
+h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; }
+p { text-wrap: pretty; }
+.cm-num { font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+
+/* ---------- 2. Interaction baseline (every control) ---------- */
+a, button, [role="button"], input, textarea, select {
+  transition:
+    background-color var(--cm-fast) var(--cm-ease),
+    border-color var(--cm-fast) var(--cm-ease),
+    color var(--cm-fast) var(--cm-ease),
+    box-shadow var(--cm-base) var(--cm-ease),
+    transform var(--cm-fast) var(--cm-ease);
+}
+button:not(:disabled):active,
+[role="button"]:active { transform: scale(0.97); }
+
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #101010, 0 0 0 4px var(--cm-blue);
+}
+
+::selection { background: rgba(91, 140, 255, 0.35); }
+
+/* ---------- 3. Sidebar ---------- */
+aside a, aside button, nav a, nav button { position: relative; }
+aside a:hover, nav a:hover { background: var(--cm-surface-hover); transform: translateX(2px); }
+
+/* animated active indicator (works if the active link has aria-current or .active) */
+aside a[aria-current="page"]::before,
+aside a.active::before,
+nav a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 22%; bottom: 22%;
+  width: 3px; border-radius: 3px;
+  background: linear-gradient(var(--cm-blue), var(--cm-pink));
+  animation: cm-bar var(--cm-base) var(--cm-ease) both;
+}
+@keyframes cm-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* ---------- 4. Cards ---------- */
+.cm-card {
+  border: 1px solid var(--cm-line);
+  transition:
+    transform var(--cm-base) var(--cm-ease),
+    border-color var(--cm-base) var(--cm-ease),
+    box-shadow var(--cm-base) var(--cm-ease),
+    background-color var(--cm-base) var(--cm-ease);
+}
+.cm-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--cm-line-hover);
+  box-shadow: var(--cm-shadow);
+  background-color: var(--cm-surface-hover);
+}
+
+/* cursor-following spotlight (optional: set --mx/--my from JS, see prompt) */
+.cm-spot { position: relative; overflow: hidden; }
+.cm-spot::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%),
+              rgba(91, 140, 255, 0.10), transparent 70%);
+  opacity: 0;
+  transition: opacity var(--cm-base) var(--cm-ease);
+  pointer-events: none;
+}
+.cm-spot:hover::after { opacity: 1; }
+
+/* ---------- 5. Primary buttons ---------- */
+.cm-glow:hover { box-shadow: var(--cm-glow); transform: translateY(-1px); }
+
+/* sheen sweep on hover */
+.cm-sheen { position: relative; overflow: hidden; }
+.cm-sheen::before {
+  content: "";
+  position: absolute; top: 0; bottom: 0; left: -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,0.18), transparent);
+  transform: skewX(-18deg);
+  transition: left 700ms var(--cm-ease);
+}
+.cm-sheen:hover::before { left: 130%; }
+
+/* ---------- 6. One orchestrated entrance (page load) ---------- */
+/* Add .cm-reveal to the page's main blocks; --i sets the order (0,1,2...). */
+.cm-reveal {
+  animation: cm-rise var(--cm-slow) var(--cm-ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+@keyframes cm-rise {
+  from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
+  to   { opacity: 1; transform: none;             filter: blur(0); }
+}
+
+/* ---------- 7. Data motion ---------- */
+.cm-grow { transform-origin: left; animation: cm-grow 900ms var(--cm-ease) both; }
+@keyframes cm-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.cm-pop { animation: cm-pop 520ms var(--cm-ease-spring) both; }
+@keyframes cm-pop { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+
+/* chat input focus: glow ring */
+.cm-input:focus-within {
+  border-color: rgba(91, 140, 255, 0.45);
+  box-shadow: 0 0 0 4px rgba(91, 140, 255, 0.10), 0 12px 40px -16px rgba(91, 140, 255, 0.5);
+}
+
+/* AI typing dots */
+.cm-typing span {
+  display: inline-block; width: 6px; height: 6px; margin: 0 2px;
+  border-radius: 50%; background: currentColor; opacity: 0.4;
+  animation: cm-dot 1.2s infinite var(--cm-ease);
+}
+.cm-typing span:nth-child(2) { animation-delay: 0.15s; }
+.cm-typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes cm-dot { 0%, 80%, 100% { transform: translateY(0); opacity: 0.35; } 40% { transform: translateY(-4px); opacity: 1; } }
+
+/* loading skeleton (replaces blank states while data loads) */
+.cm-skeleton {
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.09) 50%, rgba(255,255,255,0.04) 75%);
+  background-size: 200% 100%;
+  animation: cm-shimmer 1.4s linear infinite;
+}
+@keyframes cm-shimmer { to { background-position: -200% 0; } }
+
+/* empty-state icon drift */
+.cm-float { animation: cm-float 4s ease-in-out infinite; }
+@keyframes cm-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+
+/* ---------- 9. Scrollbar ---------- */
+* { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.14) transparent; }
+
+/* ---------- 10. Respect reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

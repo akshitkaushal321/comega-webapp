@@ -80,8 +80,9 @@ export function QuestionView({
           <button
             type="button"
             onClick={onTogglePause}
-            className="p-1 rounded-[6px] text-[#71717A] hover:text-[#E5E5E5] hover:bg-white/[0.04] transition-colors"
+            className="w-10 h-10 rounded-[6px] text-[#71717A] hover:text-[#E5E5E5] hover:bg-white/[0.04] transition-colors"
             title={isPaused ? "Resume quiz" : "Pause quiz"}
+            aria-label={isPaused ? "Resume quiz" : "Pause quiz"}
           >
             {isPaused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5" />}
           </button>
@@ -120,7 +121,8 @@ export function QuestionView({
               key={i}
               type="button"
               onClick={() => onJumpToQuestion(i)}
-              className={`w-7 h-7 rounded-[7px] text-[11px] font-medium shrink-0 flex items-center justify-center transition-all ${
+              aria-label={`Go to question ${i + 1}`}
+              className={`w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] text-[11px] font-medium shrink-0 flex items-center justify-center transition-all ${
                 isCurrent
                   ? "bg-[#579BFF] text-[#121212] font-semibold ring-2 ring-[#579BFF]/30"
                   : hasFlag

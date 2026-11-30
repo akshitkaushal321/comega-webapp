@@ -13,6 +13,8 @@ import {
   AssignmentStatus,
 } from "@/types";
 import { computeLearningInsights } from "@/lib/cpie/learning-insights";
+import type { ComegaEvent } from "@/types/backend";
+import { buildProgress, type DashboardSourceData } from "@/lib/services/dashboard-aggregation";
 
 /* ─── Storage Keys ───────────────────────────────────────────────────────── */
 export const STORAGE_KEYS = {
@@ -519,6 +521,59 @@ export function getDashboardSummary(): DashboardSummary {
     subjects: subjects.map((s) => ({ id: s.id, title: s.title })),
   });
 
+  // Local/guest mode has no API aggregation, but the progress chart still needs
+  // real buckets. Derive them from stored attempts and activities using the
+  // same bucketing the remote dashboard uses.
+  const localEvents: ComegaEvent[] = [
+    ...attempts.map((attempt) => ({
+      id: `local-attempt-${attempt.id}`,
+      userId: "usr-active",
+      section: "skill_assessment" as const,
+      type: "assessment_completed" as const,
+      subjectId: attempt.subjectId || null,
+      occurredAt: attempt.completedAt,
+      idempotencyKey: `local-attempt-${attempt.id}`,
+      metadata: {
+        score: attempt.total > 0 ? Math.round((attempt.score / attempt.total) * 100) : Math.round(attempt.score),
+        title: attempt.subjectTitle || "Assessment",
+      },
+    })),
+    // Quiz activities duplicate attempts, which already carry the verified score.
+    ...activities.filter((activity) => activity.type !== "quiz_attempt").map((activity) => ({
+      id: `local-activity-${activity.id}`,
+      userId: "usr-active",
+      section: activity.type === "tutor_session" ? "ai_tutor" as const : "subject_library" as const,
+      type: activity.type === "tutor_session" ? "topic_studied" as const : activity.type === "document_upload" ? "file_uploaded" as const : "note_saved" as const,
+      subjectId: activity.subjectId || null,
+      occurredAt: activity.timestamp,
+      idempotencyKey: `local-activity-${activity.id}`,
+      metadata: { title: activity.title },
+    })),
+  ];
+  const localSource: DashboardSourceData = {
+    userId: "usr-active",
+    events: localEvents,
+    // Local mode has no stopwatch; mirror the 0.4h-per-attempt estimate already
+    // used for the headline study-time card.
+    sessions: attempts.map((attempt) => ({
+      subjectId: attempt.subjectId || null,
+      startedAt: attempt.completedAt,
+      activeSeconds: 0.4 * 3600,
+      status: "completed",
+    })),
+    subjects: subjects.map((subject) => ({ id: subject.id, title: subject.title, color: subject.color })),
+    documentCount: documents.length,
+    assignments,
+    attempts,
+  };
+  const now = new Date();
+  const localProgressDataset = {
+    daily: buildProgress("daily", localSource, now),
+    weekly: buildProgress("weekly", localSource, now),
+    monthly: buildProgress("monthly", localSource, now),
+    yearly: buildProgress("yearly", localSource, now),
+  };
+
   const topicSignals: TopicSignal[] = learningInsights.weaknesses.map((w) => ({
     topic: w.topic,
     subjectId: w.subjectId,
@@ -543,14 +598,6 @@ export function getDashboardSummary(): DashboardSummary {
     });
   }
 
-  const emptyPoints = (timeframe: "daily" | "weekly" | "monthly" | "yearly") => ({
-    timeframe,
-    totalStudyHours: totalStudyHoursThisWeek,
-    averageScore: averageQuizScore,
-    activitiesCompleted: activities.length,
-    data: [],
-  });
-
   return {
     userId: "usr-active",
     totalStudyHoursThisWeek,
@@ -561,11 +608,6 @@ export function getDashboardSummary(): DashboardSummary {
     nextActions,
     assignments,
     learningInsights,
-    progressDataset: {
-      daily: emptyPoints("daily"),
-      weekly: emptyPoints("weekly"),
-      monthly: emptyPoints("monthly"),
-      yearly: emptyPoints("yearly"),
-    },
+    progressDataset: localProgressDataset,
   };
 }

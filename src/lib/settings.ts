@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback } from "react";
 export interface UserPreferences {
   // 1. Appearance
   theme: "dark" | "light" | "system";
-  accentColor: "purple" | "blue" | "emerald" | "rose" | "amber";
+  accentColor: "neutral" | "blue" | "emerald" | "rose" | "amber";
   reducedMotion: boolean;
   compactMode: boolean;
   highContrast: boolean;
@@ -32,7 +32,7 @@ export interface UserPreferences {
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   theme: "dark",
-  accentColor: "purple",
+  accentColor: "neutral",
   reducedMotion: false,
   compactMode: false,
   highContrast: false,
@@ -56,6 +56,15 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 
 const STORAGE_KEY = "comega_user_preferences_v1";
 
+/** Accent swatches shown in Settings. Neutral is the default brand accent. */
+export const ACCENT_COLORS: { id: UserPreferences["accentColor"]; label: string; hex: string }[] = [
+  { id: "neutral", label: "Neutral", hex: "#F4F4F5" },
+  { id: "blue", label: "Blue", hex: "#579BFF" },
+  { id: "emerald", label: "Emerald", hex: "#55C98A" },
+  { id: "rose", label: "Rose", hex: "#F43F5E" },
+  { id: "amber", label: "Amber", hex: "#E8C65A" },
+];
+
 /**
  * Get current preferences from localStorage (with defaults)
  */
@@ -64,9 +73,47 @@ export function getStoredPreferences(): UserPreferences {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
-    return { ...DEFAULT_PREFERENCES, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    // Migrate the old purple default to the neutral brand accent.
+    if (parsed.accentColor === "purple") parsed.accentColor = "neutral";
+    return { ...DEFAULT_PREFERENCES, ...parsed };
   } catch {
     return DEFAULT_PREFERENCES;
+  }
+}
+
+/** Nearest successfully detected tutor language, reused by quizzes and cards. */
+const LAST_LANGUAGE_KEY = "comega_last_detected_language";
+export type ResponseLanguage = "en" | "hi" | "hinglish";
+
+function normalizeResponseLanguage(value: unknown): ResponseLanguage | null {
+  return value === "en" || value === "hi" || value === "hinglish" ? value : null;
+}
+
+/** Remembers the language the student actually wrote in (auto mode only). */
+export function rememberDetectedLanguage(language: string): void {
+  if (typeof window === "undefined") return;
+  const normalized = normalizeResponseLanguage(language);
+  if (!normalized) return;
+  try {
+    localStorage.setItem(LAST_LANGUAGE_KEY, normalized);
+  } catch {
+    /* storage unavailable — detection still works per-request */
+  }
+}
+
+/**
+ * Language every generator should use: an explicit setting always wins,
+ * otherwise the student's most recent detected language, then English.
+ */
+export function getEffectiveResponseLanguage(): ResponseLanguage {
+  if (typeof window === "undefined") return "en";
+  const explicit = normalizeResponseLanguage(getStoredPreferences().responseLanguage);
+  if (explicit) return explicit;
+  try {
+    return normalizeResponseLanguage(localStorage.getItem(LAST_LANGUAGE_KEY)) || "en";
+  } catch {
+    return "en";
   }
 }
 
@@ -108,13 +155,13 @@ export function applyThemeAndAppearance(prefs: UserPreferences): void {
 
   // 2. Accent Color variable
   const accentHexes: Record<UserPreferences["accentColor"], string> = {
-    purple: "#8B5CF6",
-    blue: "#3B82F6",
-    emerald: "#10B981",
+    neutral: "#F4F4F5",
+    blue: "#579BFF",
+    emerald: "#55C98A",
     rose: "#F43F5E",
-    amber: "#F59E0B",
+    amber: "#E8C65A",
   };
-  root.style.setProperty("--comega-accent", accentHexes[prefs.accentColor] || "#8B5CF6");
+  root.style.setProperty("--comega-accent", accentHexes[prefs.accentColor] || "#F4F4F5");
   root.dataset.accent = prefs.accentColor;
 
   // 3. Accessibility
@@ -141,11 +188,15 @@ export function applyThemeAndAppearance(prefs: UserPreferences): void {
  * React Hook to manage preferences with real-time synchronization
  */
 export function usePreferences() {
-  const [preferences, setPreferences] = useState<UserPreferences>(() => getStoredPreferences());
+  // Start from deterministic defaults on both server and client, then hydrate
+  // from localStorage after mount to avoid an SSR/client markup mismatch.
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
 
   useEffect(() => {
     // Initial DOM sync with stored preferences
-    applyThemeAndAppearance(getStoredPreferences());
+    const stored = getStoredPreferences();
+    setPreferences(stored);
+    applyThemeAndAppearance(stored);
 
     const handleUpdate = (e: Event) => {
       const customEvent = e as CustomEvent<UserPreferences>;

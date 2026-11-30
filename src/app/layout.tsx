@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { DM_Sans } from "next/font/google";
 import "@/styles.css";
 import "./app-globals.css";
+import "@/styles/marketing.css";
+import "./comega-motion.css";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { ThemeGuard } from "@/components/theme-guard";
+import { RouteUI } from "@/components/layout/route-ui";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -13,10 +16,13 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Comega — Learning that comes together",
+  title: {
+    default: "Comega | Home",
+    template: "Comega | %s",
+  },
   description: "A personal learning intelligence system for more connected study.",
   openGraph: {
-    title: "Comega — Learning that comes together",
+    title: "Comega | Home",
     description: "A personal learning intelligence system for more connected study.",
     type: "website",
   },
@@ -24,7 +30,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
   },
   icons: {
-    icon: "/favicon.ico",
+    icon: "/brand/comega-new-icon.svg",
   },
 };
 
@@ -37,6 +43,7 @@ export default function RootLayout({
     <html lang="en" className={dmSans.variable}>
       <body className="font-sans antialiased bg-background text-foreground">
         <ThemeGuard />
+        <RouteUI />
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

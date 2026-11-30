@@ -120,7 +120,7 @@ export function prepareTextForSpeech(rawContent: string): string {
   cleaned = cleaned.replace(/[{}[\]<>~=|\\]/g, " ");
 
   // 13. Normalize multiple spaces / newlines
-  cleaned = cleaned.replace(/\n{2,}/g, ". ");
+  cleaned = cleaned.replace(/\n{2,}/g, " ");
   cleaned = cleaned.replace(/\n/g, " ");
   cleaned = cleaned.replace(/\s{2,}/g, " ").trim();
 

@@ -4,6 +4,8 @@ import { memo, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { X, BotMessageSquare, Sparkles, Copy, Check } from "lucide-react";
 import { StudyOutput } from "@/types";
+import { MarkdownRenderer } from "@/components/tutor/markdown-renderer";
+import { hasPendingChartBlock, parseChartSpecs } from "@/lib/ai/chart-parser";
 
 interface NotePreviewModalProps {
   note: StudyOutput | null;
@@ -135,8 +137,12 @@ export const NotePreviewModal = memo(function NotePreviewModal({
             {currentNote.title}
           </h2>
 
-          <div className="p-4 rounded-[10px] bg-[#161616] border border-[#242424] text-[13px] sm:text-[14px] text-[#D1D5DB] leading-relaxed whitespace-pre-wrap font-normal">
-            {currentNote.content}
+          <div className="p-4 rounded-[10px] bg-[#161616] border border-[#242424] text-[13px] sm:text-[14px] text-[#D1D5DB] leading-relaxed font-normal">
+            {parseChartSpecs(currentNote.content).length > 0 || hasPendingChartBlock(currentNote.content) ? (
+              <MarkdownRenderer content={currentNote.content} />
+            ) : (
+              <div className="whitespace-pre-wrap">{currentNote.content}</div>
+            )}
           </div>
         </div>
 

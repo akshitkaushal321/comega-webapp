@@ -1,5 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import type { Part } from "@google/genai";
+import { EFFORT_PROFILES, type EffortProfile } from "./effort.ts";
+import { TutorIncompleteError } from "./groq.ts";
 
 let genAIClient: GoogleGenAI | null = null;
 let tutorGenAIClient: GoogleGenAI | null = null;
@@ -55,6 +57,7 @@ export interface StreamTutorParams {
   messages: ChatMessagePayload[];
   systemInstruction?: string;
   preferredModel?: string;
+  effort?: EffortProfile;
   abortSignal?: AbortSignal;
 }
 
@@ -106,6 +109,7 @@ export async function* streamTutorChat({
   messages,
   systemInstruction,
   preferredModel,
+  effort = EFFORT_PROFILES.medium,
   abortSignal,
   onTrace,
 }: StreamTutorChatOptions): AsyncGenerator<string, void, unknown> {
@@ -129,8 +133,8 @@ export async function* streamTutorChat({
         contents,
         config: {
           systemInstruction: systemInstruction || undefined,
-          temperature: 0.6,
-          maxOutputTokens: 2048,
+          temperature: effort.temperature,
+          maxOutputTokens: effort.maxTokens,
           abortSignal,
         },
       }), abortSignal);
@@ -171,6 +175,9 @@ export async function* streamTutorChat({
       const finishReason = value.candidates?.find((candidate) => candidate.finishReason)?.finishReason;
       if (finishReason) {
         completedBy = `finish_reason:${finishReason}`;
+        if (!["STOP", "END_TURN"].includes(String(finishReason))) {
+          throw new TutorIncompleteError(String(finishReason));
+        }
         break;
       }
     }
@@ -193,6 +200,7 @@ export async function generateTutorChat({
   messages,
   systemInstruction,
   preferredModel,
+  effort = EFFORT_PROFILES.medium,
   abortSignal,
 }: StreamTutorParams): Promise<string> {
   const ai = getTutorGeminiClient();
@@ -210,8 +218,8 @@ export async function generateTutorChat({
         contents,
         config: {
           systemInstruction: systemInstruction || undefined,
-          temperature: 0.6,
-          maxOutputTokens: 2048,
+          temperature: effort.temperature,
+          maxOutputTokens: effort.maxTokens,
           abortSignal,
         },
       });

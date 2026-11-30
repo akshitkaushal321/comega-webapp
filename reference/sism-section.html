@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SISM section – Comega reference</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* ---- Base tokens (already exist in the Comega site; shown for reference) ---- */
+:root{color-scheme:dark;--bg:#050505;--surface:#0b0b0c;--surface2:#111113;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.16);--text:#f4f4f5;--muted:#8b8b92;--dim:#5d5d64;--orange:#ea580c;--violet:#7c3aed;--green:#22c55e;--font:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;box-sizing:border-box}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+h2,h3{margin:0;font-weight:600;letter-spacing:-.03em;line-height:1.05}
+h2{font-size:clamp(32px,5vw,52px)}h2 span{color:var(--muted)}
+section{padding:120px 0;position:relative;overflow:clip}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:20px}
+.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--orange);box-shadow:0 0 12px var(--orange)}
+.sec-head{max-width:620px;margin-bottom:56px}
+.sec-head p{color:var(--muted);font-size:17px;margin:20px 0 0;max-width:52ch}
+.tag{font-size:12px;color:var(--muted)}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* SISM */
+.sx-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:56px}
+.sx-p{border:1px solid var(--line);border-radius:18px;padding:22px;background:linear-gradient(180deg,var(--surface2),var(--surface))}
+.sx-p small{color:var(--dim);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
+.sx-p h3{font-size:19px;margin:10px 0 8px;letter-spacing:-.02em}.sx-p p{margin:0;color:var(--muted);font-size:14.5px}
+.sx-board{border:1px solid var(--line2);border-radius:24px;background:var(--surface);overflow:hidden}
+.sx-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.sx-top code{font:12px ui-monospace,Menlo,monospace;color:#d4d4d8}
+.sx-play{font:600 12px var(--font);color:var(--text);background:rgba(255,255,255,.04);border:1px solid var(--line2);border-radius:999px;padding:6px 14px;cursor:pointer}
+.sx-play:hover{background:rgba(255,255,255,.1)}
+.sx-flow{display:grid;grid-template-columns:1fr 1.1fr 1.1fr 1fr 1fr;gap:34px;padding:28px 24px}
+.sx-col{display:flex;flex-direction:column;gap:10px;justify-content:center;position:relative}
+.sx-col+.sx-col::before{content:"";position:absolute;left:-24px;top:50%;width:14px;height:1px;background:var(--line2)}
+.sx-lab{font-size:11px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase}
+.sx-n{border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:13px;background:rgba(255,255,255,.02);transition:border-color .3s,background .3s,box-shadow .3s}
+.sx-n b{display:block;font-weight:600}.sx-n small{color:var(--dim);font-size:11px}.sx-n i{font-style:normal;color:var(--dim);font-size:11px;margin-right:6px}
+.sx-n.on{border-color:rgba(234,88,12,.7);background:rgba(234,88,12,.08);box-shadow:0 0 28px -6px rgba(234,88,12,.55)}
+.sx-n.orch{padding:22px 14px;text-align:center;border-color:var(--line2);background:linear-gradient(160deg,#1c1c1f,#0a0a0b)}
+.sx-run{display:grid;grid-template-columns:.9fr 1.1fr;border-top:1px solid var(--line)}
+.sx-steps{padding:12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.sx-s{display:flex;gap:12px;padding:10px 12px;border-radius:10px;background:none;border:0;color:var(--muted);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;transition:background .2s,color .2s}
+.sx-s em{font-style:normal;font-size:11px;color:var(--dim);width:18px;padding-top:2px}
+.sx-s:hover{color:#fff}.sx-s.on{background:var(--surface2);color:#fff;box-shadow:inset 0 0 0 1px var(--line)}
+.sx-code{margin:0;padding:20px 22px;font:12.5px/1.75 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c9c9cf;overflow:auto;white-space:pre}
+.sx-code .k{color:var(--dim)}.sx-code .s{color:#f4f4f5}.sx-code .ok{color:var(--green)}
+.sx-ex{display:grid;grid-template-columns:250px 1fr;gap:16px;margin-top:72px}
+.sx-tabs{display:flex;flex-direction:column;gap:6px}
+.sx-t{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:none;color:var(--muted);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;transition:all .2s}
+.sx-t em{font-style:normal;font-size:11px;color:var(--dim)}
+.sx-t:hover{color:#fff;border-color:var(--line2)}.sx-t.on{color:#fff;background:var(--surface2);border-color:var(--line2)}
+.sx-panel{border:1px solid var(--line);border-radius:22px;padding:30px;background:linear-gradient(180deg,var(--surface2),var(--surface));display:grid;grid-template-columns:1fr 1fr;gap:28px;min-height:380px}
+.sx-panel h3{font-size:26px;margin:8px 0 12px}.sx-panel p{margin:0 0 18px;color:var(--muted);font-size:15px}
+.sx-chips{display:flex;flex-wrap:wrap;gap:8px}.sx-chip{font-size:12px;color:#d4d4d8;border:1px solid var(--line2);border-radius:999px;padding:5px 12px}
+.sx-v{border:1px solid var(--line);border-radius:16px;padding:18px;background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:10px;justify-content:center;font-size:13px;animation:rise .5s both}
+.sx-vr{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;color:var(--muted)}
+.sx-vr.hl{border-color:rgba(234,88,12,.6);color:#fff;background:rgba(234,88,12,.07)}
+.sx-d{font-size:10.5px;color:var(--dim);min-width:44px}
+.sx-res{font:12px ui-monospace,Menlo,monospace;color:var(--green);padding-top:4px}
+.sx-lay{display:grid;gap:6px;font-size:12px;color:var(--muted)}.sx-lay div{display:flex;justify-content:space-between}.sx-lay span:first-child{color:#fff}
+.sx-lay i{display:block;height:3px;border-radius:3px;background:var(--line);position:relative;overflow:hidden}
+.sx-lay i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:#f4f4f5;transform-origin:left;animation:grow 1.2s cubic-bezier(.2,.7,.2,1) both}
+.sx-sk{border-radius:8px;background:rgba(255,255,255,.07);height:var(--h,12px);width:var(--w,100%);animation:rise .5s both}
+.sx-seg{display:flex;gap:6px}.sx-seg span{flex:1;text-align:center;padding:7px 0;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--dim)}.sx-seg .on{color:#0a0a0a;background:#f4f4f5;border-color:#f4f4f5}
+.sx-arrow{text-align:center;color:var(--dim);font-size:12px}
+.sx-bot{display:grid;grid-template-columns:1fr 1.2fr;gap:16px;margin-top:16px}
+.sx-card{border:1px solid var(--line);border-radius:22px;padding:28px;background:linear-gradient(180deg,var(--surface2),var(--surface))}
+.sx-card h3{font-size:22px;margin:8px 0 10px}.sx-card>p{margin:0 0 18px;color:var(--muted);font-size:14.5px}
+.sx-checks{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:13.5px;color:var(--muted)}
+.sx-checks li{display:flex;justify-content:space-between;padding:10px 14px;border:1px solid var(--line);border-radius:10px}
+.sx-checks li b{color:var(--green);font-weight:500;font-size:12px}
+.sx-link{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center;margin-bottom:20px}
+.sx-link .sx-n{text-align:center;padding:18px 10px}
+.sx-link .mid{font-size:11px;color:var(--muted);text-align:center;line-height:1.7}
+@media(max-width:980px){.sx-flow{grid-template-columns:1fr;gap:22px}.sx-col+.sx-col::before{display:none}.sx-run,.sx-ex,.sx-bot,.sx-panel,.sx-grid3{grid-template-columns:1fr}.sx-steps{border-right:0;border-bottom:1px solid var(--line)}.sx-tabs{flex-direction:row;overflow-x:auto}.sx-t{white-space:nowrap}}
+
+</style>
+</head>
+<body>
+
+<section id="sism">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="eyebrow">Modular intelligence architecture</span>
+      <h2>SISM. <span>Series of Intelligence Systems.</span></h2>
+      <p>Seven specialised systems, one central Orchestrator. SISM turns every question into a planned, grounded and validated response, and plugs directly into CPIE.</p>
+    </div>
+
+    <div class="sx-grid3">
+      <div class="sx-p"><small>What it is</small><h3>A series, not a single prompt.</h3><p>Understanding, memory, knowledge, planning, style and generation are separate systems with clear contracts between them.</p></div>
+      <div class="sx-p"><small>Why it exists</small><h3>So answers are engineered.</h3><p>One monolithic prompt guesses. Modular systems can be inspected, improved and validated one at a time.</p></div>
+      <div class="sx-p"><small>How it works</small><h3>Structured data, end to end.</h3><p>The Orchestrator passes typed objects between systems, runs independent ones in parallel and gates the result with a Validator.</p></div>
+    </div>
+
+    <div class="sx-board" aria-label="SISM end-to-end workflow">
+      <div class="sx-top"><span>Live workflow · <code>“Compare mitosis and meiosis, with an example”</code></span><button class="sx-play" id="sxPlay" type="button">Pause</button></div>
+      <div class="sx-flow">
+        <div class="sx-col">
+          <div class="sx-lab">Input</div>
+          <div class="sx-n" data-n="q"><b>User query</b><small>via CPIE</small></div>
+          <div class="sx-n orch" data-n="orch"><b>Orchestrator</b><small>plan · route · merge</small></div>
+        </div>
+        <div class="sx-col">
+          <div class="sx-lab">Parallel · independent</div>
+          <div class="sx-n" data-n="1"><b><i>01</i>Context</b><small>Awareness</small></div>
+          <div class="sx-n" data-n="2"><b><i>02</i>Memory</b><small>Long-term</small></div>
+          <div class="sx-n" data-n="3"><b><i>03</i>NLP</b><small>Language + intent</small></div>
+          <div class="sx-n" data-n="4"><b><i>04</i>Knowledge</b><small>Retrieval + research</small></div>
+        </div>
+        <div class="sx-col">
+          <div class="sx-lab">Sequential · dependent</div>
+          <div class="sx-n" data-n="5"><b><i>05</i>Response Architecture</b><small>Plan the structure</small></div>
+          <div class="sx-n" data-n="6"><b><i>06</i>Personality</b><small>Adapt the voice</small></div>
+        </div>
+        <div class="sx-col">
+          <div class="sx-lab">Generate · verify</div>
+          <div class="sx-n" data-n="7"><b><i>07</i>Intelligence</b><small>LLM via gateway</small></div>
+          <div class="sx-n" data-n="val"><b>Validator</b><small>Deterministic</small></div>
+        </div>
+        <div class="sx-col">
+          <div class="sx-lab">Output</div>
+          <div class="sx-n" data-n="out"><b>Structured response</b><small>back to CPIE</small></div>
+        </div>
+      </div>
+      <div class="sx-run">
+        <div class="sx-steps" id="sxSteps"></div>
+        <pre class="sx-code" id="sxCode" aria-live="polite"></pre>
+      </div>
+    </div>
+
+    <div class="sx-ex">
+      <div class="sx-tabs" id="sxTabs" role="tablist" aria-label="The seven systems"></div>
+      <div class="sx-panel" id="sxPanel"></div>
+    </div>
+
+    <div class="sx-bot">
+      <div class="sx-card">
+        <span class="tag">Deterministic validation</span>
+        <h3>The Validator is not another model.</h3>
+        <p>Rule-based checks gate every response before it leaves SISM. The same input always gets the same verdict.</p>
+        <ul class="sx-checks"><li>Schema matches the response plan<b>pass</b></li><li>Claims map to retrieved evidence<b>pass</b></li><li>Format and length constraints<b>pass</b></li><li>Language matches the request<b>pass</b></li></ul>
+      </div>
+      <div class="sx-card">
+        <span class="tag">Integration</span>
+        <h3>SISM inside CPIE.</h3>
+        <p>CPIE owns the learning context. SISM owns the intelligence pipeline.</p>
+        <div class="sx-link"><div class="sx-n"><b>CPIE</b><small>subjects · materials · progress</small></div><div class="mid">grounded context →<br>← structured response</div><div class="sx-n on"><b>SISM</b><small>7 systems · Orchestrator</small></div></div>
+        <ul class="sx-checks"><li>Subject materials feed Knowledge and Context<b>in</b></li><li>Progress signals feed Memory and Personality<b>in</b></li><li>Validated responses return to the tutor<b>out</b></li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<script>
+(()=>{
+  const $=s=>document.querySelector(s);
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const steps=[
+   {t:'Query received',a:['q','orch'],p:{query:'Compare mitosis and meiosis, with an example',session:'s_4182',origin:'CPIE · Biology space',next:'fan-out'}},
+   {t:'Parallel analysis',a:['1','2','3','4'],p:{context:{topic:'cell division',resolved:'it → mitosis'},memory:{level:'beginner',prefers:'worked examples'},nlp:{lang:'en',intent:'compare',ambiguity:0.04},knowledge:{sources:3,top_score:0.91}}},
+   {t:'Plan the response',a:['5'],p:{structure:['overview','comparison_table','example','summary'],depth:'standard',format:'markdown'}},
+   {t:'Adapt the voice',a:['6'],p:{tone:'friendly',complexity:'intro',language:'en'}},
+   {t:'Generate via gateway',a:['7'],p:{gateway:'provider-gateway',instructions:'reason from evidence, follow plan',evidence:['notes.pdf §2','textbook p.84']}},
+   {t:'Validate',a:['val'],p:{schema:'pass',evidence_refs:'pass',format_rules:'pass',verdict:'approved'}},
+   {t:'Deliver',a:['out'],p:{status:'delivered',sections:4,returned_to:'CPIE'}}
+  ];
+  const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const fmt=o=>esc(JSON.stringify(o,null,2)).replace(/&quot;/g,'"').replace(/"([\w]+)":/g,'<span class="k">"$1":</span>').replace(/: "(pass|approved|delivered)"/g,': <span class="ok">"$1"</span>').replace(/: "([^"]*)"/g,': <span class="s">"$1"</span>');
+  const sl=$('#sxSteps'),code=$('#sxCode'),btn=$('#sxPlay');
+  steps.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.className='sx-s';b.innerHTML='<em>0'+(i+1)+'</em><span>'+s.t+'</span>';b.onclick=()=>{stop();go(i)};sl.appendChild(b)});
+  let cur=0,timer=null;
+  function go(i){cur=i;
+    document.querySelectorAll('.sx-n[data-n]').forEach(n=>n.classList.toggle('on',steps[i].a.includes(n.dataset.n)));
+    [...sl.children].forEach((b,j)=>b.classList.toggle('on',j===i));
+    code.innerHTML=fmt(steps[i].p);}
+  function play(){btn.textContent='Pause';timer=setInterval(()=>go((cur+1)%steps.length),2600)}
+  function stop(){clearInterval(timer);timer=null;btn.textContent='Play'}
+  btn.onclick=()=>timer?stop():play();
+  go(0); if(reduce){btn.textContent='Play'}else{play()}
+
+  const sys=[
+   {n:'Context Awareness',d:'Understands conversation history, user intent, contextual references and topic continuity.',c:['History','Intent','References','Continuity'],v:'<div class="sx-vr"><span class="sx-d">turn 1</span>What is mitosis?</div><div class="sx-vr"><span class="sx-d">turn 2</span>How is it different from meiosis?</div><div class="sx-vr hl"><span class="sx-d">turn 3</span>Give an example of it</div><div class="sx-res">“it” → mitosis · topic: cell division</div>'},
+   {n:'Memory',d:'Manages long-term preferences, relevant user information and conversation summaries.',c:['Preferences','User info','Summaries'],v:'<div class="sx-lay"><div><span>Preferences</span><span>worked examples</span></div><i style="--w:82%"></i></div><div class="sx-lay"><div><span>User information</span><span>beginner level</span></div><i style="--w:60%"></i></div><div class="sx-lay"><div><span>Conversation summaries</span><span>3 sessions</span></div><i style="--w:44%"></i></div>'},
+   {n:'NLP',d:'Handles language detection, intent recognition, semantic understanding and ambiguity.',c:['Language','Intent','Semantics','Ambiguity'],v:'<div class="sx-chips"><span class="sx-chip">lang: en</span><span class="sx-chip">intent: compare</span></div><div class="sx-chips"><span class="sx-chip">mitosis</span><span class="sx-chip">meiosis</span><span class="sx-chip">example</span></div><div class="sx-lay"><div><span>Ambiguity</span><span>low</span></div><i style="--w:6%"></i></div>'},
+   {n:'Knowledge',d:'Provides RAG, keyword-based retrieval, document knowledge, web research and web image retrieval.',c:['RAG','Keyword','Documents','Web research','Web images'],v:['RAG|91','Keyword|74','Documents|82','Web research|66','Web images|58'].map(r=>{const[a,b]=r.split('|');return '<div class="sx-lay"><div><span>'+a+'</span><span>0.'+b+'</span></div><i style="--w:'+b+'%"></i></div>'}).join('')},
+   {n:'Response Architecture',d:'Dynamically plans response structure, depth, headings, comparisons, examples, summaries and formatting.',c:['Structure','Depth','Comparisons','Examples','Summaries'],v:'<div class="sx-sk" style="--h:16px;--w:45%"></div><div class="sx-sk" style="--h:10px"></div><div class="sx-sk" style="--h:56px"></div><div class="sx-sk" style="--h:16px;--w:35%"></div><div class="sx-sk" style="--h:34px"></div><div class="sx-sk" style="--h:10px;--w:70%"></div>'},
+   {n:'Personality Adaptation',d:'Adapts communication style, tone, language and complexity to the person asking.',c:['Style','Tone','Language','Complexity'],v:['Tone|Formal,Friendly,Concise|1','Complexity|Intro,Standard,Expert|0','Language|English,हिन्दी,Hinglish|0'].map(r=>{const[a,b,c]=r.split('|');return '<div class="sx-lay"><div><span>'+a+'</span></div></div><div class="sx-seg">'+b.split(',').map((x,i)=>'<span'+(i==c?' class="on"':'')+'>'+x+'</span>').join('')+'</div>'}).join('')},
+   {n:'Intelligence',d:'Handles LLM-based generation, reasoning instructions, evidence utilization and response generation through the centralized provider gateway.',c:['Generation','Reasoning','Evidence','Provider gateway'],v:'<div class="sx-vr">Plan + persona + evidence</div><div class="sx-arrow">↓</div><div class="sx-vr hl">Centralized provider gateway</div><div class="sx-arrow">↓</div><div class="sx-vr">Draft response → Validator</div>'}
+  ];
+  const tabs=$('#sxTabs'),panel=$('#sxPanel');
+  sys.forEach((s,i)=>{const b=document.createElement('button');b.type='button';b.className='sx-t';b.setAttribute('role','tab');b.innerHTML='<em>0'+(i+1)+'</em>'+s.n;b.onclick=()=>show(i);tabs.appendChild(b)});
+  function show(i){const s=sys[i];
+    [...tabs.children].forEach((b,j)=>{b.classList.toggle('on',j===i);b.setAttribute('aria-selected',j===i)});
+    panel.innerHTML='<div><span class="tag">System 0'+(i+1)+' of 07</span><h3>'+s.n+'</h3><p>'+s.d+'</p><div class="sx-chips">'+s.c.map(x=>'<span class="sx-chip">'+x+'</span>').join('')+'</div></div><div class="sx-v">'+s.v+'</div>';}
+  show(0);
+})();
+</script>
+</body>
+</html>

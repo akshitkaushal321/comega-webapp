@@ -23,7 +23,7 @@ export function ComegaIcon({
       }`}
     >
       <Image
-        src="/brand/comega-purple-icon.png"
+        src="/brand/comega-new-icon.svg"
         alt="Comega Icon"
         width={42}
         height={39}
@@ -56,7 +56,7 @@ export function ComegaLogo({
       } ${className}`}
     >
       <Image
-        src="/brand/comega-lockup.png"
+        src="/brand/comega-new-lockup.svg"
         alt="Comega"
         width={140}
         height={44}

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Message } from "@/types";
 import { VoiceSpeakerButton } from "./voice-speaker-button";
+import { stripChartBlocks } from "@/lib/ai/chart-parser";
 
 interface MessageActionsProps {
   message: Message;
@@ -31,13 +32,13 @@ export const MessageActions = memo(function MessageActions({
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(message.body);
+      await navigator.clipboard.writeText(stripChartBlocks(message.body));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback if clipboard API is restricted
       const textarea = document.createElement("textarea");
-      textarea.value = message.body;
+      textarea.value = stripChartBlocks(message.body);
       document.body.appendChild(textarea);
       textarea.select();
       document.execCommand("copy");
@@ -55,26 +56,26 @@ export const MessageActions = memo(function MessageActions({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1 pt-3 mt-2 text-[#A1A1AA] select-none">
+    <div className="flex flex-wrap items-center gap-1 pt-3 mt-2 text-white select-none">
       {/* 1. Voice Speaker Playback (TTS) */}
-      <VoiceSpeakerButton messageId={message.id} rawText={message.body} />
+      <VoiceSpeakerButton messageId={message.id} rawText={stripChartBlocks(message.body)} />
 
       {/* 2. Copy Action with Smooth Transition */}
       <button
         onClick={handleCopy}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.06] hover:text-[#D4D4D8] transition-all duration-150 active:scale-[0.92]"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-all duration-150 active:scale-[0.92]"
         title="Copy response"
         aria-label="Copy response"
       >
         <span className="inline-flex items-center justify-center">
           {copied ? (
             <>
-              <Check className="w-3 h-3 text-[#D4D4D8] animate-fade-in" />
+              <Check className="h-4 w-4 text-white animate-fade-in" />
               <span className="sr-only">Copied</span>
             </>
           ) : (
             <>
-              <Copy className="w-3 h-3 text-[#9CA3AF] transition-transform duration-200" />
+              <Copy className="h-4 w-4 text-white transition-transform duration-200" />
               <span className="sr-only">Copy</span>
             </>
           )}
@@ -86,13 +87,13 @@ export const MessageActions = memo(function MessageActions({
         <button
           onClick={handleRegenerateClick}
           disabled={isRegeneratingLocal}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.06] hover:text-[#D4D4D8] transition-all duration-150 active:scale-[0.92] disabled:opacity-50"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-all duration-150 active:scale-[0.92] disabled:opacity-50"
           title="Regenerate alternative explanation"
           aria-label="Regenerate response"
         >
           <RotateCcw
-            className={`w-3 h-3 text-[#D4D4D8] transition-transform duration-500 ${
-              isRegeneratingLocal ? "animate-spin text-[#D4D4D8]" : "hover:rotate-45"
+            className={`h-4 w-4 text-white transition-transform duration-500 ${
+              isRegeneratingLocal ? "animate-spin text-white" : "hover:rotate-45"
             }`}
           />
           <span className="sr-only">{isRegeneratingLocal ? "Regenerating..." : "Regenerate"}</span>
@@ -103,22 +104,22 @@ export const MessageActions = memo(function MessageActions({
       {onSaveToLibrary && (
         <button
           onClick={() => onSaveToLibrary(message)}
-          className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-all duration-150 active:scale-[0.92] ${
+          className={`inline-flex h-8 w-8 items-center justify-center rounded-md text-white transition-all duration-150 active:scale-[0.92] ${
             isSaved
-              ? "text-[#D4D4D8] bg-white/[0.08]"
-              : "hover:bg-white/[0.06] hover:text-[#D4D4D8]"
+              ? "bg-white/[0.08]"
+              : "hover:bg-white/[0.06] hover:text-white"
           }`}
           title="Save note to Library"
           aria-label="Save response to library"
         >
           {isSaved ? (
             <>
-              <Check className="w-4 h-4" />
+              <Check className="h-4 w-4 text-white" />
               <span className="sr-only">Saved</span>
             </>
           ) : (
             <>
-              <BookmarkPlus className="w-4 h-4" />
+              <BookmarkPlus className="h-4 w-4 text-white" />
               <span className="sr-only">Save Note</span>
             </>
           )}
@@ -129,23 +130,23 @@ export const MessageActions = memo(function MessageActions({
       <div className="flex items-center gap-1">
         <button
           onClick={() => setFeedback((prev) => (prev === "helpful" ? null : "helpful"))}
-          className={`flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.06] hover:text-[#D4D4D8] transition-colors ${
-            feedback === "helpful" ? "text-[#D4D4D8] bg-white/[0.08]" : "text-[#A1A1AA]"
+          className={`flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-colors ${
+            feedback === "helpful" ? "bg-white/[0.08]" : ""
           }`}
           title="Helpful explanation"
           aria-label="Helpful"
         >
-          <ThumbsUp className="w-3 h-3" />
+          <ThumbsUp className="h-4 w-4 text-white" />
         </button>
         <button
           onClick={() => setFeedback((prev) => (prev === "unhelpful" ? null : "unhelpful"))}
-          className={`flex h-8 w-8 items-center justify-center rounded-md hover:bg-white/[0.06] hover:text-[#D4D4D8] transition-colors ${
-            feedback === "unhelpful" ? "text-[#D4D4D8] bg-white/[0.08]" : "text-[#A1A1AA]"
+          className={`flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-colors ${
+            feedback === "unhelpful" ? "bg-white/[0.08]" : ""
           }`}
           title="Needs improvement"
           aria-label="Not helpful"
         >
-          <ThumbsDown className="w-3 h-3" />
+          <ThumbsDown className="h-4 w-4 text-white" />
         </button>
       </div>
     </div>

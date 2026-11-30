@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
   Plus,
   Mic,
+  Camera,
   ArrowRight,
   Sparkles,
   X,
@@ -14,12 +15,15 @@ import {
   FileText,
   ImageIcon,
   File,
-  Folder,
   BookOpen,
   ChevronDown,
   Check,
 } from "lucide-react";
 import { getStoredSubjects, getStoredDocuments } from "@/lib/subject-store";
+import { getStoredQuizAttempts, getDashboardSummary } from "@/lib/starter-data";
+import { getStoredFlashcardDecks } from "@/lib/flashcards/flashcard-store";
+import { resolveSubjectColor } from "@/lib/ui/subject-color";
+import { WordRevealQueue } from "@/lib/streaming/word-queue";
 import {
   buildSubjectContext,
   getSubjectDocumentStatus,
@@ -27,15 +31,20 @@ import {
 import { useSubjectDocuments } from "@/lib/library/use-subject-documents";
 import { STARTER_SUBJECT } from "@/lib/starter-data";
 import { Message, GeneratedResource, Subject } from "@/types";
+import type { ExternalSource, WebImage } from "@/types/research";
 import { ChatMessageItem } from "@/components/tutor/chat-message-item";
 import { ResourcePreviewModal } from "@/components/tutor/resource-preview-modal";
 import { SaveToLibraryModal, SaveTargetResource } from "@/components/tutor/save-to-library-modal";
+import { CameraCaptureModal } from "@/components/tutor/camera-capture-modal";
+import { VoiceModeOverlay } from "@/components/tutor/voice-mode-overlay";
 import { isResourceSaved } from "@/lib/library-service";
 import { recordIntelligenceEvent } from "@/lib/intelligence-sharing";
 import { isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
 import { useVoiceInput } from "@/lib/voice/use-voice-input";
 import { ttsEngine } from "@/lib/voice/tts";
 import { useAuth } from "@/components/auth/auth-provider";
+import { rememberDetectedLanguage, usePreferences } from "@/lib/settings";
+import { detectLanguage } from "@/lib/ai/nlp";
 import { toast } from "sonner";
 import {
   generateChatTitle,
@@ -50,6 +59,147 @@ import {
   AttachedFile,
   SuggestionChip,
 } from "@/components/tutor/tutor-chat-context";
+
+type MutableBox<T> = { current: T };
+
+/** Provider/network failures worth one silent retry before showing an error. */
+function isRetryableTutorFailure(value: unknown): boolean {
+  const status = (value as { status?: number } | null)?.status;
+  if (status === 429 || (typeof status === "number" && status >= 500)) return true;
+  const message = value instanceof Error ? value.message : String(value ?? "");
+  return /rate.?limit|at capacity|high demand|overloaded|unavailable|timeout|timed out|network|fetch failed|ECONNRESET|ECONNREFUSED|cut off|incomplete|before completion|stopped responding|empty response/i.test(message);
+}
+
+/** Turn any failure into a specific, human message — never a generic dead end. */
+function friendlyTutorError(value: unknown): string {
+  const status = (value as { status?: number } | null)?.status;
+  const message = value instanceof Error ? value.message : String(value ?? "").trim();
+  if (status === 429 || /rate.?limit|tokens per (minute|day)|\bTPD\b|\bTPM\b/i.test(message)) {
+    return /resets in|daily token limit|catalog/i.test(message)
+      ? message
+      : "Comega's AI is at capacity right now. Give it a moment, then try again — choosing Low reasoning uses fewer tokens.";
+  }
+  if (typeof status === "number" && status >= 500) {
+    return "The tutor service is taking a short breather. Try Again in a few seconds and I'll pick this up.";
+  }
+  if (/fetch failed|network|ECONN|offline|Failed to fetch/i.test(message)) {
+    return "I couldn't reach Comega's tutor just then. Check your connection and Try Again — your question is still here.";
+  }
+  if (message) return message;
+  return "That response didn't make it through. Try Again and I'll write it fresh for you.";
+}
+
+/**
+ * The chat feed can be its own scroll container on desktop, but on tall layouts
+ * the whole page scrolls instead. Resolve whichever one is actually scrollable.
+ */
+function resolveFollowScroll(container: HTMLDivElement | null) {
+  if (container && container.scrollHeight - container.clientHeight > 1) {
+    return {
+      current: container.scrollTop,
+      max: container.scrollHeight - container.clientHeight,
+      set: (top: number) => { container.scrollTop = top; },
+    };
+  }
+  return {
+    current: window.scrollY,
+    max: Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+    // Global CSS sets `html { scroll-behavior: smooth }`. Using the plain
+    // scrollTo(x, y) form would start a brand-new smooth animation on every
+    // rAF frame, so the follow loop would fight itself and feel laggy.
+    // "instant" keeps each step immediate while the easing below stays smooth.
+    set: (top: number) => { window.scrollTo({ top, behavior: "instant" }); },
+  };
+}
+
+/**
+ * Eases the chat feed towards its newest content, one frame at a time. Running
+ * this as a loop (rather than calling scrollTo on every token) keeps the motion
+ * smooth even while the answer is still growing.
+ */
+function smoothFollowStep(
+  containerRef: MutableBox<HTMLDivElement | null>,
+  frameRef: MutableBox<number | null>,
+  lastTimeRef: MutableBox<number>,
+  programmaticRef: MutableBox<boolean>,
+  onStop: () => void
+) {
+  const scroll = resolveFollowScroll(containerRef.current);
+  const now = performance.now();
+  const delta = lastTimeRef.current ? Math.min(now - lastTimeRef.current, 64) : 16;
+  lastTimeRef.current = now;
+  const distance = scroll.max - scroll.current;
+  if (Math.abs(distance) < 0.75) {
+    scroll.set(scroll.max);
+    onStop();
+    return;
+  }
+  // ~65ms time constant: still a visible glide, but it keeps up with the
+  // stream instead of trailing further behind with every burst of tokens.
+  const alpha = 1 - Math.exp(-delta / 65);
+  programmaticRef.current = true;
+  scroll.set(scroll.current + distance * alpha);
+  frameRef.current = requestAnimationFrame(() =>
+    smoothFollowStep(containerRef, frameRef, lastTimeRef, programmaticRef, onStop)
+  );
+}
+
+/**
+ * Compact snapshot of the student's REAL app data, sent with tutor requests so
+ * personal chart questions can be grounded in actual numbers. Never invents
+ * values: if a source is empty, that category is simply omitted.
+ */
+function buildUserDataSnapshot(): string {
+  try {
+    const lines: string[] = [];
+    const attempts = getStoredQuizAttempts();
+    if (attempts.length) {
+      lines.push(`Quiz attempts: ${attempts.length} total. Most recent first (date | subject | score | percentage):`);
+      for (const attempt of attempts.slice(0, 8)) {
+        const percent = attempt.total > 0 ? Math.round((attempt.score / attempt.total) * 100) : 0;
+        lines.push(
+          `- ${String(attempt.completedAt).slice(0, 10)} | ${attempt.subjectTitle || "General"} | ${attempt.score}/${attempt.total} | ${percent}%`
+        );
+        if (attempt.topicAccuracy && Object.keys(attempt.topicAccuracy).length) {
+          const topics = Object.entries(attempt.topicAccuracy)
+            .slice(0, 6)
+            .map(([topic, value]) => `${topic}: ${Math.round(Number(value))}%`)
+            .join(", ");
+          lines.push(`  topics: ${topics}`);
+        }
+      }
+    }
+
+    const summary = getDashboardSummary();
+    if (Number.isFinite(summary.averageQuizScore)) {
+      lines.push(`Overall average quiz score: ${Math.round(summary.averageQuizScore)}%`);
+    }
+    const progress = summary.progressDataset?.weekly?.data || summary.progressDataset?.daily?.data || [];
+    const chartable = progress.filter((point) => point.quizScore !== undefined || point.studyHours > 0);
+    if (chartable.length) {
+      lines.push("Progress over time (label | quiz score | study hours):");
+      for (const point of chartable.slice(-8)) {
+        lines.push(`- ${point.label} | ${point.quizScore ?? "n/a"} | ${point.studyHours}`);
+      }
+    }
+    const insights = summary.learningInsights;
+    if (insights?.strengths?.length) {
+      lines.push(`Strong topics: ${insights.strengths.slice(0, 6).map((item) => `${item.topic} (${Math.round(item.accuracyRate)}%)`).join(", ")}`);
+    }
+    if (insights?.weaknesses?.length) {
+      lines.push(`Weak topics: ${insights.weaknesses.slice(0, 6).map((item) => `${item.topic} (${Math.round(item.accuracyRate)}%)`).join(", ")}`);
+    }
+
+    const decks = getStoredFlashcardDecks();
+    if (decks.length) {
+      lines.push("Flashcard decks (title | mastery %):");
+      for (const deck of decks.slice(0, 6)) lines.push(`- ${deck.title} | ${deck.masteryScore ?? 0}%`);
+    }
+    return lines.slice(0, 60).join("\n");
+  } catch {
+    return "";
+  }
+}
 
 /* ─── Attachment Helpers ──────────────────────────────────────────────── */
 const ACCEPTED_DOC_TYPES = ".pdf,.doc,.docx,.txt,.md,.pptx,.ppt,.csv,.json";
@@ -142,10 +292,10 @@ const SUGGESTION_CHIPS: Record<string, SuggestionChip> = {
 };
 
 /* ─── Composer Model & Reasoning Controls ───────────────────────────────
-   UI-only for now: the selected model and reasoning level are not sent to
-   the API yet. Multi-model routing will consume these values later. */
+   The reasoning level is sent to the API and controls RAG depth, context
+   size and response length. Model routing is not implemented yet. */
 const MODEL_OPTIONS = [
-  { id: "core-v1.0", label: "Core V1.0" },
+  { id: "orion-4.5", label: "Orion 4.5" },
 ] as const;
 
 const REASONING_OPTIONS = [
@@ -218,18 +368,18 @@ const ActionCard = memo(function ActionCard({
     <button
       onClick={onClick}
       style={{ animationDelay: `${delayMs}ms` }}
-      className={`h-[96px] p-4 rounded-[10px] text-left group select-none relative overflow-hidden
-        transition-all duration-200 ease-out flex flex-col justify-between animate-card-cascade
+      className={`group inline-flex min-h-[40px] items-center gap-2 rounded-[12px] px-3.5 py-2 text-left select-none relative overflow-hidden border
+        transition-all duration-200 ease-out animate-card-cascade
         ${
           isSelected
-            ? "bg-white/[0.08] border-white/30 -translate-y-[2px] shadow-md shadow-black/40 scale-[0.99]"
-            : "bg-white/[0.03] hover:bg-white/[0.065] border border-white/[0.08] hover:border-white/20 hover:-translate-y-[2.5px] hover:shadow-md hover:shadow-black/30 active:translate-y-0 active:scale-[0.985] active:bg-white/[0.08]"
+            ? "bg-[#2A2A2A]/40 border-white/20"
+            : "bg-[#1E1E1E]/30 border-white/[0.06] hover:bg-[#292929]/40 hover:border-white/[0.12]"
         }`}
     >
-      <div className="transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:scale-[1.04]">
+      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[#8E8E9E] transition-colors duration-200 group-hover:text-[#D4D4D8]">
         {icon}
-      </div>
-      <span className="text-[14px] sm:text-[15px] font-medium text-[#E5E7EB] group-hover:text-white transition-colors duration-200 leading-snug">
+      </span>
+      <span className="text-[13px] font-normal text-[#C9C9CE] group-hover:text-[#E5E7EB] transition-colors duration-200 leading-snug whitespace-nowrap">
         {title}
       </span>
     </button>
@@ -295,6 +445,8 @@ interface ComposerMenuButtonProps {
   title?: string;
   /** "chatOnly" only recolours the text; the shape stays identical. */
   tone?: "default" | "chatOnly";
+  /** Roomier pill used for the subject selector so long subject names fit. */
+  roomy?: boolean;
 }
 
 const ComposerMenuButton = memo(function ComposerMenuButton({
@@ -307,16 +459,21 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
   icon,
   title,
   tone = "default",
+  roomy = false,
 }: ComposerMenuButtonProps) {
   return (
-    <div className="relative flex items-center">
+    <div className="relative flex min-w-0 items-center">
       <button
         type="button"
         onClick={onToggle}
         aria-haspopup="menu"
         aria-expanded={open}
         title={title}
-        className={`inline-flex items-center gap-1 whitespace-nowrap text-[13px] font-normal leading-none transition-colors duration-200 ${
+        className={`inline-flex items-center whitespace-nowrap transition-colors duration-200 ${
+          roomy
+            ? "gap-1.5 rounded-[9px] border border-white/[0.08] bg-white/[0.04] px-2.5 py-1.5 text-[14px] font-medium leading-5 hover:bg-white/[0.08]"
+            : "gap-1 text-[13px] font-normal leading-none"
+        } ${
           tone === "chatOnly"
             ? "text-[#579BFF] hover:text-[#8DBBFF]"
             : open
@@ -325,9 +482,11 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
         }`}
       >
         {icon ? <span className="shrink-0" aria-hidden="true">{icon}</span> : null}
-        <span className="max-w-[132px] truncate">{label}</span>
+        <span className={roomy ? "max-w-[280px] truncate" : "max-w-[132px] truncate"} title={roomy ? label : undefined}>
+          {label}
+        </span>
         <ChevronDown
-          className={`h-3 w-3 shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          className={`${roomy ? "h-3.5 w-3.5" : "h-3 w-3"} shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
           strokeWidth={1.8}
           aria-hidden="true"
         />
@@ -339,7 +498,7 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
           <div
             role="menu"
             aria-label={menuLabel}
-            className={`absolute bottom-[calc(100%+10px)] left-0 z-50 overflow-hidden rounded-[10px] border border-white/[0.1] bg-[#242424] p-1 shadow-xl shadow-black/40 animate-fade-in origin-bottom-left ${menuWidthClassName}`}
+            className={`absolute bottom-[calc(100%+10px)] left-0 z-50 max-w-[calc(100vw-32px)] overflow-x-auto rounded-[10px] border border-white/[0.1] bg-[#242424] p-1 shadow-xl shadow-black/40 animate-fade-in origin-bottom-left ${menuWidthClassName}`}
           >
             {children}
           </div>
@@ -491,9 +650,9 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
   const lines = getGreetingLines(greetingIndex, userName);
 
   return (
-    <div className="space-y-0 px-1">
+    <div className="flex flex-wrap items-baseline justify-center gap-x-[0.24em] px-1 sm:flex-nowrap sm:whitespace-nowrap">
       {lines.map((line, lineIdx) => (
-        <div key={lineIdx} className="flex flex-wrap gap-x-[0.24em] leading-[1.08]">
+        <span key={lineIdx} className="inline-flex items-baseline gap-x-[0.24em] leading-[1.08]">
           {line.map((word) => {
             const idx = wordIndex++;
             const isFinalLine = lineIdx === lines.length - 1;
@@ -529,7 +688,7 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
               </span>
             );
           })}
-        </div>
+        </span>
       ))}
     </div>
   );
@@ -543,6 +702,61 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
    - Immediately unmounts when the user types, and restarts when input is empty.
 ─────────────────────────────────────────────────────────────────────────── */
 const PLACEHOLDER_TEXT = "Ask anything...";
+
+/** Compact Gemini-style bar shown on a pristine welcome screen. Every control
+ *  simply hands off to the full composer, which then owns the interaction. */
+const ComposerPill = memo(function ComposerPill({
+  modelLabel,
+  onExpand,
+}: {
+  modelLabel: string;
+  onExpand: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1 w-full min-h-8">
+      <button
+        type="button"
+        onClick={onExpand}
+        className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#9CA3AF] hover:text-white hover:bg-white/[0.05] transition-colors"
+        aria-label="Attach file or photo"
+      >
+        <Plus className="w-4 h-4 stroke-[1.8]" />
+      </button>
+      <button
+        type="button"
+        onClick={onExpand}
+        className="flex-1 min-w-0 text-left text-[15px] sm:text-[16px] font-normal text-[#6B7280] truncate py-2"
+      >
+        Ask anything...
+      </button>
+      <button
+        type="button"
+        onClick={onExpand}
+        className="shrink-0 px-1.5 text-[12px] font-medium text-[#9CA3AF] hover:text-white transition-colors"
+        title="Model and reasoning settings appear when the composer opens"
+      >
+        {modelLabel}
+      </button>
+      <button
+        type="button"
+        onClick={onExpand}
+        className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#9CA3AF] hover:text-white hover:bg-white/[0.05] transition-colors"
+        aria-label="Voice input"
+        title="Voice input (Hindi, English, Hinglish)"
+      >
+        <Mic className="w-4 h-4 stroke-[1.8]" />
+      </button>
+      <button
+        type="button"
+        onClick={onExpand}
+        className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full bg-white text-[#121212] transition-transform duration-200 active:scale-[0.93]"
+        aria-label="Open composer to send a message"
+      >
+        <ArrowRight className="w-3.5 h-3.5 stroke-[2.2]" />
+      </button>
+    </div>
+  );
+});
 
 const TypewriterPlaceholder = memo(function TypewriterPlaceholder({
   active,
@@ -591,7 +805,7 @@ const TypewriterPlaceholder = memo(function TypewriterPlaceholder({
 
   return (
     <span
-      className="absolute left-0 top-0 text-[13px] font-light text-[#6B7280] pointer-events-none select-none flex items-center"
+      className="absolute left-0 top-0.5 text-[13px] font-light text-[#6B7280] pointer-events-none select-none flex items-center"
       aria-hidden="true"
     >
       <span>{displayed}</span>
@@ -613,7 +827,6 @@ export default function TutorPage() {
     setMessages,
     activeConvId,
     setActiveConvId,
-    conversationTitle,
     setConversationTitle,
     inputValue,
     setInputValue,
@@ -633,9 +846,9 @@ export default function TutorPage() {
     setSavedMessages,
     savedResources,
     setSavedResources,
-    startNewChat,
     loadConversation,
   } = useTutorChat();
+  const { preferences } = usePreferences();
 
   const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
   const [previewResource, setPreviewResource] = useState<GeneratedResource | null>(null);
@@ -649,11 +862,18 @@ export default function TutorPage() {
     return () => cancelAnimationFrame(frame);
   }, []);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [reasoningMenuOpen, setReasoningMenuOpen] = useState(false);
   const [activeModelId, setActiveModelId] = useState<string>(MODEL_OPTIONS[0].id);
   const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>("medium");
+
+  // Gemini-style compact composer: starts as a slim pill on an empty chat and
+  // expands into the full composer as soon as the student engages with it.
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [voiceModeOpen, setVoiceModeOpen] = useState(false);
+  const micButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const activeModelLabel =
     MODEL_OPTIONS.find((option) => option.id === activeModelId)?.label ?? MODEL_OPTIONS[0].label;
@@ -693,9 +913,34 @@ export default function TutorPage() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const generationActiveRef = useRef(false);
   const sendInFlightRef = useRef(false);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerSurfaceRef = useRef<HTMLDivElement | null>(null);
+
+  // ChatGPT-style composer: stays short in chat-only mode and opens up a bit
+  // more when a subject is attached, then grows with the text up to 200px.
+  useLayoutEffect(() => {
+    const element = inputRef.current;
+    if (!element) return;
+    const minHeight = selectedSubjectId === CHAT_ONLY_SUBJECT_ID ? 28 : 44;
+    element.style.height = "auto";
+    const next = Math.max(minHeight, Math.min(element.scrollHeight, 200));
+    element.style.height = `${next}px`;
+    element.style.overflowY = element.scrollHeight > 200 ? "auto" : "hidden";
+  }, [inputValue, selectedSubjectId]);
   const activeConvIdRef = useRef<string | null>(routeConvId || null);
+  const suppressRouteSyncRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  // Entering the tutor from another section must not jump to the newest
+  // message. Auto-scroll is enabled only once the student sends something.
+  const suppressAutoScrollRef = useRef(true);
+
+  // Smooth "follow the tail" scroll while an answer streams in. A requestAnimationFrame
+  // loop eases towards the bottom instead of jumping there on every token, and
+  // stops as soon as the reader takes control of the scroll position.
+  const followFrameRef = useRef<number | null>(null);
+  const followLastTimeRef = useRef(0);
+  const programmaticScrollRef = useRef(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const attachBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -703,6 +948,11 @@ export default function TutorPage() {
   const hasMessages = messages.length > 0;
   const showWelcomeGradient = !hasMessages && !isLoadingHistory;
   const isInputEmpty = inputValue === "";
+
+  const expandComposer = useCallback(() => {
+    setComposerExpanded(true);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, []);
   /** No subject at all: no library files, no subject-scoped knowledge. */
   const isChatOnly = selectedSubjectId === CHAT_ONLY_SUBJECT_ID;
   const activeSubject = isChatOnly
@@ -722,26 +972,105 @@ export default function TutorPage() {
     activeConvIdRef.current = activeConvId;
   });
 
-  // Track if user manually scrolled up so we don't yank their reading position
+  const stopSmoothFollow = useCallback(() => {
+    if (followFrameRef.current !== null) cancelAnimationFrame(followFrameRef.current);
+    followFrameRef.current = null;
+    followLastTimeRef.current = 0;
+    programmaticScrollRef.current = false;
+  }, []);
+
+  const startSmoothFollow = useCallback(() => {
+    if (followFrameRef.current !== null) return;
+    if (!chatContainerRef.current) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const scroll = resolveFollowScroll(chatContainerRef.current);
+      scroll.set(scroll.max);
+      return;
+    }
+    followLastTimeRef.current = 0;
+    programmaticScrollRef.current = true;
+    followFrameRef.current = requestAnimationFrame(() =>
+      smoothFollowStep(chatContainerRef, followFrameRef, followLastTimeRef, programmaticScrollRef, stopSmoothFollow)
+    );
+  }, [stopSmoothFollow]);
+
+  // A wheel / touch / pointer interaction means the reader wants to move on their own.
+  const handleUserScrollIntent = useCallback(() => {
+    if (!generationActiveRef.current) return;
+    isUserScrolledUpRef.current = true;
+    stopSmoothFollow();
+  }, [stopSmoothFollow]);
+
+  // Track if user manually scrolled up so we don't yank their reading position.
+  // Frames produced by the follow loop are ignored, otherwise our own easing
+  // would be mistaken for the user scrolling away from the bottom.
   const handleScroll = useCallback(() => {
-    const container = chatContainerRef.current;
-    if (!container) return;
-    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    if (programmaticScrollRef.current || !chatContainerRef.current) return;
+    const scroll = resolveFollowScroll(chatContainerRef.current);
+    const distanceFromBottom = scroll.max - scroll.current;
     isUserScrolledUpRef.current = distanceFromBottom > 120;
+    // Scrolling back to the bottom while generating re-arms the smooth follow.
+    if (!isUserScrolledUpRef.current && generationActiveRef.current) startSmoothFollow();
+  }, [startSmoothFollow]);
+
+  // The page (not the feed) is the scroll container on tall layouts.
+  useEffect(() => {
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("wheel", handleUserScrollIntent, { passive: true });
+    window.addEventListener("touchstart", handleUserScrollIntent, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("wheel", handleUserScrollIntent);
+      window.removeEventListener("touchstart", handleUserScrollIntent);
+    };
+  }, [handleScroll, handleUserScrollIntent]);
+
+  // Every arrival in the tutor starts with auto-scroll suppressed, so coming
+  // back from the Library/Dashboard shows the conversation at its normal top
+  // instead of smoothly yanking the page down to the last message.
+  useEffect(() => {
+    suppressAutoScrollRef.current = true;
+    return () => { suppressAutoScrollRef.current = true; };
   }, []);
 
   // ── Auto-scroll to latest response without interrupting manual reading ────
   useEffect(() => {
+    if (suppressAutoScrollRef.current) return;
     if (messages.length === 0 || isUserScrolledUpRef.current) return;
-    const container = chatContainerRef.current;
-    if (!container) return;
-
     if (isTyping) {
-      container.scrollTop = container.scrollHeight;
+      startSmoothFollow();
     } else {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      // End of a stream: snap the last few pixels instead of starting a second
+      // smooth animation that fights the follow loop and jolts the composer.
+      stopSmoothFollow();
+      const scroll = resolveFollowScroll(chatContainerRef.current);
+      scroll.set(scroll.max);
     }
-  }, [messages, isTyping]);
+  }, [messages, isTyping, startSmoothFollow, stopSmoothFollow]);
+
+  useEffect(() => () => stopSmoothFollow(), [stopSmoothFollow]);
+
+  // "New Chat" must be a clean slate: abort generation, forget the active
+  // conversation and stop the URL-sync effect from restoring it.
+  useEffect(() => {
+    const handleNewChat = () => {
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      generationActiveRef.current = false;
+      stopSmoothFollow();
+      isUserScrolledUpRef.current = false;
+      sendInFlightRef.current = false;
+      activeConvIdRef.current = null;
+      suppressRouteSyncRef.current = true;
+      // Navigation is owned by the button that called startNewChat(). Issuing
+      // a second router navigation here (push + replace to /tutor in the same
+      // tick) makes the App Router cancel both, so one click appeared to do
+      // nothing. Keep this handler strictly for in-memory/stream cleanup.
+      window.setTimeout(() => { suppressRouteSyncRef.current = false; }, 600);
+    };
+    window.addEventListener("comega:new-chat", handleNewChat);
+    return () => window.removeEventListener("comega:new-chat", handleNewChat);
+  }, [router, stopSmoothFollow]);
 
   // ── Load conversation when URL changes ────────────────────────────────
   // We use a callback-based approach so we never call setState at the top of
@@ -783,7 +1112,12 @@ export default function TutorPage() {
       } else {
         // Navigating back to /tutor:
         // If an active conversation is already loaded in our in-memory session,
-        // sync the URL without reloading
+        // sync the URL without reloading — unless New Chat just cleared it.
+        if (suppressRouteSyncRef.current) {
+          suppressRouteSyncRef.current = false;
+          setIsLoadingHistory(false);
+          return;
+        }
         if (activeConvIdRef.current) {
           window.history.replaceState(null, "", `/tutor/${activeConvIdRef.current}`);
         }
@@ -857,6 +1191,8 @@ export default function TutorPage() {
       const controller = new AbortController();
       abortControllerRef.current = controller;
       generationActiveRef.current = true;
+      // A real turn is starting — from now on follow the newest message.
+      suppressAutoScrollRef.current = false;
 
       setIsTyping(true);
       setLastPrompt(text.trim());
@@ -875,13 +1211,20 @@ export default function TutorPage() {
         },
       ]);
 
-      try {
-        // Optimized: only slice last 6 history messages to minimize rate limits
-        const history = messages.slice(-6).map((m) => ({
-          role: m.role as "user" | "assistant",
-          content: m.body,
-        }));
+      // One silent retry for transient provider/network hiccups. Each attempt
+      // gets a fresh revealer so no half-answer can leak into the retry.
+      const runAttempt = async (attempt: number): Promise<boolean> => {
+        let retry = false;
+        const revealer = new WordRevealQueue({
+          onReveal: (visible) => {
+            setMessages((prev) =>
+              prev.map((msg) => (msg.id === assistantMessageId ? { ...msg, body: visible } : msg))
+            );
+          },
+        });
+        setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId ? { ...msg, body: "", error: false } : msg));
 
+        try {
         // Subject knowledge base: read this subject's files fresh at send time so
         // an upload that just finished is included, and so another subject's
         // files can never leak into this answer. The question is passed so large
@@ -895,6 +1238,31 @@ export default function TutorPage() {
               text
             );
 
+        // Send the real conversation so SISM's Context Awareness System can
+        // resolve follow-ups and build on what it already told the student.
+        // The server re-validates alternating user/assistant order.
+        const requestHistory = messages
+          .filter(
+            (msg) =>
+              (msg.role === "user" || msg.role === "assistant") &&
+              !msg.error &&
+              Boolean(msg.body.trim())
+          )
+          .slice(-12)
+          .map((msg) => ({
+            role: msg.role as "user" | "assistant",
+            content: msg.body.slice(0, 12000),
+          }));
+        // On regenerate the user turn is already on screen; don't send it twice.
+        const tail = requestHistory[requestHistory.length - 1];
+        if (tail?.role === "user" && tail.content.trim() === text.trim()) requestHistory.pop();
+
+        // Auto mode: remember the language the student actually writes in, so
+        // quizzes and flashcards generated later stay in the same language.
+        if (preferences.responseLanguage === "auto") {
+          rememberDetectedLanguage(detectLanguage(text));
+        }
+
         const res = await fetch("/api/tutor", {
           method: "POST",
           headers: {
@@ -906,17 +1274,25 @@ export default function TutorPage() {
             message: text.trim(),
             subjectId: activeSubject.id,
             conversationId: targetConvId,
-            history,
+            history: requestHistory,
             stream: true,
             regenerateAngle,
+            reasoningEffort: reasoningLevel,
+            responseLanguage: preferences.responseLanguage,
+            useExternalResearch: true,
             attachments: requestAttachments.map(({ name, mimeType, dataUrl }) => ({ name, mimeType, dataUrl })),
             ...(subjectContext ? { subjectContext: subjectContext.payload } : {}),
+            userDataContext: buildUserDataSnapshot(),
           }),
         });
 
         if (!res.ok) {
           const errorData = await res.json().catch(() => null);
-          throw new Error(typeof errorData?.error === "string" ? errorData.error : `Server returned status ${res.status}`);
+          const err = new Error(
+            typeof errorData?.error === "string" ? errorData.error : `Server returned status ${res.status}`
+          ) as Error & { status?: number };
+          err.status = res.status;
+          throw err;
         }
 
         const contentType = res.headers.get("content-type") || "";
@@ -929,8 +1305,10 @@ export default function TutorPage() {
             let accumulatedText = "";
             let buffer = "";
             let streamError: string | null = null;
+            let partialAnswer = "";
             let receivedDone = false;
-            let lastFlush = 0;
+            let researchSources: ExternalSource[] = [];
+            let responseImages: WebImage[] = [];
 
             streamReadLoop: while (true) {
               const { done, value } = await reader.read();
@@ -948,25 +1326,42 @@ export default function TutorPage() {
                 try {
                   const event = JSON.parse(jsonStr);
 
-                  if (event.type === "token") {
+                  if (event.type === "sources") {
+                    researchSources = Array.isArray(event.sources) ? event.sources : [];
+                  } else if (event.type === "images") {
+                    responseImages = Array.isArray(event.images) ? event.images : [];
+                    setMessages((prev) =>
+                      prev.map((msg) => msg.id === assistantMessageId ? { ...msg, images: responseImages } : msg)
+                    );
+                  } else if (event.type === "restart") {
+                    // The provider failed mid-stream. Discard the partial text
+                    // so the retry replaces it instead of duplicating it.
+                    accumulatedText = "";
+                    partialAnswer = "";
+                    streamError = null;
+                    responseImages = [];
+                    revealer.reset();
+                    setMessages((prev) =>
+                      prev.map((msg) => msg.id === assistantMessageId ? { ...msg, body: "", error: false, images: [] } : msg)
+                    );
+                  } else if (event.type === "token") {
                     accumulatedText += event.text;
-                    const now = performance.now();
-                    // Full markdown is reparsed on each flush; around 12fps keeps
-                    // token streaming responsive without repeatedly rebuilding the DOM.
-                    if (!lastFlush || now - lastFlush > 80) {
-                      lastFlush = now;
-                      const textSnapshot = accumulatedText;
-                      setMessages((prev) =>
-                        prev.map((msg) =>
-                          msg.id === assistantMessageId
-                            ? { ...msg, body: textSnapshot }
-                            : msg
-                        )
-                      );
-                    }
+                    // Words are revealed on a steady cadence rather than in the
+                    // provider's bursty chunks.
+                    revealer.push(event.text);
                   } else if (event.type === "done") {
                     receivedDone = true;
-                    // Instantly switch state so Stop button toggles back to Send
+                    // Keep revealing the remaining words one at a time, then
+                    // swap in the authoritative clean text. Stop still works
+                    // during this tail animation.
+                    revealer.flushFast();
+                    await revealer.drain(controller.signal);
+                    if (controller.signal.aborted) {
+                      setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId
+                        ? { ...msg, body: "Response stopped.", error: true }
+                        : msg));
+                      break streamReadLoop;
+                    }
                     setIsTyping(false);
                     generationActiveRef.current = false;
                     const finalBody = event.cleanText || accumulatedText;
@@ -978,6 +1373,9 @@ export default function TutorPage() {
                               body: finalBody,
                               resources: event.resources,
                               citations: event.citations,
+                              sources: Array.isArray(event.sources) ? event.sources : researchSources,
+                              images: responseImages,
+                              compact: Boolean(event.compact),
                             }
                           : msg
                       )
@@ -991,6 +1389,8 @@ export default function TutorPage() {
                       content: finalBody,
                       resources: event.resources,
                       citations: event.citations,
+                      sources: Array.isArray(event.sources) ? event.sources : researchSources,
+                      images: responseImages,
                     })
                       .then(() => window.dispatchEvent(new CustomEvent("comega:refresh-chats")))
                       .catch((error) => console.warn("Could not persist Tutor message:", error));
@@ -999,6 +1399,7 @@ export default function TutorPage() {
                     break streamReadLoop;
                   } else if (event.type === "error") {
                     streamError = typeof event.error === "string" ? event.error : "The tutor could not complete this response. Please try again.";
+                    if (typeof event.partialText === "string") partialAnswer = event.partialText;
                   }
                 } catch {
                   // Ignore partial JSON chunks
@@ -1006,9 +1407,21 @@ export default function TutorPage() {
               }
               if (streamError) break;
             }
+            // Stop pacing before settling the bubble, otherwise a queued word
+            // could overwrite the interrupted notice a tick later.
+            revealer.stop();
             if (streamError || !receivedDone) {
-              const messageText = streamError || "The response ended before completion. Please try again.";
-              setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId ? { ...msg, body: messageText, error: true } : msg));
+              const reason = streamError || "The response ended before completion.";
+              if (attempt === 1 && isRetryableTutorFailure(reason)) {
+                retry = true;
+              } else {
+                // Keep any streamed text visible, but clearly mark it incomplete.
+                // It is never persisted or presented as a completed answer.
+                const body = (partialAnswer || accumulatedText).trim()
+                  ? `${(partialAnswer || accumulatedText).trim()}\n\n---\n\n_Response interrupted — ${reason}_`
+                  : reason;
+                setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId ? { ...msg, body, error: true } : msg));
+              }
             }
           } finally {
             try { await reader.cancel(); } catch { /* stream may already be closed */ }
@@ -1031,6 +1444,7 @@ export default function TutorPage() {
               content: data.message.body,
               resources: data.message.resources,
               citations: data.message.citations,
+              sources: data.message.sources,
             })
               .then(() => window.dispatchEvent(new CustomEvent("comega:refresh-chats")))
               .catch((error) => console.warn("Could not persist Tutor message:", error));
@@ -1040,24 +1454,47 @@ export default function TutorPage() {
         if (err instanceof DOMException && err.name === "AbortError") {
           // Stop leaves a settled message instead of a permanent thinking placeholder.
           setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId
-            ? { ...msg, body: "Response stopped.", error: true }
+            ? { ...msg, body: "Response stopped. Ask me whenever you're ready.", error: true }
             : msg));
-          return;
+          return true;
         }
-        console.error("Tutor generation failed:", err);
-        // Never replace an API failure with canned subject-specific content.
-        setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId
-          ? { ...msg, body: "I couldn't generate a response for this message. Please try again.", error: true }
-          : msg));
+        if (attempt === 1 && isRetryableTutorFailure(err)) {
+          console.warn("[tutor] transient failure — retrying once:", err instanceof Error ? err.message.slice(0, 160) : err);
+          retry = true;
+        } else {
+          console.error("Tutor generation failed:", err);
+          // Never replace an API failure with canned subject-specific content.
+          setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId
+            ? { ...msg, body: friendlyTutorError(err), error: true }
+            : msg));
+        }
       } finally {
-        generationActiveRef.current = false;
-        setIsTyping(false);
-        if (abortControllerRef.current === controller) {
-          abortControllerRef.current = null;
+        revealer.stop();
+        if (!retry) {
+          generationActiveRef.current = false;
+          setIsTyping(false);
+          if (abortControllerRef.current === controller) {
+            abortControllerRef.current = null;
+          }
+        }
+      }
+      return !retry;
+      };
+
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const settled = await runAttempt(attempt);
+        if (settled) break;
+        // Brief pause so a provider's rate-limit window can recover.
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        if (controller.signal.aborted) {
+          setMessages((prev) => prev.map((msg) => msg.id === assistantMessageId
+            ? { ...msg, body: "Response stopped. Ask me whenever you're ready.", error: true }
+            : msg));
+          break;
         }
       }
     },
-    [activeSubject.id, activeSubject.title, isChatOnly, messages, session, user, setIsTyping, setLastPrompt, setMessages]
+    [activeSubject.id, activeSubject.title, isChatOnly, messages, reasoningLevel, preferences.responseLanguage, session, user, setIsTyping, setLastPrompt, setMessages]
   );
 
   const handleVoiceTranscript = useCallback((newText: string) => {
@@ -1075,6 +1512,17 @@ export default function TutorPage() {
     onTranscript: handleVoiceTranscript,
     currentInput: inputValue,
   });
+
+  // The composer collapses only for a pristine, empty welcome screen. Once a
+  // conversation, draft, chip or attachment exists it stays in full form.
+  const composerCollapsed =
+    !composerExpanded &&
+    !hasMessages &&
+    isInputEmpty &&
+    !selectedChip &&
+    attachments.length === 0 &&
+    !isRecording &&
+    !isTranscribing;
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -1174,11 +1622,6 @@ export default function TutorPage() {
     ]
   );
 
-  const handleStartOver = useCallback(() => {
-    startNewChat();
-    router.push("/tutor");
-  }, [startNewChat, router]);
-
   const handleFilePick = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -1214,6 +1657,36 @@ export default function TutorPage() {
     e.target.value = "";
   }, [attachments, setAttachments]);
 
+  /** Adds a photo taken with the in-app camera to the composer attachments. */
+  const handleCameraCapture = useCallback(async (dataUrl: string) => {
+    const remaining = 5 - attachments.length;
+    if (remaining <= 0) {
+      toast.error("You can attach up to 5 items at a time.");
+      return;
+    }
+    // JPEG data URLs: size is ~3/4 of the base64 length.
+    const base64 = dataUrl.split(",")[1] || "";
+    const size = Math.round((base64.length * 3) / 4);
+    const totalSize = attachments.reduce((total, attachment) => total + attachment.size, 0);
+    if (size > 8 * 1024 * 1024 || totalSize + size > 12 * 1024 * 1024) {
+      toast.error("Photos must be 8 MB or smaller each and 12 MB or smaller in total.");
+      return;
+    }
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const attachment: AttachedFile = {
+      id: `att-camera-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: `camera-photo-${stamp}.jpg`,
+      size,
+      mimeType: "image/jpeg",
+      dataUrl,
+      previewDataUrl: await createImagePreview(dataUrl),
+      isImage: true,
+    };
+    setAttachments((prev) => [...prev, attachment]);
+    toast.success("Photo added to your message");
+    inputRef.current?.focus();
+  }, [attachments, setAttachments]);
+
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }, [setAttachments]);
@@ -1240,9 +1713,33 @@ export default function TutorPage() {
     sendMessage(fullPrompt);
   }, [attachments.length, inputValue, selectedChip, sendMessage]);
 
+  const handleCopyUserMessage = useCallback(async (msg: Message) => {
+    try {
+      await navigator.clipboard.writeText(msg.body);
+      toast.success("Message copied");
+    } catch {
+      toast.error("Could not copy the message.");
+    }
+  }, []);
+
+  /** Loads a sent message back into the composer so it can be edited and resent. */
+  const handleEditUserMessage = useCallback((msg: Message) => {
+    const index = messages.findIndex((item) => item.id === msg.id);
+    if (index < 0) return;
+    setMessages((previous) => previous.slice(0, index + 1));
+    setInputValue(msg.body);
+    setSelectedChip(null);
+    setAttachments([]);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(msg.body.length, msg.body.length);
+    });
+    toast("Message loaded — edit it and press Enter to send again");
+  }, [messages, setMessages, setInputValue, setSelectedChip, setAttachments]);
+
   const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") {
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
         e.preventDefault();
         handleSubmit();
       } else if (e.key === "Backspace" && inputValue === "" && selectedChip) {
@@ -1279,83 +1776,90 @@ export default function TutorPage() {
 
   return (
     <PageTransition>
-    <div className="flex-1 flex flex-col justify-between min-h-[calc(100vh-5rem)] relative">
+    <div className="tutor-stage flex-1 flex flex-col justify-between min-h-full relative">
       {/* ── Animated Eclipse Gradient — Three-Color Atmospheric Blend ───── */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        className="tutor-glow-layer pointer-events-none fixed inset-0 z-0 overflow-hidden"
         aria-hidden="true"
         style={{
           contain: "strict",
           isolation: "isolate",
           opacity: showWelcomeGradient ? 1 : 0,
           visibility: showWelcomeGradient ? "visible" : "hidden",
+          // The breathing keyframes animate opacity on the inner glow, so the
+          // fade has to live on this outer wrapper to be honoured. Scale down
+          // gently on exit instead of letting the gradient snap away.
+          transform: showWelcomeGradient ? "scale(1)" : "scale(0.96)",
           transition: showWelcomeGradient
-            ? "opacity 300ms ease-out, visibility 0s linear 0s"
-            : "opacity 300ms ease-out, visibility 0s linear 300ms",
+            ? "opacity 650ms ease-out, transform 650ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s"
+            : "opacity 650ms ease-out, transform 650ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 650ms",
         }}
       >
-        {/* Primary Tutor surface — violet (blue slot, recolored to purple) */}
-        <div
-          className="animate-eclipse-glow absolute"
-          style={{
-            top: "-50px",
-            left: "-50px",
-            width: "435px",
-            height: "405px",
-            borderRadius: "50%",
-            filter: "blur(60px)",
-            transform: "translate3d(0, 0, 0)",
-            backfaceVisibility: "hidden",
-            background:
-              "radial-gradient(circle at 45% 45%, rgba(167,139,250,0.70) 0%, rgba(139,92,246,0.42) 35%, rgba(91,33,182,0.16) 62%, rgba(9,9,13,0) 82%)",
-          }}
-        />
-        {/* Secondary: Green (complementary, offset) */}
-        <div
-          className="animate-eclipse-glow-green absolute"
-          style={{
-            top: "-20px",
-            left: "60px",
-            width: "350px",
-            height: "320px",
-            borderRadius: "50%",
-            filter: "blur(75px)",
-            transform: "translate3d(0, 0, 0)",
-            backfaceVisibility: "hidden",
-            background:
-              "radial-gradient(circle at 50% 50%, rgba(85,201,138,0.42) 0%, rgba(52,211,153,0.20) 40%, rgba(9,9,13,0) 75%)",
-          }}
-        />
-        {/* Tertiary: Pink (accent, smaller) */}
-        <div
-          className="animate-eclipse-glow-pink absolute"
-          style={{
-            top: "30px",
-            left: "-10px",
-            width: "300px",
-            height: "280px",
-            borderRadius: "50%",
-            filter: "blur(70px)",
-            transform: "translate3d(0, 0, 0)",
-            backfaceVisibility: "hidden",
-            background:
-              "radial-gradient(circle at 40% 55%, rgba(236,72,153,0.40) 0%, rgba(219,39,119,0.18) 40%, rgba(9,9,13,0) 75%)",
-          }}
-        />
+        <div className="tutor-glow-inner">
+          <div className="tutor-glow-breathe">
+            {/* Primary Tutor surface — violet (blue slot, recolored to purple) */}
+            <div
+              className="absolute"
+              style={{
+                top: "50%",
+                left: "50%",
+                width: "435px",
+                height: "405px",
+                borderRadius: "50%",
+                filter: "blur(60px)",
+                transform: "translate3d(-50%, -50%, 0)",
+                backfaceVisibility: "hidden",
+                background:
+                  "radial-gradient(circle at 45% 45%, rgba(167,139,250,0.70) 0%, rgba(139,92,246,0.42) 35%, rgba(91,33,182,0.16) 62%, rgba(9,9,13,0) 82%)",
+              }}
+            />
+            {/* Secondary: Green (complementary, offset) */}
+            <div
+              className="absolute"
+              style={{
+                top: "calc(50% + 30px)",
+                left: "calc(50% - 120px)",
+                width: "350px",
+                height: "320px",
+                borderRadius: "50%",
+                filter: "blur(75px)",
+                transform: "translate3d(-50%, -50%, 0)",
+                backfaceVisibility: "hidden",
+                background:
+                  "radial-gradient(circle at 50% 50%, rgba(85,201,138,0.42) 0%, rgba(52,211,153,0.20) 40%, rgba(9,9,13,0) 75%)",
+              }}
+            />
+            {/* Tertiary: Pink (accent, smaller) */}
+            <div
+              className="absolute"
+              style={{
+                top: "calc(50% - 50px)",
+                left: "calc(50% + 140px)",
+                width: "300px",
+                height: "280px",
+                borderRadius: "50%",
+                filter: "blur(70px)",
+                transform: "translate3d(-50%, -50%, 0)",
+                backfaceVisibility: "hidden",
+                background:
+                  "radial-gradient(circle at 40% 55%, rgba(236,72,153,0.40) 0%, rgba(219,39,119,0.18) 40%, rgba(9,9,13,0) 75%)",
+              }}
+            />
+          </div>
+        </div>
       </div>
 
       {/* ── Content ─────────────────────────────────────────────────────── */}
-      <div className="tutor-readable-width relative z-10 flex-1 flex flex-col justify-between">
+      <div className={`tutor-readable-width relative z-10 flex-1 flex flex-col ${!hasMessages && !isLoadingHistory ? "justify-center tutor-welcome-centered" : "justify-between"}`}>
         {isLoadingHistory ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-20 text-gray-400 gap-3">
+          <div style={{ "--i": 0 } as React.CSSProperties} className="flex-1 flex flex-col items-center justify-center py-20 text-gray-400 gap-3 cm-reveal cm-skeleton">
             <Loader2 className="w-5 h-5 animate-spin text-[#D4D4D8]" />
             <span className="text-xs">Loading conversation history...</span>
           </div>
         ) : !hasMessages ? (
           /* Welcome Screen */
-          <div className="flex-1 flex flex-col justify-between pt-4 sm:pt-6 pb-2 min-h-0">
-            {/* Upper-Middle Breathing Space + Dynamic Greeting */}
-            <div className="flex-1 flex flex-col justify-center my-auto px-1 py-4 sm:py-6">
+          <div style={{ "--i": 0 } as React.CSSProperties} className="flex flex-col items-center min-h-0 w-full cm-reveal">
+            <div className="px-1 py-2 text-center sm:py-3">
               <div
                 className="text-[28px] sm:text-[34px] font-light tracking-[-0.03em] text-[#E0E0E0]"
                 style={{ lineHeight: 1.15 }}
@@ -1363,72 +1867,17 @@ export default function TutorPage() {
                 <SplitTextGreeting greetingIndex={greetingIndex} userName={userFirstName} />
               </div>
             </div>
-
-            {/* 2×2 Suggestion Cards comfortably below the greeting */}
-            <div className="grid grid-cols-2 gap-2.5 mb-3 sm:mb-4">
-              <ActionCard
-                icon={<SummaryIcon />}
-                title="Summary"
-                isSelected={selectedCardTitle === "Summary"}
-                delayMs={40}
-                onClick={() => handleCardClick("Summary")}
-              />
-              <ActionCard
-                icon={<CodeIcon />}
-                title="Write Code"
-                isSelected={selectedCardTitle === "Write Code"}
-                delayMs={80}
-                onClick={() => handleCardClick("Write Code")}
-              />
-              <ActionCard
-                icon={<PdfIcon />}
-                title="Generate PDF"
-                isSelected={selectedCardTitle === "Generate PDF"}
-                delayMs={120}
-                onClick={() => handleCardClick("Generate PDF")}
-              />
-              <ActionCard
-                icon={<ResearchIcon />}
-                title="Deep Research"
-                isSelected={selectedCardTitle === "Deep Research"}
-                delayMs={160}
-                onClick={() => handleCardClick("Deep Research")}
-              />
-            </div>
           </div>
         ) : (
           /* Active Chat Feed */
           <div className="flex-1 flex flex-col py-3">
-            <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/[0.07]">
-              <div className="flex flex-col min-w-0 pr-2">
-                <span className="text-[14px] sm:text-[15px] text-white font-medium truncate">
-                  {conversationTitle || activeSubject.title}
-                </span>
-                <span className="text-[12px] text-[#9CA3AF] font-normal truncate">
-                  {isChatOnly
-                    ? "Chat only · no subject files, ask anything"
-                    : activeSubject.id === "general"
-                    ? "Studying general academic topics"
-                    : subjectDocStatus.total === 0
-                      ? `${activeSubject.title} · no files uploaded yet`
-                      : subjectDocStatus.readable === 0
-                        ? `${activeSubject.title} · files not readable`
-                        : `Reading ${subjectDocStatus.readable} file${subjectDocStatus.readable === 1 ? "" : "s"} from ${activeSubject.title}`}
-                </span>
-              </div>
-              <button
-                onClick={handleStartOver}
-                className="inline-flex items-center gap-1.5 text-[12px] text-[#9CA3AF] hover:text-white px-2.5 py-1 rounded-[10px] bg-white/[0.04] border border-white/[0.07] transition-colors shrink-0"
-              >
-                <Plus className="w-3 h-3 text-[#D4D4D8]" />
-                New Chat
-              </button>
-            </div>
-
             <div
               ref={chatContainerRef}
               onScroll={handleScroll}
-              className="flex-1 overflow-y-auto space-y-3.5 pr-0.5"
+              onWheel={handleUserScrollIntent}
+              onTouchStart={handleUserScrollIntent}
+              onPointerDown={handleUserScrollIntent}
+              className="tutor-chat-scroll flex-1 overflow-y-auto space-y-3.5 pr-0.5 mx-auto w-full max-w-[768px]"
             >
               {messages.map((msg, idx) => (
                 <ChatMessageItem
@@ -1446,16 +1895,14 @@ export default function TutorPage() {
                       : undefined
                   }
                   onRetry={() => executeTutorGeneration(lastPrompt, activeConvIdRef.current || "conv-live")}
+                  onCopyMessage={handleCopyUserMessage}
+                  onEditMessage={handleEditUserMessage}
                 />
               ))}
 
               {isTyping && messages[messages.length - 1]?.role === "user" && (
                 <div className="flex items-center gap-2.5 p-3 rounded-[10px] bg-white/[0.03] border border-white/[0.07] text-[13px] text-[#9CA3AF] w-fit animate-fade-in shadow-sm">
-                  <div className="flex items-center gap-1 py-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#D4D4D8] animate-typing-dot-1" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#D4D4D8] animate-typing-dot-2" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#D4D4D8] animate-typing-dot-3" />
-                  </div>
+                  <div className="cm-typing"><span /><span /><span /></div>
                   <span className="leading-none font-normal">Comega is finding answers in your notes...</span>
                 </div>
               )}
@@ -1466,12 +1913,40 @@ export default function TutorPage() {
         )}
 
         {/* ── Chat Composer ──────────────────────────────────────────────── */}
-        <div className="pt-1 pb-1">
+        {/* A plain sticky element, not a layout-animated one: during streaming
+            the feed re-renders on every word, and Framer's layout measuring on
+            a sticky bar is what made the input box visibly jitter. The reveal
+            animation is CSS-only and runs once on mount. */}
+        <div
+          style={{ "--i": 2 } as React.CSSProperties}
+          className="cm-reveal sticky bottom-0 z-20 pt-1 pb-1 mx-auto w-full max-w-[640px] px-1"
+        >
           <div
-            className="p-3 sm:p-3.5 rounded-[12px] bg-[#1c1c1c]/90 backdrop-blur-md
-              border border-white/[0.08] shadow-xl flex flex-col gap-2.5
-              focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300"
+            ref={composerSurfaceRef}
+            onClick={() => { if (composerCollapsed) expandComposer(); }}
+            onBlur={() => {
+              // Collapse back to the pill only when focus truly leaves the
+              // composer (deferred so an in-composer click settles first).
+              setTimeout(() => {
+                const surface = composerSurfaceRef.current;
+                if (surface && surface.contains(document.activeElement)) return;
+                if (
+                  !hasMessages && isInputEmpty && !selectedChip &&
+                  attachments.length === 0 && !isRecording && !isTranscribing
+                ) {
+                  setComposerExpanded(false);
+                }
+              }, 0);
+            }}
+            className={`tutor-composer-surface p-2.5 sm:p-3 rounded-[28px] bg-[#1c1c1c]
+              border border-white/[0.08] shadow-xl flex flex-col gap-1
+              focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
+              ${composerCollapsed ? "tutor-composer-collapsed" : ""}`}
           >
+            {composerCollapsed ? (
+              <ComposerPill modelLabel={activeModelLabel} onExpand={expandComposer} />
+            ) : (
+            <>
             {/* Attachment Previews */}
             {attachments.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -1481,7 +1956,6 @@ export default function TutorPage() {
                     className="relative flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-[8px] bg-white/[0.06] border border-white/[0.1] max-w-[180px] group animate-fade-in"
                   >
                     {att.isImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={att.dataUrl}
                         alt={att.name}
@@ -1512,6 +1986,7 @@ export default function TutorPage() {
               <div className="flex items-center justify-between gap-2 pb-0.5">
                 <ComposerMenuButton
                   label={activeSubject.title}
+                  roomy
                   open={subjectMenuOpen}
                   onToggle={() => {
                     setSubjectMenuOpen((open) => !open);
@@ -1520,7 +1995,17 @@ export default function TutorPage() {
                   }}
                   menuLabel="Select subject context"
                   menuWidthClassName="min-w-[224px] max-w-[280px]"
-                  icon={<Folder className="h-3 w-3" strokeWidth={1.8} />}
+                  icon={
+                    <BookOpen
+                      className="h-3.5 w-3.5 shrink-0"
+                      strokeWidth={1.8}
+                      style={{
+                        color: isChatOnly
+                          ? "#9CA3AF"
+                          : resolveSubjectColor(activeSubject.id, activeSubject.title),
+                      }}
+                    />
+                  }
                   title={
                     isChatOnly
                       ? "Chat only: no subject files are read"
@@ -1590,8 +2075,8 @@ export default function TutorPage() {
               </div>
             )}
 
-            {/* Input row with colored prompt chip and typing area */}
-            <div className="relative flex items-center flex-wrap gap-2 w-full min-h-10">
+            {/* Input row with colored prompt chip and auto-growing typing area */}
+            <div className="relative flex items-start flex-wrap gap-2 w-full min-h-8">
               {selectedChip && (
                 <PromptChip
                   chip={selectedChip}
@@ -1602,15 +2087,16 @@ export default function TutorPage() {
                 />
               )}
 
-              <div className="relative flex-1 min-w-[120px] flex items-center">
-                <input
+              <div className="relative flex-1 min-w-[120px] flex items-start">
+                <textarea
                   ref={inputRef}
-                  type="text"
+                  rows={1}
                   value={inputValue}
                   onChange={(e) => setInputValue(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  className="tutor-composer-input w-full bg-transparent text-[15px] sm:text-[16px] font-normal text-[#F3F4F6] focus:outline-none placeholder:text-transparent leading-normal"
+                  className="tutor-composer-input block w-full resize-none bg-transparent py-0.5 text-[15px] sm:text-[16px] font-normal text-[#F3F4F6] focus:outline-none placeholder:text-transparent leading-normal min-h-[28px] max-h-[200px]"
                   placeholder=" "
+                  spellCheck
                   aria-label="Ask Comega AI Tutor"
                 />
 
@@ -1618,13 +2104,14 @@ export default function TutorPage() {
 
                 {isInputEmpty && (hasMessages || selectedChip) && attachments.length === 0 && (
                   <span
-                    className="absolute left-0 top-0 text-[15px] font-normal text-[#6B7280] pointer-events-none select-none"
+                    className="absolute left-0 top-0.5 text-[15px] font-normal text-[#6B7280] pointer-events-none select-none"
                     aria-hidden="true"
                   >
                     {selectedChip ? "Type your topic..." : "Ask anything..."}
                   </span>
                 )}
               </div>
+
             </div>
 
             {/* Live Voice Recording Status */}
@@ -1675,7 +2162,7 @@ export default function TutorPage() {
                   type="button"
                   onClick={() => setAttachMenuOpen((v) => !v)}
                   disabled={attachments.length >= 5}
-                  className={`w-10 h-10 flex items-center justify-center rounded-full transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`w-9 h-9 flex items-center justify-center rounded-full transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
                     attachMenuOpen
                       ? "text-white rotate-45"
                       : "text-[#9CA3AF] hover:text-white"
@@ -1746,7 +2233,20 @@ export default function TutorPage() {
                       onClick={() => setAttachMenuOpen(false)}
                       aria-hidden="true"
                     />
-                    <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 w-[160px] rounded-[10px] bg-[#242424] border border-white/[0.1] shadow-xl shadow-black/40 overflow-hidden animate-fade-in origin-bottom-left">
+                    <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 w-[172px] max-w-[calc(100vw-32px)] rounded-[10px] bg-[#242424] border border-white/[0.1] shadow-xl shadow-black/40 overflow-hidden animate-fade-in origin-bottom-left">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          setCameraOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-medium text-[#8FC0FF] hover:bg-[#579BFF]/10 transition-colors text-left"
+                      >
+                        <Camera className="w-3.5 h-3.5 shrink-0" />
+                        Camera
+                        <span className="ml-auto text-[9px] font-normal text-[#71717A]">NEW</span>
+                      </button>
+                      <div className="h-px bg-white/[0.06] mx-3" />
                       <button
                         type="button"
                         onClick={() => {
@@ -1777,27 +2277,21 @@ export default function TutorPage() {
 
               <div className="flex items-center gap-2.5">
                 <button
+                  ref={micButtonRef}
                   type="button"
-                  onClick={toggleRecording}
-                  className={`relative w-11 h-11 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.94] hover:scale-[1.04] before:content-[''] before:absolute before:w-7 before:h-7 before:rounded-full before:transition-colors ${
+                  onClick={() => {
+                    stopRecording();
+                    setVoiceModeOpen(true);
+                  }}
+                  className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.94] hover:scale-[1.04] before:content-[''] before:absolute before:w-7 before:h-7 before:rounded-full before:transition-colors ${
                     isRecording
                       ? "text-[#D4D4D8] before:bg-white/[0.08] before:border before:border-white/[0.16]"
                       : isTranscribing
                       ? "text-[#D4D4D8] before:bg-zinc-500/20 before:border before:border-zinc-400/30 animate-pulse"
                       : "text-[#9CA3AF] hover:text-white before:bg-transparent hover:before:bg-white/[0.04]"
                   }`}
-                  title={
-                    isRecording
-                      ? "Listening... Click to stop"
-                      : isTranscribing
-                      ? "Transcribing your speech..."
-                      : "Voice input (Hindi, English, Hinglish)"
-                  }
-                  aria-label={
-                    isRecording
-                      ? "Stop voice recording"
-                      : "Start voice recording in Hindi, English, Hinglish"
-                  }
+                  title="Open voice mode"
+                  aria-label="Open voice mode"
                 >
                   {isRecording && (
                     <span className="absolute inset-0 rounded-full border-2 border-rose-500/40 animate-mic-sonar pointer-events-none" />
@@ -1834,7 +2328,7 @@ export default function TutorPage() {
                   <button
                     type="button"
                     onClick={handleStopGeneration}
-                    className="relative w-11 h-11 rounded-full text-white flex items-center justify-center
+                    className="relative w-10 h-10 rounded-full text-white flex items-center justify-center
                       transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] shadow-sm before:content-[''] before:absolute before:w-7 before:h-7 before:rounded-full before:bg-white/[0.12] hover:before:bg-white/[0.22] before:border before:border-white/20"
                     title="Stop generation"
                     aria-label="Stop generation"
@@ -1846,8 +2340,8 @@ export default function TutorPage() {
                     type="button"
                     onClick={handleSubmit}
                     disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
-                    className="relative w-11 h-11 rounded-full text-[#121212] flex items-center justify-center
-                      shadow-md shadow-black/30 transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] disabled:opacity-40 disabled:hover:scale-100 before:content-[''] before:absolute before:w-7 before:h-7 before:rounded-full before:bg-[#D4D4D8] hover:before:bg-white"
+                    className="w-10 h-10 sm:w-[34px] sm:h-[34px] rounded-full flex items-center justify-center text-[#121212]
+                      border border-transparent bg-white transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] hover:bg-white disabled:opacity-40 disabled:hover:scale-100 cm-glow cm-sheen"
                     aria-label="Send"
                   >
                     <ArrowRight className="relative z-10 w-3.5 h-3.5 stroke-[2.2] animate-fade-in" />
@@ -1855,9 +2349,53 @@ export default function TutorPage() {
                 )}
               </div>
             </div>
+            </>
+            )}
           </div>
         </div>
+
+        {/* Small, low-opacity suggestion pills below the composer, left aligned */}
+        {!isLoadingHistory && !hasMessages && (
+          <div style={{ "--i": 3 } as React.CSSProperties} className="w-full max-w-[640px] mx-auto mt-2 flex flex-wrap items-center justify-start gap-2 px-1 cm-reveal">
+            <ActionCard
+              icon={<SummaryIcon />}
+              title="Summary"
+              isSelected={selectedCardTitle === "Summary"}
+              delayMs={40}
+              onClick={() => handleCardClick("Summary")}
+            />
+            <ActionCard
+              icon={<CodeIcon />}
+              title="Write Code"
+              isSelected={selectedCardTitle === "Write Code"}
+              delayMs={80}
+              onClick={() => handleCardClick("Write Code")}
+            />
+            <ActionCard
+              icon={<PdfIcon />}
+              title="Generate PDF"
+              isSelected={selectedCardTitle === "Generate PDF"}
+              delayMs={120}
+              onClick={() => handleCardClick("Generate PDF")}
+            />
+            <ActionCard
+              icon={<ResearchIcon />}
+              title="Deep Research"
+              isSelected={selectedCardTitle === "Deep Research"}
+              delayMs={160}
+              onClick={() => handleCardClick("Deep Research")}
+            />
+          </div>
+        )}
+
       </div>
+
+      {/* ── In-app Camera Capture Modal ────────────────────────────────────── */}
+      <CameraCaptureModal
+        isOpen={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(dataUrl) => void handleCameraCapture(dataUrl)}
+      />
 
       {/* ── Interactive Resource Preview Modal ────────────────────────────── */}
       <ResourcePreviewModal
@@ -1882,6 +2420,20 @@ export default function TutorPage() {
           }
         }}
       />
+
+      {voiceModeOpen && (
+        <VoiceModeOverlay
+          modelLabel={activeModelLabel}
+          messages={messages}
+          isTyping={isTyping}
+          onSend={sendMessage}
+          onInterrupt={() => abortControllerRef.current?.abort()}
+          onClose={() => {
+            setVoiceModeOpen(false);
+            window.setTimeout(() => micButtonRef.current?.focus(), 0);
+          }}
+        />
+      )}
     </div>
     </PageTransition>
   );

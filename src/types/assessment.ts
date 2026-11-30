@@ -23,10 +23,12 @@ export interface QuizQuestion {
   answerKey: number; // index of correct choice
   rationale: string;
   difficulty?: QuizDifficulty;
-  questionType?: "mcq" | "explain_it_back";
-  keyPoints?: string[]; // for Explain It Back evaluation
+  questionType?: "mcq" | "explain_it_back" | "long_form";
+  keyPoints?: string[]; // for long-form / Explain It Back evaluation
+  sampleAnswer?: string; // model answer for long-form review
   sourceDocumentId?: string;
   sourcePageLocator?: number | string;
+  sourceUrl?: string;
 }
 
 export interface Assessment {

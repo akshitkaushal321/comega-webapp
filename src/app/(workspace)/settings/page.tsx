@@ -29,7 +29,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { usePreferences } from "@/lib/settings";
+import { ACCENT_COLORS, usePreferences } from "@/lib/settings";
 import {
   updateAccountProfile,
   updateAccountPassword,
@@ -62,7 +62,6 @@ export default function SettingsPage() {
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
     user?.email?.split("@")[0] ||
-    (typeof window !== "undefined" ? localStorage.getItem("comega_guest_name") : null) ||
     "Akshit Kaushal";
 
   const [customName, setCustomName] = useState<string | null>(null);
@@ -111,6 +110,12 @@ export default function SettingsPage() {
   useEffect(() => {
     getAccountStats(user?.id || "").then(setStats);
   }, [user?.id]);
+
+  // Restore a guest name saved during an earlier session (client-only).
+  useEffect(() => {
+    const guestName = window.localStorage.getItem("comega_guest_name");
+    if (guestName) setCustomName(guestName);
+  }, []);
 
   // Section Tab Navigation Config
   const NAV_SECTIONS: { id: SettingsSection; label: string; icon: React.ElementType }[] = [
@@ -238,7 +243,7 @@ export default function SettingsPage() {
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
       new Notification("Comega AI Study Reminder", {
         body: "Time for your daily Operating Systems study session!",
-        icon: "/brand/comega-purple-icon.png",
+        icon: "/brand/comega-new-icon.svg",
       });
     }
     setNotificationToast("Preview notification triggered! (Check your system tray or banner)");
@@ -247,7 +252,7 @@ export default function SettingsPage() {
 
   return (
     <PageTransition>
-    <div className="flex-1 flex flex-col pt-2 pb-12 w-full">
+    <div className="settings-page flex-1 flex flex-col pt-2 pb-12 w-full">
       {/* ── Page Header ──────────────────────────────────────────────────── */}
       <div className="pb-4 mb-4 border-b border-white/[0.08] flex items-center justify-between">
         <div>
@@ -261,7 +266,7 @@ export default function SettingsPage() {
 
         <button
           onClick={resetPreferences}
-          className="text-[12px] text-[#8B5CF6] hover:text-[#A78BFA] transition-colors py-1 px-2.5 rounded-lg hover:bg-purple-500/10 font-medium"
+          className="text-[12px] text-[#A1A1AA] hover:text-white transition-colors py-1 px-2.5 rounded-lg hover:bg-white/[0.06] font-medium"
           title="Restore all default settings"
         >
           Reset Defaults
@@ -279,7 +284,7 @@ export default function SettingsPage() {
               onClick={() => startTransition(() => setActiveSection(sec.id))}
               className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13px] sm:text-[14px] font-medium shrink-0 transition-all ${
                 isActive
-                  ? "bg-[#8B5CF6] text-white shadow-[0_0_16px_rgba(139,92,246,0.4)]"
+                  ? "accent-primary text-white"
                   : "bg-white/[0.03] text-[#9B9BAA] hover:text-white hover:bg-white/[0.06] border border-white/[0.05]"
               }`}
             >
@@ -292,8 +297,8 @@ export default function SettingsPage() {
 
       {/* Notification Toast Message */}
       {notificationToast && (
-        <div className="mb-4 p-3 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-200 text-xs flex items-center gap-2 animate-in fade-in">
-          <Sparkles className="w-4 h-4 text-purple-400 shrink-0" />
+        <div className="mb-4 p-3 rounded-xl bg-white/[0.06] border border-white/[0.12] text-[#E5E5E5] text-xs flex items-center gap-2 animate-in fade-in">
+          <Sparkles className="w-4 h-4 accent-text shrink-0" />
           <span>{notificationToast}</span>
         </div>
       )}
@@ -320,11 +325,11 @@ export default function SettingsPage() {
                     onClick={() => updatePreference("theme", t.id)}
                     className={`flex flex-col items-center justify-center py-3.5 px-3 rounded-xl border text-xs font-medium transition-all ${
                       isSelected
-                        ? "bg-[#181824] border-[#8B5CF6] text-white shadow-[0_0_14px_rgba(139,92,246,0.3)]"
+                        ? "bg-white/[0.06] accent-selected text-white"
                         : "bg-white/[0.02] border-white/[0.08] text-[#9B9BAA] hover:text-white hover:bg-white/[0.05]"
                     }`}
                   >
-                    <Icon className={`w-4 h-4 mb-1.5 ${isSelected ? "text-[#8B5CF6]" : "text-[#717182]"}`} />
+                    <Icon className={`w-4 h-4 mb-1.5 ${isSelected ? "accent-text" : "text-[#717182]"}`} />
                     <span>{t.label}</span>
                   </button>
                 );
@@ -338,25 +343,20 @@ export default function SettingsPage() {
             description="Personalize the primary highlight color across the app"
           >
             <div className="flex items-center gap-3 pt-1">
-              {[
-                { id: "purple" as const, bg: "bg-[#8B5CF6]", ring: "ring-[#8B5CF6]", label: "Purple" },
-                { id: "blue" as const, bg: "bg-[#3B82F6]", ring: "ring-[#3B82F6]", label: "Blue" },
-                { id: "emerald" as const, bg: "bg-[#10B981]", ring: "ring-[#10B981]", label: "Emerald" },
-                { id: "rose" as const, bg: "bg-[#F43F5E]", ring: "ring-[#F43F5E]", label: "Rose" },
-                { id: "amber" as const, bg: "bg-[#F59E0B]", ring: "ring-[#F59E0B]", label: "Amber" },
-              ].map((col) => {
+              {ACCENT_COLORS.map((col) => {
                 const isSelected = preferences.accentColor === col.id;
                 return (
                   <button
                     key={col.id}
                     onClick={() => updatePreference("accentColor", col.id)}
-                    className={`w-8 h-8 rounded-full ${col.bg} flex items-center justify-center transition-all ${
-                      isSelected ? `ring-4 ${col.ring}/40 scale-110 shadow-lg` : "opacity-75 hover:opacity-100"
+                    style={{ backgroundColor: col.hex }}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
+                      isSelected ? "accent-ring scale-110" : "opacity-75 hover:opacity-100"
                     }`}
                     title={col.label}
                     aria-label={`Select ${col.label} accent color`}
                   >
-                    {isSelected && <Check className="w-4 h-4 text-white stroke-[2.5]" />}
+                    {isSelected && <Check className="w-4 h-4 text-[#0a0a0a] stroke-[2.5]" />}
                   </button>
                 );
               })}
@@ -406,7 +406,7 @@ export default function SettingsPage() {
                 <select
                   value={preferences.defaultLanguage}
                   onChange={(e) => updatePreference("defaultLanguage", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] focus:outline-none focus:border-purple-500/60"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] focus:outline-none focus:border-white/30"
                 >
                   <option value="en">English (US)</option>
                   <option value="hi">Hindi (हिन्दी)</option>
@@ -422,7 +422,7 @@ export default function SettingsPage() {
                 <select
                   value={preferences.responseLanguage}
                   onChange={(e) => updatePreference("responseLanguage", e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] focus:outline-none focus:border-purple-500/60"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] focus:outline-none focus:border-white/30"
                 >
                   <option value="auto">Auto-detect (Match spoken/typed language)</option>
                   <option value="en">Always English</option>
@@ -487,15 +487,15 @@ export default function SettingsPage() {
       {activeSection === "account" && (
         <div className="space-y-6">
           {/* Profile Overview Card */}
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-[#161524] to-[#111119] border border-white/10 flex items-center gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#8B5CF6] to-[#A78BFA] flex items-center justify-center text-sm font-bold text-white shadow-lg shadow-purple-500/20 shrink-0">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-[#1c1c1c] to-[#131313] border border-white/10 flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#3f3f46] to-[#27272a] flex items-center justify-center text-sm font-bold text-white shrink-0">
               {displayName.slice(0, 2).toUpperCase() || "AK"}
             </div>
             <div className="flex-1 min-w-0">
               <h2 className="text-[15px] sm:text-[16px] font-semibold text-white truncate leading-snug">{displayName}</h2>
               <p className="text-[13px] text-[#9B9BAA] truncate font-normal mt-0.5">{user?.email || "student@comega.ai"}</p>
               <div className="flex items-center gap-2 mt-1.5">
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-white/[0.06] text-[#E5E5E5] border border-white/[0.12]">
                   Student Account
                 </span>
                 <span className="text-[11px] text-gray-500 font-normal">
@@ -517,7 +517,7 @@ export default function SettingsPage() {
                   type="text"
                   value={displayName}
                   onChange={(e) => setCustomName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[14px] focus:outline-none focus:border-purple-500/60"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[14px] focus:outline-none focus:border-white/30"
                   placeholder="Your Name"
                 />
               </div>
@@ -539,7 +539,7 @@ export default function SettingsPage() {
               <button
                 type="submit"
                 disabled={isUpdatingName}
-                className="px-4 py-2 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-[14px] font-medium transition-all flex items-center gap-1.5 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl accent-primary text-white text-[14px] font-medium transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 {isUpdatingName ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
                 <span>Save Changes</span>
@@ -559,7 +559,7 @@ export default function SettingsPage() {
                   onClick={() => setShowPasswordSection(true)}
                   className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[13px] sm:text-[14px] font-medium text-white transition-all flex items-center gap-2"
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-[#A78BFA]" />
+                  <KeyRound className="w-3.5 h-3.5 accent-text" />
                   <span>Change Account Password</span>
                 </button>
               ) : (
@@ -571,7 +571,7 @@ export default function SettingsPage() {
                         type={showPasswordText ? "text" : "password"}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        className="w-full px-3.5 py-2 pr-9 rounded-xl bg-[#14141E] border border-white/10 text-white text-[14px] focus:outline-none focus:border-purple-500/60"
+                        className="w-full px-3.5 py-2 pr-9 rounded-xl bg-[#14141E] border border-white/10 text-white text-[14px] focus:outline-none focus:border-white/30"
                         placeholder="••••••••"
                       />
                       <button
@@ -590,7 +590,7 @@ export default function SettingsPage() {
                       type={showPasswordText ? "text" : "password"}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full px-3.5 py-2 rounded-xl bg-[#14141E] border border-white/10 text-white text-[14px] focus:outline-none focus:border-purple-500/60"
+                      className="w-full px-3.5 py-2 rounded-xl bg-[#14141E] border border-white/10 text-white text-[14px] focus:outline-none focus:border-white/30"
                       placeholder="••••••••"
                     />
                   </div>
@@ -613,7 +613,7 @@ export default function SettingsPage() {
                     <button
                       type="submit"
                       disabled={isUpdatingPassword}
-                      className="px-4 py-2 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-[14px] font-medium transition-all flex items-center gap-1.5 disabled:opacity-50"
+                      className="px-4 py-2 rounded-xl accent-primary text-white text-[14px] font-medium transition-all flex items-center gap-1.5 disabled:opacity-50"
                     >
                       {isUpdatingPassword ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
                       <span>Update Password</span>
@@ -660,7 +660,7 @@ export default function SettingsPage() {
               <p className="text-[12px] text-[#9B9BAA] mt-0.5 font-normal">Saved Chats</p>
             </div>
             <div className="p-3.5 rounded-2xl bg-[#12121A] border border-white/[0.08] text-center">
-              <span className="text-2xl font-bold text-purple-400">{stats.messageCount}</span>
+              <span className="text-2xl font-bold text-white">{stats.messageCount}</span>
               <p className="text-[12px] text-[#9B9BAA] mt-0.5 font-normal">Total Messages</p>
             </div>
             <div className="p-3.5 rounded-2xl bg-[#12121A] border border-white/[0.08] text-center">
@@ -723,7 +723,7 @@ export default function SettingsPage() {
                   disabled={isExporting}
                   className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[13px] sm:text-[14px] font-medium text-white transition-all flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-400" /> : <Download className="w-3.5 h-3.5 text-purple-400" />}
+                  {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin accent-text" /> : <Download className="w-3.5 h-3.5 accent-text" />}
                   <span>Export JSON</span>
                 </button>
               </div>
@@ -761,7 +761,7 @@ export default function SettingsPage() {
                     type="time"
                     value={preferences.reminderTime}
                     onChange={(e) => updatePreference("reminderTime", e.target.value)}
-                    className="px-3 py-1.5 rounded-lg bg-[#14141E] border border-white/10 text-white text-[13px] focus:outline-none focus:border-purple-500/60"
+                    className="px-3 py-1.5 rounded-lg bg-[#14141E] border border-white/10 text-white text-[13px] focus:outline-none focus:border-white/30"
                   />
                 </div>
               )}
@@ -786,7 +786,7 @@ export default function SettingsPage() {
                   onClick={handleTestNotification}
                   className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[13px] sm:text-[14px] font-medium text-white transition-all flex items-center gap-1.5"
                 >
-                  <Volume2 className="w-3.5 h-3.5 text-[#A78BFA]" />
+                  <Volume2 className="w-3.5 h-3.5 accent-text" />
                   <span>Send Test Notification</span>
                 </button>
               </div>
@@ -833,7 +833,7 @@ export default function SettingsPage() {
                       className="w-full p-3.5 text-left flex items-center justify-between text-[13px] sm:text-[14px] font-medium text-white hover:bg-white/[0.04] transition-colors"
                     >
                       <span>{faq.q}</span>
-                      {isOpen ? <ChevronUp className="w-3.5 h-3.5 text-[#8B5CF6]" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-500" />}
+                      {isOpen ? <ChevronUp className="w-3.5 h-3.5 accent-text" /> : <ChevronDown className="w-3.5 h-3.5 text-gray-500" />}
                     </button>
                     {isOpen && (
                       <div className="px-3.5 pb-3.5 text-[13px] sm:text-[14px] text-[#9B9BAA] leading-relaxed border-t border-white/[0.04] pt-2.5 font-normal">
@@ -857,7 +857,7 @@ export default function SettingsPage() {
                 <select
                   value={supportCategory}
                   onChange={(e) => setSupportCategory(e.target.value as "bug" | "feature" | "general")}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] focus:outline-none focus:border-purple-500/60"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] focus:outline-none focus:border-white/30"
                 >
                   <option value="general">General Support / Question</option>
                   <option value="bug">Report a Bug or Issue</option>
@@ -872,7 +872,7 @@ export default function SettingsPage() {
                   value={supportMessage}
                   onChange={(e) => setSupportMessage(e.target.value)}
                   placeholder="Describe your question or issue in detail..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] placeholder-gray-500 focus:outline-none focus:border-purple-500/60 leading-relaxed font-normal resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141E] border border-white/10 text-white text-[13px] sm:text-[14px] placeholder-gray-500 focus:outline-none focus:border-white/30 leading-relaxed font-normal resize-none"
                 />
               </div>
 
@@ -886,7 +886,7 @@ export default function SettingsPage() {
               <button
                 type="submit"
                 disabled={isSendingSupport || !supportMessage.trim()}
-                className="px-4 py-2 rounded-xl bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-[14px] font-medium transition-all flex items-center gap-1.5 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl accent-primary text-white text-[14px] font-medium transition-all flex items-center gap-1.5 disabled:opacity-50"
               >
                 {isSendingSupport ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 <span>Send Message</span>
@@ -903,7 +903,7 @@ export default function SettingsPage() {
                   Student OS AI — Academic Intelligence Workspace
                 </p>
               </div>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-[#8B5CF6] border border-purple-500/20 font-medium">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-[#E5E5E5] border border-white/[0.12] font-medium">
                 v1.2.0
               </span>
             </div>
@@ -913,11 +913,11 @@ export default function SettingsPage() {
             </p>
 
             <div className="flex items-center gap-4 pt-2 border-t border-white/[0.06] text-[13px] text-[#9B9BAA]">
-              <Link href="/privacy" onClick={(e) => e.preventDefault()} className="hover:text-white transition-colors">
+              <Link href="/privacy" className="hover:text-white transition-colors">
                 Privacy Policy
               </Link>
               <span>•</span>
-              <Link href="/terms" onClick={(e) => e.preventDefault()} className="hover:text-white transition-colors">
+              <Link href="/terms" className="hover:text-white transition-colors">
                 Terms of Service
               </Link>
             </div>
@@ -982,7 +982,7 @@ export default function SettingsPage() {
             className="w-full max-w-sm rounded-2xl bg-[#14141E] border border-white/10 p-5 shadow-2xl space-y-4"
           >
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-white/[0.06] border border-white/[0.12] flex items-center justify-center text-[#E5E5E5] shrink-0">
                 <LogOut className="w-4 h-4" />
               </div>
               <div>
@@ -1063,7 +1063,7 @@ function ToggleRow({
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`w-11 h-6 rounded-full transition-colors relative shrink-0 p-0.5 ${
-          checked ? "bg-[#8B5CF6]" : "bg-white/10"
+          checked ? "accent-toggle" : "bg-white/10"
         }`}
       >
         <div

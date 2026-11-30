@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import Groq from "groq-sdk";
 import type { Flashcard, FlashcardDeck } from "@/types/flashcard";
 import { generateLocalDeck } from "@/lib/flashcards/flashcard-store";
+import { researchExternal } from "@/lib/ai/external-search";
+import { detectLanguage, languageDirective } from "@/lib/ai/nlp";
 
 const PRIMARY_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 const FALLBACK_MODEL = "openai/gpt-oss-20b";
@@ -15,7 +17,14 @@ export async function POST(req: Request) {
       topic = "",
       count = 5,
       source = "subject_notes",
+      responseLanguage = "auto",
     } = body;
+
+    // Language matching: explicit setting wins; "auto" follows the topic text.
+    const language =
+      responseLanguage === "en" || responseLanguage === "hi" || responseLanguage === "hinglish"
+        ? responseLanguage
+        : detectLanguage(`${topic} ${subjectTitle}`);
 
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
@@ -31,17 +40,30 @@ export async function POST(req: Request) {
     }
 
     const groq = new Groq({ apiKey });
+    const research = await researchExternal({
+      question: topic || `${subjectTitle} revision`,
+      subjectTitle,
+      subjectId,
+      effort: "medium",
+    });
+    const primarySourceUrl = research.sources[0]?.url;
+    const externalContext = research.sources.length
+      ? `\n\nEXTERNAL RESEARCH (supplement general knowledge; never invent URLs):\n${research.formattedContext}`
+      : "";
 
     const systemPrompt = `You are Comega AI Study Engine. Create ${count} high-yield, academically rigorous flashcards for the student.
 Target subject: "${subjectTitle}"
-${topic ? `Specific focus/topic: "${topic}"` : ""}
+${topic ? `Specific focus/topic: "${topic}"` : ""}${externalContext}
+
+${languageDirective(language, { json: true })}
 
 RULES:
 1. "front" must be a crisp conceptual question, key term, or code prompt that tests understanding (not trivial trivia).
 2. "back" must be the core definition, solution, or mechanism in 1-2 clear sentences.
 3. "explanation" must provide deeper context, why it matters, or a memory hook.
 4. "sourceNote" should be a realistic textbook/notes section locator (e.g., "${subjectTitle} Core Notes, Section 2").
-5. Return ONLY a valid JSON array of objects with no markdown backticks, no preamble, and no commentary.
+5. If a card is based on an external source, set "sourceUrl" to that exact URL. Never invent a URL.
+6. Return ONLY a valid JSON array of objects with no markdown backticks, no preamble, and no commentary.
 
 OUTPUT FORMAT (JSON ARRAY ONLY):
 [
@@ -50,7 +72,8 @@ OUTPUT FORMAT (JSON ARRAY ONLY):
     "front": "Question/Prompt here",
     "back": "Direct answer here",
     "explanation": "Why this mechanism works",
-    "sourceNote": "Page/Section reference"
+    "sourceNote": "Page/Section reference",
+    "sourceUrl": ""
   }
 ]`;
 
@@ -86,6 +109,7 @@ OUTPUT FORMAT (JSON ARRAY ONLY):
       back?: string;
       explanation?: string;
       sourceNote?: string;
+      sourceUrl?: string;
     }> = [];
 
     try {
@@ -106,6 +130,7 @@ OUTPUT FORMAT (JSON ARRAY ONLY):
       back: item.back || "Fundamental concept explanation.",
       explanation: item.explanation,
       sourceNote: item.sourceNote || `${subjectTitle} Notes`,
+      sourceUrl: item.sourceUrl || primarySourceUrl,
     }));
 
     const deck: FlashcardDeck = {

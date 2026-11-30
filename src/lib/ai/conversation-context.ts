@@ -1,4 +1,11 @@
-type HistoryEntry = { role: "user" | "assistant"; content: string };
+import { classifyFollowUp, detectIntent, extractKeyphrases } from "./nlp.ts";
+import {
+  selectContextExchanges,
+  type ContextAnalysisInput,
+  type HistoryEntry,
+} from "./context-model.ts";
+
+export type { HistoryEntry } from "./context-model";
 
 export type HistorySelectionReason =
   | "empty_history"
@@ -10,74 +17,84 @@ export type HistorySelectionReason =
 export interface HistorySelection {
   messages: HistoryEntry[];
   reason: HistorySelectionReason;
+  /** Active topics carried by the selected exchanges. */
+  topics?: string[];
+  /** True when several interpretations of the reference remain plausible. */
+  ambiguous?: boolean;
+  /** True when exchange content was compressed to fit the budget. */
+  compressed?: boolean;
 }
 
-const STOP_WORDS = new Set(["what", "when", "where", "which", "who", "why", "how", "the", "is", "are", "was", "were", "a", "an", "of", "to", "for", "and", "or", "in", "on", "with", "its", "it", "this", "that", "their", "explain", "tell", "me", "about", "give", "please", "now"]);
-const FOLLOW_UP = /\b(it|its|they|them|their|this|that|these|those|same|more|another|again|example|importance)\b/i;
-
-function topicTerms(text: string): Set<string> {
-  return new Set((text.toLowerCase().match(/[a-z0-9]{3,}/g) || []).filter((term) => !STOP_WORDS.has(term)));
+export interface HistorySelectionOptions {
+  /** NLP signals for the current turn — entities, intent, follow-up kind. */
+  analysis?: ContextAnalysisInput;
+  /** Compress long exchanges instead of dropping them when over budget. */
+  compress?: boolean;
 }
 
-export function topicsOverlap(left: string, right: string): boolean {
-  const leftTerms = topicTerms(left);
-  return [...topicTerms(right)].some((term) => leftTerms.has(term));
+function fallbackAnalysis(latestPrompt: string, keepContext: boolean): ContextAnalysisInput {
+  const followUp = classifyFollowUp(latestPrompt);
+  return {
+    resolvedQuestion: latestPrompt,
+    entities: extractKeyphrases(latestPrompt),
+    intent: detectIntent(latestPrompt),
+    isFollowUp: keepContext || followUp.isFollowUp,
+    followUpKind: followUp.kind,
+    ambiguous: false,
+  };
 }
 
-/** Keep only the latest relevant exchange; pronoun follow-ups retain their antecedent. */
+/**
+ * Build a relevant history window. Meaning-aware scoring come from the context
+ * model; NLP supplies entities, intent and follow-up signals. The functional
+ * signature is unchanged, with optional structured options added.
+ */
 export function selectRelevantHistoryWithReason(
   history: HistoryEntry[],
   latestPrompt: string,
-  maxCharacters: number
+  maxCharacters: number,
+  keepContext = false,
+  options: HistorySelectionOptions = {}
 ): HistorySelection {
   if (!history.length || maxCharacters <= 0) return { messages: [], reason: "empty_history" };
-
-  let lastUserIndex = -1;
-  for (let index = history.length - 1; index >= 0; index--) {
-    if (history[index].role === "user") { lastUserIndex = index; break; }
-  }
-  if (lastUserIndex < 0) return { messages: [], reason: "no_prior_user_turn" };
-  const contextualFollowUp = FOLLOW_UP.test(latestPrompt);
-  const currentTerms = topicTerms(latestPrompt);
-  const previousTerms = topicTerms(history[lastUserIndex].content);
-  const overlaps = [...currentTerms].some((term) => previousTerms.has(term));
-  if (!contextualFollowUp && !overlaps) return { messages: [], reason: "topic_change" };
-
-  const latestExchange = history.slice(lastUserIndex);
-  const userTurn = latestExchange[0];
-  const assistantTurn = latestExchange[1];
-  const maxAssistantCharacters = maxCharacters - userTurn.content.length;
-
-  // Keep the latest user/assistant pair coherent even when the previous answer
-  // alone exceeds the aggregate budget. Previously this returned no history at
-  // all because the reverse loop stopped at the oversized assistant message.
-  if (assistantTurn?.role === "assistant" && assistantTurn.content.length > maxAssistantCharacters) {
-    const trimmedAssistant = assistantTurn.content.slice(0, Math.max(0, maxAssistantCharacters));
-    return {
-      messages: trimmedAssistant
-        ? [userTurn, { ...assistantTurn, content: trimmedAssistant }]
-        : [userTurn, assistantTurn],
-      reason: "relevant_history_truncated",
-    };
+  if (!history.some((entry) => entry.role === "user" && entry.content.trim())) {
+    return { messages: [], reason: "no_prior_user_turn" };
   }
 
-  let used = 0;
-  const selected: HistoryEntry[] = [];
-  for (let index = latestExchange.length - 1; index >= 0; index--) {
-    const entry = latestExchange[index];
-    if (used + entry.content.length > maxCharacters) continue;
-    selected.unshift(entry);
-    used += entry.content.length;
-  }
-  return { messages: selected, reason: "relevant_history" };
+  const analysis = options.analysis || fallbackAnalysis(latestPrompt, keepContext);
+  const selection = selectContextExchanges(
+    history,
+    analysis,
+    maxCharacters,
+    Boolean(options.compress)
+  );
+
+  if (!selection.messages.length) return { messages: [], reason: "topic_change" };
+
+  return {
+    messages: selection.messages,
+    reason: selection.truncated ? "relevant_history_truncated" : "relevant_history",
+    topics: selection.topics,
+    ambiguous: selection.ambiguous,
+    compressed: selection.compressed,
+  };
 }
 
 export function selectRelevantHistory(history: HistoryEntry[], latestPrompt: string, maxCharacters: number): HistoryEntry[] {
   return selectRelevantHistoryWithReason(history, latestPrompt, maxCharacters).messages;
 }
 
-export function isSubjectContextRelevant(subjectTitle: string, subjectDescription: string | undefined, promptAndContext: string): boolean {
-  const subjectTerms = topicTerms(`${subjectTitle} ${subjectDescription || ""}`);
-  const promptTerms = topicTerms(promptAndContext);
-  return [...subjectTerms].some((term) => promptTerms.has(term));
+export function topicsOverlap(left: string, right: string): boolean {
+  const leftTerms = extractKeyphrases(left);
+  return extractKeyphrases(right).some((term) => leftTerms.includes(term));
+}
+
+export function isSubjectContextRelevant(
+  subjectTitle: string,
+  subjectDescription: string | undefined,
+  promptAndContext: string
+): boolean {
+  const subjectTerms = extractKeyphrases(`${subjectTitle} ${subjectDescription || ""}`);
+  const promptTerms = extractKeyphrases(promptAndContext);
+  return subjectTerms.some((term) => promptTerms.includes(term));
 }

@@ -8,6 +8,7 @@ export interface Flashcard {
   back: string;
   explanation?: string;
   sourceNote?: string;
+  sourceUrl?: string;
   confidence?: FlashcardConfidence;
   lastReviewedAt?: string;
   reviewCount?: number;

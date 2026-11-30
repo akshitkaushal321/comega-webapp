@@ -13,19 +13,19 @@ export function WelcomeModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-[390px] h-[85vh] max-h-[780px] bg-[#0A0A0F] border border-[#272733] rounded-[32px] overflow-hidden flex flex-col justify-between p-6 shadow-2xl shadow-purple-950/60 text-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pt-[calc(16px+env(safe-area-inset-top))] pb-[calc(16px+env(safe-area-inset-bottom))] bg-black/80 backdrop-blur-md animate-fade-in">
+      <div className="relative w-full max-w-[390px] max-h-[92dvh] overflow-y-auto bg-[#0A0A0F] border border-[#272733] rounded-[24px] sm:rounded-[32px] flex flex-col p-5 sm:p-6 shadow-2xl shadow-purple-950/60 text-center">
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-20 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
+          className="absolute top-3 right-3 z-20 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
           aria-label="Close"
         >
           <X className="w-4 h-4" />
         </button>
 
         {/* Hero area: Real Comega Logo large + atmospheric glow */}
-        <div className="relative w-full h-[45%] flex flex-col items-center justify-center overflow-hidden gap-3">
+        <div className="relative w-full min-h-[140px] sm:min-h-[190px] flex flex-col items-center justify-center overflow-hidden gap-3 shrink-0">
           {/* Soft purple glow behind logo */}
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
             <div className="w-64 h-64 rounded-full blur-[80px] bg-purple-600/30" />
@@ -34,7 +34,7 @@ export function WelcomeModal({
           {/* Large Comega Purple Icon */}
           <div className="relative z-10 w-20 h-20 flex items-center justify-center">
             <Image
-              src="/brand/comega-purple-icon.png"
+              src="/brand/comega-new-icon.svg"
               alt="Comega"
               width={80}
               height={80}
@@ -51,7 +51,7 @@ export function WelcomeModal({
 
         {/* Text Section */}
         <div className="space-y-2 px-2">
-          <h2 className="text-3xl font-bold tracking-tight text-white">Welcome</h2>
+          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">Welcome</h2>
           <p className="text-sm text-[#9B9BAA] leading-relaxed">
             Your personal AI study assistant for college
           </p>

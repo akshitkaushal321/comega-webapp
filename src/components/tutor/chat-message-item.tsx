@@ -1,12 +1,15 @@
 "use client";
 
-import { memo } from "react";
-import { Sparkles, FileText, AlertCircle, RotateCcw } from "lucide-react";
+import { memo, useState } from "react";
+import { Sparkles, FileText, AlertCircle, RotateCcw, Copy, Pencil } from "lucide-react";
 import { Message, GeneratedResource } from "@/types";
 import { MarkdownRenderer } from "./markdown-renderer";
 import { ResourceCard } from "./resource-card";
 import { MessageActions } from "./message-actions";
 import { isResourceSaved } from "@/lib/library-service";
+import { SourceReferences } from "./source-references";
+import { WebImageGallery } from "./web-image-gallery";
+import { ThinkingIndicator } from "./thinking-indicator";
 
 interface ChatMessageItemProps {
   msg: Message;
@@ -17,6 +20,8 @@ interface ChatMessageItemProps {
   onSaveResource?: (resource: GeneratedResource) => void;
   onRegenerate?: () => void;
   onRetry?: () => void;
+  onCopyMessage?: (msg: Message) => void;
+  onEditMessage?: (msg: Message) => void;
   isStreaming?: boolean;
 }
 
@@ -29,21 +34,35 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onSaveResource,
   onRegenerate,
   onRetry,
+  onCopyMessage,
+  onEditMessage,
   isStreaming = false,
 }: ChatMessageItemProps) {
   const isUser = msg.role === "user";
+  const [showUserActions, setShowUserActions] = useState(false);
 
   if (isUser) {
     return (
-      <div className="flex flex-col items-end ml-auto max-w-sm sm:max-w-md animate-user-msg-in">
-        <div className="p-3.5 sm:p-4 rounded-[10px] text-[15px] sm:text-[16px] leading-[1.6] font-normal bg-[#252535] text-white border border-white/[0.1] shadow-sm select-text">
+      <div className="group flex flex-col items-end ml-auto max-w-sm sm:max-w-md animate-user-msg-in">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Message options"
+          onClick={() => setShowUserActions((value) => !value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setShowUserActions((value) => !value);
+            }
+          }}
+          className="cursor-pointer p-3.5 sm:p-4 rounded-tl-[12px] rounded-tr-[12px] rounded-bl-[12px] rounded-br-[3px] text-[15px] sm:text-[16px] leading-[1.6] font-normal bg-[#262629] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
+        >
           {msg.attachments && msg.attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached files">
               {msg.attachments.map((attachment, index) => (
                 <div key={`${attachment.name}-${index}`}>
                   {attachment.isImage && attachment.dataUrl ? (
                     <a href={attachment.dataUrl} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-white/10" aria-label={`View attached image ${attachment.name}`}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={attachment.dataUrl} alt={attachment.name} className="max-h-48 max-w-full object-contain" />
                     </a>
                   ) : (
@@ -57,8 +76,32 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               ))}
             </div>
           )}
-          <div className="whitespace-pre-line">{msg.body}</div>
+          <div className="whitespace-pre-line break-words [overflow-wrap:anywhere]">{msg.body}</div>
         </div>
+        {(onCopyMessage || onEditMessage) && (
+          <div className={`mt-1 flex items-center gap-1 transition-opacity duration-150 ${showUserActions ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
+            {onCopyMessage && (
+              <button
+                type="button"
+                onClick={() => { onCopyMessage(msg); setShowUserActions(false); }}
+                aria-label="Copy message"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/[0.06] hover:text-white active:scale-[0.92]"
+              >
+                <Copy className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            {onEditMessage && (
+              <button
+                type="button"
+                onClick={() => { onEditMessage(msg); setShowUserActions(false); }}
+                aria-label="Edit message"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/[0.06] hover:text-white active:scale-[0.92]"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
         <span className="text-[12px] text-[#8E8E9E] mt-1 mr-1 font-normal">You</span>
       </div>
     );
@@ -66,14 +109,14 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   // Assistant Message
   return (
-    <div className="flex flex-col items-start mr-auto max-w-sm sm:max-w-md md:max-w-lg w-full animate-gemini-in">
-      <div className="w-full text-[15px] sm:text-[16px] leading-[1.65] font-normal text-[#E5E7EB] select-text">
+    <div className="flex flex-col items-start mr-auto w-full max-w-none animate-gemini-in">
+      <div className="w-full text-[17px] sm:text-[18px] leading-[1.65] font-normal text-[#E5E7EB] select-text">
         {/* Error State */}
         {msg.error ? (
           <div className="space-y-2 text-rose-400">
             <div className="flex items-center gap-1.5 text-xs font-semibold">
               <AlertCircle className="w-4 h-4" />
-              <span>Something went wrong</span>
+              <span>A little hiccup</span>
             </div>
             <p className="text-[11px] text-[#9CA3AF]">
               {msg.body || "Could not get an answer right now. Please check your internet and try again."}
@@ -90,41 +133,30 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         ) : (
           <>
-            {/* Rich Formatted Teacher Response or Streaming Shimmer */}
-            {msg.body ? (
-              <div className="relative">
-              <MarkdownRenderer content={msg.body} isStreaming={isStreaming} />
-                {isStreaming && (
-                  <span
-                    className="inline-block w-2 h-4 ml-1.5 align-middle rounded-full bg-gradient-to-t from-[#579BFF] via-[#818CF8] to-[#C084FC] animate-gemini-caret shadow-[0_0_8px_rgba(87,155,255,0.7)]"
-                    aria-hidden="true"
-                  />
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col gap-0.5 py-1 text-xs text-[#9CA3AF] animate-fade-in">
-                <span className="gemini-thinking-shimmer text-[13px] font-medium tracking-wide">
-                  Comega is Thinking
-                </span>
-              </div>
+            {/* Thinking state collapses smoothly as the first tokens arrive. */}
+            <div
+              className={`grid transition-all duration-300 ease-out ${
+                msg.body ? "max-h-0 opacity-0" : "max-h-14 opacity-100"
+              }`}
+              aria-hidden={Boolean(msg.body)}
+            >
+              <ThinkingIndicator />
+            </div>
+
+            {/* Real web images come first after the thinking state. */}
+            {msg.images && msg.images.length > 0 && (
+              <WebImageGallery images={msg.images} />
             )}
 
-            {/* Generated Interactive Resources */}
-            {msg.resources && msg.resources.length > 0 && (
-              <div className="mt-3 pt-2 border-t border-white/[0.07] space-y-2 animate-fade-in">
-                <div className="text-[11px] font-semibold text-[#D4D4D8] flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3 text-[#D4D4D8]" />
-                  <span>Study Material Created for You:</span>
-                </div>
-                {msg.resources.map((res) => (
-                  <ResourceCard
-                    key={res.id}
-                    resource={res}
-                    onPreview={onPreviewResource || (() => {})}
-                    onSaveToLibrary={onSaveResource || (() => {})}
-                    isSaved={savedResources[res.id] || isResourceSaved(res.id)}
-                  />
-                ))}
+            {/* ChatGPT-style source disclosure */}
+            {!isStreaming && msg.sources && msg.sources.length > 0 && (
+              <SourceReferences sources={msg.sources} />
+            )}
+
+            {/* Rich formatted response, fading in as the indicator fades out. */}
+            {msg.body && (
+              <div className="animate-fade-in">
+                <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} />
               </div>
             )}
 
@@ -151,6 +183,25 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     </div>
                     <p className="italic text-[10px] text-[#9CA3AF]">&quot;{cite.quote}&quot;</p>
                   </div>
+                ))}
+              </div>
+            )}
+
+            {/* Study-material bar is always the last thing in a study answer. */}
+            {msg.resources && msg.resources.length > 0 && (
+              <div className="mt-3 pt-2 border-t border-white/[0.07] space-y-2 animate-fade-in">
+                <div className="text-[11px] font-semibold text-[#D4D4D8] flex items-center gap-1.5">
+                  <Sparkles className="w-3 h-3 text-[#D4D4D8]" />
+                  <span>Study Material Created for You:</span>
+                </div>
+                {msg.resources.map((res) => (
+                  <ResourceCard
+                    key={res.id}
+                    resource={res}
+                    onPreview={onPreviewResource || (() => {})}
+                    onSaveToLibrary={onSaveResource || (() => {})}
+                    isSaved={savedResources[res.id] || isResourceSaved(res.id)}
+                  />
                 ))}
               </div>
             )}

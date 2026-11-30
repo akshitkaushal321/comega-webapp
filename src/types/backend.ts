@@ -41,7 +41,10 @@ export type ServiceResult<T> = { ok: true; data: T } | { ok: false; error: Servi
 
 export interface TutorRequest { message: string; subjectId: string; conversationId?: string; history?: Array<{ role: "user" | "assistant"; content: string }>; stream?: boolean; regenerateAngle?: "simpler" | "detailed" | "exam_focus"; }
 export interface TutorResponse { message: Message; }
-export type TutorStreamEvent = { type: "token"; text: string } | { type: "done"; cleanText: string; resources?: GeneratedResource[] };
+export type TutorStreamEvent =
+  | { type: "token"; text: string }
+  | { type: "sources"; sources: import("@/types/research").ExternalSource[] }
+  | { type: "done"; cleanText: string; resources?: GeneratedResource[]; sources?: import("@/types/research").ExternalSource[]; compact?: boolean };
 
 export interface LibraryListRequest { subjectId?: string; query?: string; cursor?: string; limit?: number; }
 export interface LibraryListResponse { subjects: Subject[]; documents: StudyDocument[]; outputs: StudyOutput[]; nextCursor?: string; }

@@ -32,6 +32,8 @@ class TTSEngine {
   private sentenceQueue: string[] = [];
   private currentSentenceIndex = 0;
   private selectedVoice: SpeechSynthesisVoice | null = null;
+  private playbackId = 0;
+  private keepAliveTimer: number | null = null;
 
   constructor() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -165,47 +167,75 @@ class TTSEngine {
     this.currentMessageId = messageId;
     this.playbackState = "playing";
     this.error = null;
+    const playbackId = ++this.playbackId;
     this.notify();
 
-    this.speakNextSentence();
+    this.speakAll(chunks, playbackId);
   }
 
-  private speakNextSentence() {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  /**
+   * Queue every chunk up front. Waiting for each utterance's onend before
+   * speaking the next one introduces a visible pause between sentences; the
+   * browser's own queue plays them back-to-back without that JS gap.
+   */
+  private speakAll(chunks: string[], playbackId: number) {
+    chunks.forEach((sentence, index) => {
+      const utter = new SpeechSynthesisUtterance(sentence);
 
-    if (this.currentSentenceIndex >= this.sentenceQueue.length) {
-      this.resetState();
-      return;
-    }
-
-    const sentence = this.sentenceQueue[this.currentSentenceIndex];
-    const utter = new SpeechSynthesisUtterance(sentence);
-
-    if (this.selectedVoice) {
-      utter.voice = this.selectedVoice;
-      utter.lang = this.selectedVoice.lang || "en-IN";
-    } else {
-      const detected = detectLanguage(sentence);
-      utter.lang = detected === "hi-IN" ? "hi-IN" : "en-IN";
-    }
-
-    // Smart, lively reading speed (1.15 is brisk, clear & energetic; not sluggish)
-    utter.rate = 1.15;
-    utter.pitch = 1.0;
-
-    utter.onend = () => {
-      this.currentSentenceIndex++;
-      this.speakNextSentence();
-    };
-
-    utter.onerror = (e) => {
-      if (e.error !== "interrupted" && e.error !== "canceled") {
-        console.error("TTS playback error:", e);
+      if (this.selectedVoice) {
+        utter.voice = this.selectedVoice;
+        utter.lang = this.selectedVoice.lang || "en-IN";
+      } else {
+        const detected = detectLanguage(sentence);
+        utter.lang = detected === "hi-IN" ? "hi-IN" : detected === "en-IN" ? "en-IN" : "en-US";
       }
-      this.resetState();
-    };
 
-    window.speechSynthesis.speak(utter);
+      // Brisk, human-like pace — no drawn-out pauses between sentences.
+      utter.rate = 1.28;
+      utter.pitch = 1.0;
+
+      const isLast = index === chunks.length - 1;
+      utter.onend = () => {
+        if (playbackId !== this.playbackId || !isLast) return;
+        this.resetState();
+      };
+      utter.onerror = (event) => {
+        if (playbackId !== this.playbackId) return;
+        if (event.error !== "interrupted" && event.error !== "canceled") {
+          console.error("TTS playback error:", event);
+        }
+        if (isLast) this.resetState();
+      };
+
+      window.speechSynthesis.speak(utter);
+    });
+
+    // Chromium silently stops long utterances unless speech is nudged awake.
+    this.startKeepAlive(playbackId);
+  }
+
+  private startKeepAlive(playbackId: number) {
+    this.clearKeepAlive();
+    this.keepAliveTimer = window.setInterval(() => {
+      if (playbackId !== this.playbackId) {
+        this.clearKeepAlive();
+        return;
+      }
+      if (
+        this.playbackState === "playing" &&
+        window.speechSynthesis.speaking &&
+        !window.speechSynthesis.paused
+      ) {
+        window.speechSynthesis.resume();
+      }
+    }, 8000);
+  }
+
+  private clearKeepAlive() {
+    if (this.keepAliveTimer !== null) {
+      window.clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
   }
 
   public pause() {
@@ -229,6 +259,8 @@ class TTSEngine {
   }
 
   public stop() {
+    this.playbackId += 1;
+    this.clearKeepAlive();
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -236,6 +268,7 @@ class TTSEngine {
   }
 
   private resetState() {
+    this.clearKeepAlive();
     this.currentMessageId = null;
     this.playbackState = "idle";
     this.activeVoiceName = null;

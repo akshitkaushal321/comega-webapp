@@ -318,26 +318,55 @@ export default function LibraryPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans max-w-5xl">
+      <div className="app-page font-sans flex flex-col gap-6">
         {/* ── 1. Clean Header ── */}
-        <div className="app-page-header">
+        <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header cm-reveal">
           <div>
-            <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#E5E5E5]">
+            <h1 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[#E5E5E5]">
               Library
             </h1>
+            <p className="text-[13px] text-[#A1A1AA] mt-1">
+              Bring your study materials and notes together by subject.
+            </p>
           </div>
 
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95"
-          >
-            <Plus className="w-3.5 h-3.5 text-[#121212]" />
-            Add Subject
-          </button>
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            <div className="relative flex-1 min-w-[160px] sm:flex-none">
+              <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search library..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="app-focusable h-11 w-full pl-8 pr-3 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[13px] text-[#E5E5E5] placeholder:text-[#71717A] focus:border-white/[0.2] transition-colors duration-200 sm:w-[300px]"
+              />
+            </div>
+
+            <button
+              onClick={() => setIsAddModalOpen(true)}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 px-4 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#121212]" />
+              Add Subject
+            </button>
+          </div>
         </div>
 
+        {/* ── Tabs ── */}
+        <SegmentedControl
+          value={activeTab}
+          onChange={(value) => setActiveTab(value)}
+          ariaLabel="Library content filter"
+          className="w-fit"
+          options={[
+            { value: "all", label: "All" },
+            { value: "materials", label: `Files (${documents.length})` },
+            { value: "outputs", label: `Notes (${outputs.length})` },
+          ]}
+        />
+
         {/* ── 2. Compact Subjects Grid with Premium Hover & Lift ── */}
-        <div className="space-y-3">
+        <div style={{ "--i": 1 } as React.CSSProperties} className="space-y-3 cm-reveal">
           <div className="flex items-center justify-between">
             <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
               Subjects
@@ -347,23 +376,7 @@ export default function LibraryPage() {
             </span>
           </div>
 
-          {subjects.length === 0 ? (
-            <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-2">
-              <FolderOpen className="w-6 h-6 text-[#71717A] mx-auto" />
-              <p className="text-[14px] font-medium text-[#E5E5E5]">No subjects yet</p>
-              <p className="text-[12px] text-[#A1A1AA] max-w-sm mx-auto font-normal">
-                Create your first subject to start organizing your files, study notes, and quizzes.
-              </p>
-              <button
-                onClick={() => setIsAddModalOpen(true)}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.1] text-[#E5E5E5] text-[12px] font-medium border border-white/[0.08] transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Subject
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4 ui-content-grid">
               {subjects.map((sub) => {
                 const subDocs = documentsBySubject.get(sub.id) ?? [];
                 const totalDocs = Math.max(subDocs.length, sub.documentCount || 0);
@@ -371,7 +384,7 @@ export default function LibraryPage() {
                 return (
                   <div
                     key={sub.id}
-                    className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group relative flex flex-col justify-between hover:bg-[#282828]/90 shadow-sm"
+                    className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group relative flex flex-col justify-between hover:bg-[#282828]/90 shadow-sm cm-card cm-spot ui-card"
                   >
                     <Link
                       href={`/library/${sub.id}`}
@@ -429,38 +442,19 @@ export default function LibraryPage() {
                   </div>
                 );
               })}
-            </div>
-          )}
-        </div>
-
-        {/* ── 3. Filter Navigation & Search ── */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <SegmentedControl
-            value={activeTab}
-            onChange={(value) => setActiveTab(value)}
-            ariaLabel="Library content filter"
-            className="w-full sm:w-auto"
-            options={[
-              { value: "all", label: "All" },
-              { value: "materials", label: `Files (${documents.length})` },
-              { value: "outputs", label: `Notes (${outputs.length})` },
-            ]}
-          />
-
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search library..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="app-focusable h-10 pl-8 pr-3 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[13px] text-[#E5E5E5] placeholder:text-[#71717A] focus:border-white/[0.2] transition-colors duration-200 w-full sm:w-56"
-            />
+            <button
+              type="button"
+              onClick={() => setIsAddModalOpen(true)}
+              className="flex h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-white/[0.12] text-[#A1A1AA] transition-colors hover:border-white/[0.24] hover:text-[#E5E5E5] cm-card cm-spot cm-glow cm-sheen"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="text-[13px] font-medium">Add Subject</span>
+            </button>
           </div>
         </div>
 
         {/* ── 4. Content Lists with Smooth Transitions ── */}
-        <div className="space-y-6">
+        <div style={{ "--i": 2 } as React.CSSProperties} className={`grid gap-6 items-start cm-reveal ui-content-grid ${activeTab === "all" ? "grid-cols-1 lg:grid-cols-[3fr_2fr]" : "grid-cols-1"}`}>
           {/* Source Materials */}
           {(activeTab === "all" || activeTab === "materials") && (
             <div className="space-y-2.5">
@@ -471,8 +465,8 @@ export default function LibraryPage() {
               </div>
 
               {filteredDocs.length === 0 ? (
-                <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-2 animate-fade-in">
-                  <FileText className="w-6 h-6 text-[#71717A] mx-auto" />
+                <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-dashed border-white/[0.08] space-y-2 animate-fade-in cm-card ui-card">
+                  <FileText className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
                   <p className="text-[14px] font-medium text-[#E5E5E5]">
                     {searchQuery.trim() ? "No files match your search" : "No files yet"}
                   </p>
@@ -481,18 +475,9 @@ export default function LibraryPage() {
                       ? "Try a different search term or clear the search."
                       : "Upload study materials inside a subject to see your files here."}
                   </p>
-                  {!searchQuery.trim() && (
-                    <button
-                      onClick={() => setIsAddModalOpen(true)}
-                      className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-white/[0.06] hover:bg-white/[0.1] text-[#E5E5E5] text-[12px] font-medium border border-white/[0.08] transition-colors"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add Subject
-                    </button>
-                  )}
                 </div>
               ) : (
-                <div className="rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
+                <div className="rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
                   {filteredDocs.map((doc, idx) => {
                     const isReady = doc.status === "ready";
                     const sub = subjectsById.get(doc.subjectId);
@@ -534,7 +519,7 @@ export default function LibraryPage() {
                         <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-end sm:gap-3">
                           <div className="shrink-0">
                             {isReady ? (
-                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[#55C98A]/20 bg-[#55C98A]/10 px-2 py-0.5 text-[10px] font-medium text-[#55C98A] animate-badge-entrance sm:text-[11px]">
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[#55C98A]/20 bg-[#55C98A]/10 px-2 py-0.5 text-[10px] font-medium text-[#55C98A] animate-badge-entrance sm:text-[11px] cm-pop">
                                 <span className="h-1.5 w-1.5 rounded-full bg-[#55C98A]" /> Ready
                               </span>
                             ) : (
@@ -620,8 +605,8 @@ export default function LibraryPage() {
               </div>
 
               {filteredOutputs.length === 0 ? (
-                <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-2 animate-fade-in">
-                  <BotMessageSquare className="w-6 h-6 text-[#71717A] mx-auto" />
+                <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-dashed border-white/[0.08] space-y-2 animate-fade-in cm-card ui-card">
+                  <BotMessageSquare className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
                   <p className="text-[14px] font-medium text-[#E5E5E5]">
                     {searchQuery.trim() ? "No notes match your search" : "No saved notes yet"}
                   </p>
@@ -641,7 +626,7 @@ export default function LibraryPage() {
                   )}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 ui-content-grid">
                   {filteredOutputs.map((out, idx) => {
                     const isBeingDeleted = deletingItemId === out.id;
                     const feedback = actionFeedback[out.id];
@@ -651,7 +636,7 @@ export default function LibraryPage() {
                         key={out.id}
                         onClick={() => setSelectedNote(out)}
                         style={{ animationDelay: `${Math.min(idx * 40, 200)}ms` }}
-                        className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[#282828]/90 shadow-sm  ${
+                        className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[#282828]/90 shadow-sm cm-card cm-spot ui-card  ${
                           isBeingDeleted ? "animate-row-delete" : "animate-filter-item"
                         }`}
                       >

@@ -1,15 +1,17 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 import {
   FileText,
   FileDown,
-  ExternalLink,
   BookmarkPlus,
   Check,
   Layers,
   HelpCircle,
   Sparkles,
+  Clock3,
+  ExternalLink,
+  GitBranch,
 } from "lucide-react";
 import { GeneratedResource } from "@/types";
 
@@ -20,6 +22,65 @@ interface ResourceCardProps {
   isSaved?: boolean;
 }
 
+interface TypeStyle {
+  icon: ReactNode;
+  label: string;
+  badge: string;
+  accent: string;
+}
+
+function typeStyle(type: GeneratedResource["type"]): TypeStyle {
+  const iconClass = "h-3.5 w-3.5 shrink-0";
+  switch (type) {
+    case "pdf":
+      return {
+        icon: <FileText className={iconClass} />,
+        label: "PDF Summary",
+        badge: "bg-rose-500/10 text-[#F87171] border-rose-500/20",
+        accent: "bg-rose-400",
+      };
+    case "quiz":
+      return {
+        icon: <HelpCircle className={iconClass} />,
+        label: "Practice Quiz",
+        badge: "bg-emerald-500/10 text-[#34D399] border-emerald-500/20",
+        accent: "bg-emerald-400",
+      };
+    case "flashcard":
+      return {
+        icon: <Layers className={iconClass} />,
+        label: "Flashcards",
+        badge: "bg-sky-500/10 text-[#7DD3FC] border-sky-500/20",
+        accent: "bg-sky-400",
+      };
+    case "diagram":
+      return {
+        icon: <GitBranch className={iconClass} />,
+        label: "Diagram",
+        badge: "bg-violet-500/10 text-[#C4B5FD] border-violet-500/20",
+        accent: "bg-violet-400",
+      };
+    case "summary":
+      return {
+        icon: <Sparkles className={iconClass} />,
+        label: "Quick Summary",
+        badge: "bg-[#579BFF]/10 text-[#8FC0FF] border-[#579BFF]/20",
+        accent: "bg-[#8FC0FF]",
+      };
+    default:
+      return {
+        icon: <FileText className={iconClass} />,
+        label: "Study Note",
+        badge: "bg-amber-500/10 text-[#FBBF24] border-amber-500/20",
+        accent: "bg-amber-400",
+      };
+  }
+}
+
+/** Shared pill styling for the three equal-width card actions. */
+const ACTION_CLASS =
+  "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-2 text-[11.5px] font-medium text-[#C4C4CA] transition-all duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-white active:scale-[0.98] disabled:opacity-50";
+
 export const ResourceCard = memo(function ResourceCard({
   resource,
   onPreview,
@@ -27,46 +88,8 @@ export const ResourceCard = memo(function ResourceCard({
   isSaved = false,
 }: ResourceCardProps) {
   const [downloading, setDownloading] = useState(false);
+  const style = typeStyle(resource.type);
 
-  const getBadgeAndIcon = () => {
-    switch (resource.type) {
-      case "pdf":
-        return {
-          icon: <FileText className="w-4 h-4 text-[#F87171]" />,
-          label: "PDF Summary",
-          color: "bg-rose-500/10 text-[#F87171] border-rose-500/20",
-        };
-      case "quiz":
-        return {
-          icon: <HelpCircle className="w-4 h-4 text-[#34D399]" />,
-          label: "Practice Quiz",
-          color: "bg-emerald-500/10 text-[#34D399] border-emerald-500/20",
-        };
-      case "flashcard":
-        return {
-          icon: <Layers className="w-4 h-4 text-[#60A5FA]" />,
-          label: "Flashcards",
-          color: "bg-blue-500/10 text-[#60A5FA] border-blue-500/20",
-        };
-      case "summary":
-        return {
-          icon: <Sparkles className="w-4 h-4 text-[#D4D4D8]" />,
-          label: "Quick Summary",
-          color: "bg-zinc-500/10 text-[#D4D4D8] border-zinc-400/20",
-        };
-      default:
-        return {
-          icon: <FileText className="w-4 h-4 text-[#FBBF24]" />,
-          label: "Study Note",
-          color: "bg-amber-500/10 text-[#FBBF24] border-amber-500/20",
-        };
-    }
-  };
-
-  const { icon, label, color } = getBadgeAndIcon();
-
-  // Download the generated study content as Markdown. PDF binary generation is
-  // temporarily disabled; uploaded PDFs remain downloadable from the Library.
   const handleDownload = () => {
     setDownloading(true);
     try {
@@ -80,83 +103,97 @@ export const ResourceCard = memo(function ResourceCard({
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-    } catch (e) {
-      console.error("Download failed:", e);
+    } catch (error) {
+      console.error("Download failed:", error);
     } finally {
-      setTimeout(() => setDownloading(false), 800);
+      window.setTimeout(() => setDownloading(false), 800);
     }
   };
 
-  return (
-    <div className="mt-2.5 p-3 rounded-[10px] bg-white/[0.03] border border-white/[0.08] hover:border-white/20 transition-all duration-200 hover:-translate-y-0.5 space-y-2.5 shadow-sm hover:shadow-md hover:shadow-black/20 animate-resource-card">
-      {/* Header: Type Badge & Counts */}
-      <div className="flex items-center justify-between">
-        <span
-          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] text-[10px] font-medium border ${color}`}
-        >
-          {icon}
-          {label}
-        </span>
-        {resource.pageCount && (
-          <span className="text-[10px] text-[#9CA3AF] font-light">
-            {resource.pageCount} Pages
-          </span>
-        )}
-        {resource.itemCount && (
-          <span className="text-[10px] text-[#9CA3AF] font-light">
-            {resource.itemCount} Items
-          </span>
-        )}
-      </div>
+  const meta = [
+    resource.level,
+    resource.readMinutes ? `${resource.readMinutes} min read` : null,
+    resource.itemCount ? `${resource.itemCount} items` : null,
+    resource.pageCount ? `${resource.pageCount} pages` : null,
+  ].filter(Boolean) as string[];
 
-      {/* Title & Short Description */}
-      <div>
-        <h4 className="text-[12px] font-semibold text-white leading-tight">
+  return (
+    <div className="group relative mt-2.5 overflow-hidden rounded-[14px] border border-white/[0.08] bg-white/[0.025] p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.04] hover:shadow-lg hover:shadow-black/20 animate-resource-card">
+      <span className={`absolute left-0 top-4 h-8 w-[3px] rounded-r-full ${style.accent} opacity-70`} aria-hidden="true" />
+
+      {/* Header — icon sits inside the type badge, like the new layout. */}
+      <div className="min-w-0 pl-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-[3px] text-[10px] font-semibold ${style.badge}`}>
+            {style.icon}
+            {style.label}
+          </span>
+          {meta.map((item) => (
+            <span key={item} className="inline-flex items-center gap-1 text-[10px] text-[#8E8E9E]">
+              {item.includes("min") && <Clock3 className="h-3 w-3" aria-hidden="true" />}
+              {item}
+            </span>
+          ))}
+        </div>
+        <h4 className="mt-1.5 text-[14px] font-semibold leading-snug text-[#F4F4F5]">
           {resource.title}
         </h4>
-        <p className="text-[11px] text-[#9CA3AF] mt-1 line-clamp-2 leading-relaxed font-light">
+        <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[#A1A1AA]">
           {resource.description}
         </p>
       </div>
 
-      {/* Available Actions: Preview, Download, Save to Library */}
-      <div className="flex items-center gap-2 pt-1 border-t border-white/[0.06]">
-        <button
-          onClick={() => onPreview(resource)}
-          className="flex-1 py-1 px-2.5 rounded-[6px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-[10px] font-medium text-white flex items-center justify-center gap-1.5 transition-colors"
-        >
-          <ExternalLink className="w-3 h-3 text-[#D4D4D8]" />
-          <span>Preview</span>
-        </button>
+      {/* Topic chips */}
+      {resource.topics && resource.topics.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap gap-1.5 pl-1.5">
+          {resource.topics.map((topic) => (
+            <span
+              key={topic}
+              className="rounded-full border border-white/[0.08] bg-white/[0.035] px-2 py-[3px] text-[10px] text-[#C4C4CA]"
+            >
+              {topic}
+            </span>
+          ))}
+        </div>
+      )}
 
+      {/* Three equal labelled pill actions: Preview / Download / Save */}
+      <div className="mt-3 flex items-center gap-2 border-t border-white/[0.07] pt-3">
         <button
+          type="button"
+          onClick={() => onPreview(resource)}
+          className={ACTION_CLASS}
+          aria-label={`Preview ${resource.title}`}
+        >
+          <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Preview
+        </button>
+        <button
+          type="button"
           onClick={handleDownload}
           disabled={downloading}
-          className="flex-1 py-1 px-2.5 rounded-[6px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.07] text-[10px] font-medium text-white flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+          title="Download as Markdown"
+          aria-label="Download note"
+          className={ACTION_CLASS}
         >
-          <FileDown className="w-3 h-3 text-[#60A5FA]" />
-          <span>{downloading ? "Ready..." : "Download"}</span>
+          <FileDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {downloading ? "Ready..." : "Download"}
         </button>
-
         <button
+          type="button"
           onClick={() => onSaveToLibrary(resource)}
-          className={`flex-1 py-1 px-2.5 rounded-[6px] border text-[10px] font-medium flex items-center justify-center gap-1.5 transition-colors ${
-            isSaved
-              ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-              : "bg-zinc-500/10 hover:bg-zinc-400/20 text-[#D4D4D8] border-zinc-400/20"
+          title={isSaved ? "Saved to Library" : "Save to Library"}
+          aria-label={isSaved ? "Saved to Library" : "Save to Library"}
+          className={`${ACTION_CLASS} ${
+            isSaved ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400" : ""
           }`}
         >
           {isSaved ? (
-            <>
-              <Check className="w-3 h-3 text-emerald-400" />
-              <span>Saved</span>
-            </>
+            <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           ) : (
-            <>
-              <BookmarkPlus className="w-3 h-3" />
-              <span>Save</span>
-            </>
+            <BookmarkPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
+          {isSaved ? "Saved" : "Save"}
         </button>
       </div>
     </div>

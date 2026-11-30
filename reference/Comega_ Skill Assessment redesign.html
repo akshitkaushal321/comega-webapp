@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comega: Skill Assessment redesign</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0f0f10;--panel:#171718;--panel2:#1d1d1f;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.18);--tx:#f4f4f5;--mut:#a6a6ad;--blue:#5b8cff;--pink:#d9468f;--green:#34d399;--orange:#fb923c;--ease:cubic-bezier(.22,1,.36,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--tx);font:14px/1.5 "DM Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+h1,h2,h3{letter-spacing:-.02em;text-wrap:balance;line-height:1.2}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button,a,input{transition:background-color .16s var(--ease),border-color .2s var(--ease),box-shadow .28s var(--ease),transform .16s var(--ease),color .16s}
+button:active{transform:scale(.98)}
+:focus-visible{outline:none;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--blue)}
+.app{display:grid;grid-template-columns:230px 1fr;height:100%}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{display:none}}
+.side{border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;background:#0c0c0d;overflow:auto}
+.logo{font-size:18px;font-weight:700;padding:4px 10px 18px;display:flex;gap:8px;align-items:center}
+.logo i{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,var(--blue),var(--pink))}
+.cap{font-size:11px;color:var(--mut);padding:8px 10px 4px;letter-spacing:.04em}
+.nav{position:relative;text-align:left;padding:9px 10px;border-radius:9px;color:#d4d4d8;font-weight:500}
+.nav:hover{background:rgba(255,255,255,.05);transform:translateX(2px)}
+.nav.on{background:rgba(255,255,255,.08);color:#fff}
+.nav.on::before{content:"";position:absolute;left:0;top:22%;bottom:22%;width:3px;border-radius:3px;background:linear-gradient(var(--blue),var(--pink));animation:bar .3s var(--ease) both}
+@keyframes bar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.newchat{border:1px solid var(--line2);border-radius:10px;padding:10px;margin:12px 0 4px;text-align:center;font-weight:500}
+.subj{padding:5px 10px;color:#d4d4d8;font-size:13px;display:flex;gap:8px;align-items:center}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c,var(--blue));flex:none}
+.sp{margin-top:auto}
+.guest{display:flex;gap:10px;align-items:center;padding:10px;border-top:1px solid var(--line)}
+.av{width:28px;height:28px;border-radius:50%;background:#2c2c2e;display:grid;place-items:center;font-size:12px}
+.lbl{color:var(--mut);font-size:12.5px}
+
+main{overflow:auto;padding:30px clamp(16px,4vw,48px) 60px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+.wrap{max-width:1000px;margin:0 auto}
+.rev{animation:rise .6s var(--ease) both;animation-delay:calc(var(--i,0)*70ms)}
+@keyframes rise{from{opacity:0;transform:translateY(14px);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
+.login{position:fixed;top:14px;right:18px;border:1px solid var(--line2);border-radius:10px;padding:7px 12px;font-size:12.5px;background:var(--bg);z-index:5}
+
+/* header */
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;flex-wrap:wrap;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.head h1{font-size:28px}
+.sub{color:var(--mut);margin-top:4px}
+.stats{display:flex;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.stat{padding:10px 18px;min-width:96px}
+.stat+.stat{border-left:1px solid var(--line)}
+.stat b{display:block;font-size:20px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;position:relative;overflow:hidden;transition:transform .28s var(--ease),border-color .28s var(--ease),box-shadow .28s var(--ease)}
+.hov:hover{transform:translateY(-3px);border-color:var(--line2);box-shadow:0 14px 34px -14px #000}
+.hov::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .28s;background:radial-gradient(240px circle at var(--mx,50%) var(--my,50%),rgba(91,140,255,.12),transparent 70%)}
+.hov:hover::after{opacity:1}
+.cols{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-top:22px}
+@media(max-width:860px){.cols{grid-template-columns:1fr}}
+.eyebrow{font-size:11.5px;letter-spacing:.06em;color:var(--mut);margin:0 0 10px}
+h3.t{font-size:17px;margin-bottom:16px}
+
+/* subject chips */
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:11px;border:1px solid var(--line2);background:var(--panel2);font-weight:500}
+.chip:hover{border-color:rgba(255,255,255,.3)}
+.chip.on{border-color:var(--blue);background:rgba(91,140,255,.12);box-shadow:0 0 0 3px rgba(91,140,255,.12)}
+.chip.add{border-style:dashed;color:var(--mut)}
+
+/* segmented with sliding pill */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
+@media(max-width:560px){.two{grid-template-columns:1fr}}
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:rgba(255,255,255,.06);border-radius:11px;padding:3px;margin-top:8px}
+.seg button{position:relative;z-index:1;padding:8px 6px;color:var(--mut);font-weight:500;min-height:38px}
+.seg button.on{color:#fff}
+.pillx{position:absolute;top:3px;bottom:3px;left:0;width:0;border-radius:8px;background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);transition:left .35s var(--ease),width .35s var(--ease)}
+.summary{display:flex;gap:8px;align-items:center;margin:20px 0 14px;padding:10px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);color:#d4d4d8;font-variant-numeric:tabular-nums}
+.btn{position:relative;overflow:hidden;width:100%;padding:13px 16px;border-radius:11px;font-weight:600;color:#fff;background:linear-gradient(110deg,var(--blue),var(--pink))}
+.btn:hover{box-shadow:0 0 0 1px rgba(91,140,255,.4),0 10px 30px -8px rgba(91,140,255,.55);transform:translateY(-1px)}
+.btn::before{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.3),transparent);transform:skewX(-18deg);transition:left .7s var(--ease)}
+.btn:hover::before{left:130%}
+.how{margin-top:12px;font-size:12.5px;color:var(--mut);text-align:center}
+
+/* recommended */
+.rec{background:radial-gradient(360px 200px at 100% 0,rgba(217,70,143,.28),transparent 70%),radial-gradient(300px 200px at 0 100%,rgba(91,140,255,.18),transparent 70%),var(--panel);border-color:var(--line2);display:flex;flex-direction:column}
+.ring{--p:40;--c:var(--orange);width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:conic-gradient(var(--c) calc(var(--p)*1%),rgba(255,255,255,.1) 0);position:relative;flex:none;transition:--p 1s}
+.ring::before{content:"";position:absolute;inset:6px;border-radius:50%;background:#1a1a1c}
+.ring span{position:relative;font-variant-numeric:tabular-nums}
+.ring.sm{width:46px;height:46px;font-size:12px}.ring.sm::before{inset:5px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ghost{margin-top:auto;padding:11px;border-radius:11px;border:1px solid var(--line2);font-weight:600;background:rgba(255,255,255,.07)}
+.ghost:hover{background:rgba(255,255,255,.13);transform:translateY(-1px)}
+
+/* quizzes */
+.qh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:34px 0 14px}
+.tabs{display:inline-flex;background:rgba(255,255,255,.06);border-radius:11px;padding:3px;gap:2px}
+.tabs button{padding:7px 13px;border-radius:8px;color:var(--mut);font-weight:500}
+.tabs button.on{background:rgba(255,255,255,.13);color:#fff}
+.tabs em{font-style:normal;color:var(--mut);margin-left:4px;font-size:12px}
+.search{background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:9px 12px;color:var(--tx);font:inherit;outline:0;min-width:190px}
+.search:focus{border-color:rgba(91,140,255,.55);box-shadow:0 0 0 4px rgba(91,140,255,.12)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.q{display:flex;flex-direction:column;gap:12px;min-height:218px}
+.badge{display:inline-block;font-size:11.5px;padding:3px 9px;border-radius:99px;font-weight:600;animation:pop .5s var(--spring) both .3s}
+@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+.badge.r{background:rgba(91,140,255,.14);color:var(--blue);border:1px solid rgba(91,140,255,.3)}
+.badge.c{background:rgba(52,211,153,.12);color:var(--green);border:1px solid rgba(52,211,153,.28)}
+.q h3{font-size:16px;margin:2px 0}
+.meta{display:flex;gap:6px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;align-items:center}
+.sep{opacity:.5}
+.key{padding:7px 10px;border-radius:9px;font-size:12.5px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:#d4d4d8}
+.key b{color:#ecd98d;font-weight:600}
+.foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-weight:600;padding-top:12px;border-top:1px solid var(--line)}
+.foot span:last-child{transition:transform .25s var(--ease)}
+.q:hover .foot span:last-child{transform:translateX(4px)}
+.empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:34px;border:1px dashed var(--line2);border-radius:14px}
+.note{position:fixed;right:14px;bottom:14px;font-size:12px;color:var(--mut);background:#18181a;border:1px solid var(--line);padding:8px 12px;border-radius:10px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<button class="login">Log in ▾</button>
+<div class="app">
+<aside class="side">
+  <div class="logo"><i></i>Comega</div>
+  <div class="cap">WORKSPACE</div>
+  <button class="nav">AI Tutor</button><button class="nav">Study Library</button><button class="nav">Dashboard</button>
+  <button class="nav on">Skill Assessment</button><button class="nav">Planner</button><button class="nav">AI Flashcards</button>
+  <button class="newchat">+ New Chat</button>
+  <div class="cap">YOUR SUBJECTS</div>
+  <div class="subj"><span class="dot" style="--c:#a78bfa"></span>Maths</div>
+  <div class="subj"><span class="dot" style="--c:var(--blue)"></span>C Programming</div>
+  <div class="cap" style="display:flex;justify-content:space-between;margin-top:10px"><span>RECENT CHATS ▾</span><span>Clear</span></div>
+  <div class="sp"></div>
+  <div class="guest"><div class="av">N</div><div><b style="font-weight:600">Guest</b><div class="lbl">Guest mode</div></div></div>
+</aside>
+
+<main><div class="wrap">
+  <div class="head rev">
+    <div><h1>Skill Assessment</h1><p class="sub">Practice with purpose and see where to focus next.</p></div>
+    <div class="stats">
+      <div class="stat"><span class="lbl">Completed</span><b id="sCom">2</b></div>
+      <div class="stat"><span class="lbl">Avg score</span><b>20%</b></div>
+      <div class="stat"><span class="lbl">Ready</span><b id="sRdy">3</b></div>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="card rev" style="--i:1">
+      <div class="eyebrow">CREATE A PRACTICE QUIZ</div>
+      <h3 class="t">What do you want to practice?</h3>
+      <div class="chips" id="subj">
+        <button class="chip on"><span class="dot" style="--c:#a78bfa"></span>Maths</button>
+        <button class="chip"><span class="dot" style="--c:var(--blue)"></span>C Programming</button>
+        <button class="chip add">+ Add subject</button>
+      </div>
+      <div class="two">
+        <div><div class="lbl">Difficulty</div><div class="seg" id="diff"><i class="pillx"></i><button>Easy</button><button class="on">Medium</button><button>Hard</button></div></div>
+        <div><div class="lbl">Questions</div><div class="seg" id="qn"><i class="pillx"></i><button class="on">5</button><button>10</button><button>15</button></div></div>
+      </div>
+      <div class="summary" id="sum"></div>
+      <button class="btn">Start quiz</button>
+      <p class="how">Questions come from your notes. You get an explanation for every answer after you submit.</p>
+    </div>
+
+    <div class="card rec rev" style="--i:2">
+      <div class="eyebrow">RECOMMENDED NEXT</div>
+      <div class="row" style="margin:6px 0 14px">
+        <div><h3 style="font-size:18px">Memory Management</h3><span class="lbl">C Programming</span></div>
+        <div class="ring"><span>40%</span></div>
+      </div>
+      <p class="sub" style="margin-bottom:18px">Your lowest topic. A short focused quiz can lift your average the fastest.</p>
+      <button class="ghost" id="prac">Practice this →</button>
+    </div>
+  </div>
+
+  <div class="qh rev" style="--i:3">
+    <div class="tabs" id="tabs"><button class="on" data-f="all">All<em>5</em></button><button data-f="r">Ready<em>3</em></button><button data-f="c">Completed<em>2</em></button></div>
+    <input class="search" id="srch" placeholder="Search quizzes…" aria-label="Search quizzes">
+  </div>
+  <div class="grid" id="grid"></div>
+</div></main>
+</div>
+<div class="note">Try: subject chips · sliding controls · tabs · search · hover</div>
+
+<script>
+(function(){
+  var Q=[
+   {s:'r',sub:'Maths',c:'#a78bfa',t:'Maths practice quiz',topic:'Algebra',d:'Medium',n:5,at:'Attempt 1'},
+   {s:'r',sub:'C Programming',c:'#5b8cff',t:'C Programming practice quiz',topic:'Input handling',d:'Medium',n:5,at:'Attempt 1'},
+   {s:'r',sub:'C Programming',c:'#5b8cff',t:'C Programming practice quiz',topic:'Memory Management',d:'Medium',n:5,at:'Attempt 2'},
+   {s:'c',sub:'C Programming',c:'#5b8cff',t:'C Programming practice quiz',topic:'Memory Management',d:'Medium',n:5,at:'Attempt 1',p:40,when:'Nov 20'},
+   {s:'c',sub:'Maths',c:'#a78bfa',t:'Maths practice quiz',topic:'Fractions',d:'Easy',n:5,at:'Attempt 1',p:0,when:'Nov 19'}
+  ];
+  var f='all',term='';
+  function esc(x){return String(x).replace(/[&<>"]/g,function(m){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]})}
+  function draw(){
+    var list=Q.filter(function(q){return (f==='all'||q.s===f)&&(q.t+q.topic+q.sub).toLowerCase().indexOf(term)>-1});
+    var g=document.getElementById('grid');
+    if(!list.length){g.innerHTML='<div class="empty">No quizzes match. Try another filter.</div>';return}
+    g.innerHTML=list.map(function(q,i){
+      var done=q.s==='c',col=q.p>=70?'var(--green)':'var(--orange)';
+      return '<div class="card hov q rev" style="--i:'+i+'"><div class="row"><span class="badge '+q.s+'">'+(done?'Completed':'Ready')+'</span>'+
+      (done?'<div class="ring sm" style="--p:'+q.p+';--c:'+col+'"><span>'+q.p+'%</span></div>':'<span class="lbl">'+q.n+' questions</span>')+'</div>'+
+      '<div><div class="meta"><span class="dot" style="--c:'+q.c+'"></span>'+esc(q.sub)+'</div><h3>'+esc(q.t)+'</h3>'+
+      '<div class="meta"><span>'+q.n+' Qs</span><span class="sep">·</span><span>'+q.d+'</span><span class="sep">·</span><span>~'+Math.round(q.n*1.2)+' min</span><span class="sep">·</span><span>'+(done?q.when:q.at)+'</span></div></div>'+
+      '<div class="key">Key topic: <b>'+esc(q.topic)+'</b></div>'+
+      '<div class="foot"><span>'+(done?'Retake and review':'Start quiz')+'</span><span>→</span></div></div>';
+    }).join('');
+  }
+  function place(seg){var on=seg.querySelector('button.on'),p=seg.querySelector('.pillx');p.style.left=on.offsetLeft+'px';p.style.width=on.offsetWidth+'px'}
+  function sum(){
+    var s=document.querySelector('#subj .chip.on'),d=document.querySelector('#diff .on').textContent,n=+document.querySelector('#qn .on').textContent;
+    document.getElementById('sum').textContent=(s?s.textContent:'Pick a subject')+' · '+n+' questions · '+d+' · about '+Math.round(n*1.2)+' min';
+  }
+  document.addEventListener('click',function(e){
+    var c=e.target.closest('#subj .chip:not(.add)');
+    if(c){document.querySelectorAll('#subj .chip').forEach(function(x){x.classList.remove('on')});c.classList.add('on');sum()}
+    var b=e.target.closest('.seg button');
+    if(b){var sg=b.parentNode;sg.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');place(sg);sum()}
+    var t=e.target.closest('#tabs button');
+    if(t){document.querySelectorAll('#tabs button').forEach(function(x){x.classList.remove('on')});t.classList.add('on');f=t.dataset.f;draw()}
+    if(e.target.closest('#prac')){var cs=document.querySelectorAll('#subj .chip');cs.forEach(function(x){x.classList.toggle('on',x.textContent.indexOf('C Programming')>-1)});sum()}
+  });
+  document.getElementById('srch').addEventListener('input',function(e){term=e.target.value.toLowerCase();draw()});
+  document.addEventListener('pointermove',function(e){var el=e.target.closest&&e.target.closest('.hov');if(!el)return;var r=el.getBoundingClientRect();el.style.setProperty('--mx',(e.clientX-r.left)+'px');el.style.setProperty('--my',(e.clientY-r.top)+'px')});
+  document.querySelectorAll('.seg').forEach(place);
+  window.addEventListener('resize',function(){document.querySelectorAll('.seg').forEach(place)});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){document.querySelectorAll('.seg').forEach(place)});
+  sum();draw();
+})();
+</script>
+</body>
+</html>

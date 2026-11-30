@@ -132,7 +132,7 @@ function SaveToLibraryDialogContent({
       aria-modal="true"
     >
       <div
-        className="relative w-full max-w-md bg-[#181818] border border-white/[0.1] rounded-[14px] overflow-hidden shadow-2xl animate-modal-in"
+        className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto bg-[#181818] border border-white/[0.1] rounded-[14px] shadow-2xl animate-modal-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -153,7 +153,7 @@ function SaveToLibraryDialogContent({
 
           <button
             onClick={onClose}
-            className="w-7 h-7 rounded-[7px] bg-white/[0.04] text-[#A1A1AA] hover:text-white flex items-center justify-center transition-colors"
+            className="w-10 h-10 sm:w-7 sm:h-7 rounded-[7px] bg-white/[0.04] text-[#A1A1AA] hover:text-white flex items-center justify-center transition-colors"
             aria-label="Close"
           >
             <X className="w-4 h-4" />

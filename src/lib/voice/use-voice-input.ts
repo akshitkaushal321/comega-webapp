@@ -225,6 +225,9 @@ export function useVoiceInput({ onTranscript, currentInput }: UseVoiceInputOptio
       } else {
         stopMediaRecording();
       }
+      // Always release the physical mic, even if the engine's own
+      // onListeningChange callback never arrived.
+      stopAudioResources();
       return;
     }
 
@@ -307,7 +310,7 @@ export function useVoiceInput({ onTranscript, currentInput }: UseVoiceInputOptio
       sttEngine.stop();
     }
     stopMediaRecording();
-    if (!isMediaRecording) stopAudioResources();
+    stopAudioResources();
     setIsRecording(false);
   }, [stopAudioResources, stopMediaRecording]);
 

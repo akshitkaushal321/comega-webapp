@@ -2,19 +2,22 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { applyThemeAndAppearance, getStoredPreferences } from "@/lib/settings";
 
 /**
- * The public site supports a light theme, but the learning app is dark-only.
- * Force the dark class whenever the user is outside the marketing landing page.
+ * The public landing page owns its own theme. Workspace routes apply the
+ * user's saved appearance preferences (dark by default).
  */
 export function ThemeGuard() {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (pathname === "/") return;
     const root = document.documentElement;
-    root.classList.remove("light");
-    root.classList.add("dark");
+    if (pathname === "/") {
+      root.classList.remove("dark");
+      return;
+    }
+    applyThemeAndAppearance(getStoredPreferences());
   }, [pathname]);
 
   return null;

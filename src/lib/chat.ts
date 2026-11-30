@@ -1,5 +1,6 @@
 import { isRemoteEnabled, supabase } from "@/lib/supabase";
 import { Conversation, Message, MessageRole, GeneratedResource, SourceReference } from "@/types";
+import type { ExternalSource, WebImage } from "@/types/research";
 
 /* ─── Zero-Rate-Limit Smart Title Generator ────────────────────────────── */
 /**
@@ -340,8 +341,10 @@ export async function saveMessage(params: {
   content: string;
   resources?: GeneratedResource[];
   citations?: SourceReference[];
+  sources?: ExternalSource[];
+  images?: WebImage[];
 }): Promise<Message> {
-  const { conversationId, userId, role, content, resources, citations } = params;
+  const { conversationId, userId, role, content, resources, citations, sources, images } = params;
   const msgId = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `msg-${Date.now()}`;
   const now = new Date().toISOString();
 
@@ -352,6 +355,8 @@ export async function saveMessage(params: {
     body: content,
     resources,
     citations,
+    sources,
+    images,
     createdAt: now,
   };
 

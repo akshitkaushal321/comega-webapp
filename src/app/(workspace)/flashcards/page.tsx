@@ -26,6 +26,7 @@ import {
 import { getStoredSubjects } from "@/lib/subject-store";
 import { Subject } from "@/types";
 import { getTemporaryDashboardSummary, isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
+import { getEffectiveResponseLanguage } from "@/lib/settings";
 
 export default function FlashcardsHubPage() {
   const router = useRouter();
@@ -86,6 +87,7 @@ export default function FlashcardsHubPage() {
           topic: deckTopic.trim(),
           count: cardCount,
           source: "custom",
+          responseLanguage: getEffectiveResponseLanguage(),
         }),
       });
 
@@ -139,6 +141,7 @@ export default function FlashcardsHubPage() {
           topic,
           count: 5,
           source: "cpie_weaknesses",
+          responseLanguage: getEffectiveResponseLanguage(),
         }),
       });
 
@@ -169,9 +172,9 @@ export default function FlashcardsHubPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans max-w-5xl">
+      <div className="app-page font-sans">
         {/* ── 1. Header ── */}
-        <div className="app-page-header">
+        <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header cm-reveal">
           <div>
             <h1 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[#E5E5E5]">
               AI Flashcards
@@ -183,7 +186,7 @@ export default function FlashcardsHubPage() {
 
           <button
             onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] font-medium transition-all shadow-sm active:scale-95 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] font-medium transition-all shadow-sm active:scale-95 cursor-pointer cm-glow cm-sheen"
           >
             <Plus className="w-4 h-4 text-[#121212]" />
             <span>Create Deck</span>
@@ -227,40 +230,40 @@ export default function FlashcardsHubPage() {
         )}
 
         {/* ── 3. Overview Metrics ── */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08]">
+        <div style={{ "--i": 1 } as React.CSSProperties} className="grid grid-cols-2 sm:grid-cols-3 gap-3 cm-reveal ui-stat-grid">
+          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] cm-card ui-card">
             <div className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-[#579BFF]" />
               Active Decks
             </div>
-            <div className="text-[24px] font-semibold text-white mt-1.5 tabular-nums">
+            <div className="text-[24px] font-semibold text-white mt-1.5 tabular-nums cm-num">
               {decks.length}
             </div>
           </div>
 
-          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08]">
+          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] cm-card ui-card">
             <div className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-[#55C98A]" />
               Total Cards
             </div>
-            <div className="text-[24px] font-semibold text-white mt-1.5 tabular-nums">
+            <div className="text-[24px] font-semibold text-white mt-1.5 tabular-nums cm-num">
               {totalCards}
             </div>
           </div>
 
-          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] col-span-2 sm:col-span-1">
+          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] col-span-2 sm:col-span-1 cm-card ui-card">
             <div className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#E8C65A]" />
               Engine
             </div>
             <div className="text-[15px] font-medium text-white mt-2.5 truncate">
-              Groq LPU (GPT OSS 120B)
+              Orion 4.5 (GPT OSS 120B)
             </div>
           </div>
         </div>
 
         {/* ── 4. Deck Grid ── */}
-        <div className="space-y-3 pt-2">
+        <div style={{ "--i": 2 } as React.CSSProperties} className="space-y-3 pt-2 cm-reveal">
           <div className="flex items-center justify-between">
             <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
               Your Flashcard Decks
@@ -272,7 +275,7 @@ export default function FlashcardsHubPage() {
 
           {decks.length === 0 ? (
             <div className="app-empty-state bg-[#242424]/40 border border-white/[0.06] text-[#A1A1AA] text-[13px] py-12 space-y-3">
-              <Layers className="w-8 h-8 text-[#71717A] mx-auto opacity-75" />
+              <Layers className="w-8 h-8 text-[#71717A] mx-auto opacity-75 cm-float" />
               <p>No flashcard decks yet. Create your first deck to start practicing!</p>
               <button
                 onClick={() => setIsModalOpen(true)}
@@ -283,14 +286,14 @@ export default function FlashcardsHubPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 ui-content-grid">
               {decks.map((deck) => {
                 const mastery = deck.masteryScore ?? 0;
                 return (
                   <Link
                     key={deck.id}
                     href={`/flashcards/${deck.id}`}
-                    className="p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 flex flex-col justify-between space-y-4 group shadow-sm hover:shadow-md"
+                    className="p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 flex flex-col justify-between space-y-4 group shadow-sm hover:shadow-md cm-card cm-spot ui-card"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
@@ -326,7 +329,7 @@ export default function FlashcardsHubPage() {
                       </div>
                       <div className="w-full bg-[#181818] h-1.5 rounded-full overflow-hidden border border-white/[0.06]">
                         <div
-                          className="h-full bg-[#55C98A] rounded-full transition-all duration-300"
+                          className="h-full bg-[#55C98A] rounded-full transition-all duration-300 cm-grow"
                           style={{ width: `${Math.max(4, mastery)}%` }}
                         />
                       </div>

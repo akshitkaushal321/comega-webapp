@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comega AI · intro animation</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0b0c;--panel:#141416;--text:#e6e6e8;--muted:#8b8b93;--line:rgba(255,255,255,.1);--org:#ea580c;--vio:#7c3aed}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:'DM Sans',system-ui,sans-serif}
+.view{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#landing h1{font-size:clamp(34px,6vw,64px);line-height:1.08;font-weight:600;margin:0 0 14px;color:#fff;letter-spacing:-.02em}
+#landing p{margin:0 0 30px;color:var(--muted);font-size:17px;max-width:460px;line-height:1.6}
+#try{font:inherit;font-weight:500;font-size:16px;color:#fff;border:0;cursor:pointer;padding:15px 30px;border-radius:999px;background:linear-gradient(135deg,var(--org),var(--vio));box-shadow:0 14px 50px -12px rgba(124,58,237,.7);transition:transform .2s,box-shadow .2s}
+#try:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 18px 60px -10px rgba(234,88,12,.6)}
+#app{visibility:hidden}
+#app.go{visibility:visible}
+#app h2{font-size:clamp(26px,4vw,38px);font-weight:600;color:#fff;margin:0 0 26px}
+.box{width:min(680px,92vw);display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:28px;padding:12px 12px 12px 22px;color:var(--muted);text-align:left}
+.box span{flex:1}.box b{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;color:#000}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:18px}
+.chips i{font-style:normal;font-size:14px;border:1px solid var(--line);border-radius:999px;padding:8px 14px}
+.rise{opacity:0;transform:translateY(18px)}
+#app.go .rise{animation:rise .8s cubic-bezier(.2,.7,.2,1) forwards}
+#app.go .rise:nth-child(2){animation-delay:.12s}#app.go .rise:nth-child(3){animation-delay:.24s}
+@keyframes rise{to{opacity:1;transform:none}}
+.replay{position:fixed;top:16px;left:16px;font:inherit;font-size:13px;color:var(--muted);background:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;z-index:5}
+
+/* intro overlay */
+#intro{position:fixed;inset:0;z-index:100;background:#050506;visibility:hidden;clip-path:circle(0px at var(--x,50%) var(--y,50%));overflow:hidden}
+#intro.on{visibility:visible;clip-path:circle(170vmax at var(--x,50%) var(--y,50%));transition:clip-path .9s cubic-bezier(.7,0,.2,1)}
+#intro.out{opacity:0;filter:blur(14px);transform:scale(1.06);transition:opacity .8s ease,filter .8s ease,transform .8s ease}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+.glow{position:absolute;left:50%;top:var(--ly,50%);width:min(900px,120vw);height:min(500px,70vh);transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(124,58,237,.35),rgba(234,88,12,.12) 55%,transparent);filter:blur(30px);opacity:0;transition:opacity 1.2s}
+#intro.lit .glow{opacity:1;animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.12)}}
+.tag{position:absolute;left:0;right:0;top:var(--ty,60%);text-align:center;color:#cfcfd6;font-size:clamp(14px,2vw,18px);letter-spacing:.02em;opacity:0;transform:translateY(8px);transition:opacity .7s,transform .7s}
+.bar{position:absolute;left:50%;top:calc(var(--ty,60%) + 44px);width:160px;height:2px;margin-left:-80px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden;opacity:0;transition:opacity .5s}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--org),var(--vio))}
+#intro.tagged .tag{opacity:1;transform:none}
+#intro.tagged .bar{opacity:1}
+#intro.tagged .bar i{width:100%;transition:width var(--bd,1.1s) cubic-bezier(.4,0,.2,1)}
+.skip{position:absolute;right:18px;bottom:18px;font:inherit;font-size:13px;color:#8b8b93;background:none;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:7px 14px;cursor:pointer}
+.skip:hover{color:#fff}
+</style>
+</head>
+<body>
+
+<section id="landing" class="view">
+  <h1>Learn anything,<br>your way.</h1>
+  <p>Comega is an AI tutor that explains, quizzes and adapts to you.</p>
+  <button id="try">Try Comega</button>
+</section>
+
+<section id="app" class="view" aria-live="polite">
+  <button class="replay" id="replay">Replay intro</button>
+  <h2 class="rise">What do you want to learn today?</h2>
+  <div class="box rise"><span>Ask Comega anything</span><b>&#8593;</b></div>
+  <div class="chips rise"><i>Explain human anatomy</i><i>Quiz me on algebra</i><i>Help with my essay</i></div>
+</section>
+
+<div id="intro" aria-hidden="true">
+  <div class="glow"></div>
+  <canvas id="cv"></canvas>
+  <div class="tag">Your AI tutor is getting ready</div>
+  <div class="bar"><i></i></div>
+  <button class="skip" id="skip">Skip</button>
+</div>
+
+<script>
+/* ---- config: replace with your real logo ---- */
+const LOGO_SRC = '';          // e.g. 'logo-white.png' or an inline SVG data URI. Empty = "Comega" wordmark
+const LOGO_TEXT = 'Comega';
+const T = {start:250, tag:2100, exit:3500, end:4300};   // timeline in ms
+const $ = s => document.querySelector(s);
+const intro=$('#intro'), cv=$('#cv'), ctx=cv.getContext('2d'), app=$('#app'), landing=$('#landing');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W,H,dpr,P=[],raf=0,t0=0,flags={},busy=false,logoImg=null,fs=120;
+
+if(LOGO_SRC){logoImg=new Image();logoImg.src=LOGO_SRC}
+
+function size(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+
+function build(ox,oy){
+  fs=Math.min(W*.2,170);
+  const oh=Math.ceil(fs*1.6),o=document.createElement('canvas');o.width=W;o.height=oh;
+  const c=o.getContext('2d');c.fillStyle='#fff';
+  if(logoImg&&logoImg.complete&&logoImg.naturalWidth){
+    const h=fs*1.2,w=h*logoImg.naturalWidth/logoImg.naturalHeight;c.drawImage(logoImg,(W-w)/2,(oh-h)/2,w,h);
+  }else{
+    c.font='600 '+fs+'px "DM Sans",system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(LOGO_TEXT,W/2,oh/2);
+  }
+  const d=c.getImageData(0,0,W,oh).data,step=W<700?3:4,top=H/2-oh/2-fs*.15;
+  P=[];
+  for(let y=0;y<oh;y+=step)for(let x=0;x<W;x+=step){
+    if(d[(y*W+x)*4+3]<128)continue;
+    const m=x/W,a=Math.random()*6.283,r=Math.min(W,H)*(.25+Math.random()*.6),white=Math.random()<.14;
+    const col=white?[255,255,255]:[Math.round(234+(124-234)*m),Math.round(88+(58-88)*m),Math.round(12+(237-12)*m)];
+    P.push({sx:ox+(Math.random()-.5)*30,sy:oy+(Math.random()-.5)*30,
+      mx:W/2+Math.cos(a)*r*1.4,my:H/2+Math.sin(a)*r,tx:x,ty:y+top,
+      d:Math.random()*600,dur:1000+Math.random()*700,s:white?1.6:1.9+Math.random()*1.2,
+      vx:(Math.random()-.5)*900,vy:(Math.random()-.5)*900,col});
+  }
+  intro.style.setProperty('--ly',(top+oh/2)+'px');
+  intro.style.setProperty('--ty',(top+oh/2+fs*.62)+'px');
+}
+
+function frame(now){
+  const t=now-t0;
+  ctx.clearRect(0,0,W,H);ctx.globalCompositeOperation='lighter';
+  for(const p of P){
+    const k=Math.min(1,Math.max(0,(t-T.start-p.d)/p.dur));
+    if(k===0)continue;
+    const e=1-Math.pow(1-k,3),u=1-e;
+    let x=u*u*p.sx+2*u*e*p.mx+e*e*p.tx, y=u*u*p.sy+2*u*e*p.my+e*e*p.ty, a=Math.min(1,k*2.2);
+    if(k>=1){x+=Math.sin(t/420+p.tx*.05)*.7;y+=Math.cos(t/470+p.ty*.05)*.7}
+    if(t>T.exit){const q=(t-T.exit)/(T.end-T.exit);x+=p.vx*q*q;y+=p.vy*q*q;a*=Math.max(0,1-q*1.1)}
+    ctx.fillStyle='rgba('+p.col[0]+','+p.col[1]+','+p.col[2]+','+a.toFixed(3)+')';
+    ctx.fillRect(x,y,p.s,p.s);
+  }
+  if(t>1700&&!flags.lit){flags.lit=1;intro.classList.add('lit')}
+  if(t>T.tag&&!flags.tag){flags.tag=1;intro.style.setProperty('--bd',((T.exit-T.tag-200)/1000)+'s');intro.classList.add('tagged')}
+  if(t>T.exit&&!flags.out){flags.out=1;intro.classList.add('out');app.classList.add('go')}
+  if(t>=T.end){finish();return}
+  raf=requestAnimationFrame(frame);
+}
+
+function finish(){
+  cancelAnimationFrame(raf);
+  app.classList.add('go');landing.style.display='none';
+  intro.classList.remove('on','lit','tagged');intro.classList.add('out');
+  setTimeout(()=>{intro.classList.remove('out');intro.style.visibility='hidden';busy=false;ctx.clearRect(0,0,W,H)},850);
+}
+
+async function start(e){
+  if(busy)return;busy=true;flags={};
+  const r=$('#try').getBoundingClientRect();
+  const ox=r.left+r.width/2,oy=r.top+r.height/2;
+  intro.style.setProperty('--x',ox+'px');intro.style.setProperty('--y',oy+'px');
+  intro.style.visibility='';intro.classList.remove('out','lit','tagged');
+  app.classList.remove('go');
+  if(reduce){intro.classList.add('on');setTimeout(()=>{landing.style.display='none';app.classList.add('go');intro.classList.remove('on');busy=false},500);return}
+  size();
+  try{await document.fonts.load('600 100px "DM Sans"')}catch(_){}
+  build(ox,oy);
+  intro.classList.add('on');
+  setTimeout(()=>{landing.style.display='none'},700);
+  t0=performance.now();raf=requestAnimationFrame(frame);
+}
+
+$('#try').addEventListener('click',start);
+$('#skip').addEventListener('click',finish);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&busy)finish()});
+addEventListener('resize',()=>{if(!busy)size()});
+$('#replay').addEventListener('click',()=>{app.classList.remove('go');landing.style.display='';});
+</script>
+</body>
+</html>

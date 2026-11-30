@@ -18,6 +18,7 @@ import { getStoredSubjects } from "@/lib/subject-store";
 import { publishAssessmentEvent } from "@/lib/cpie/assessment-events-client";
 import { isTemporaryDashboardEnabled, TEMPORARY_DASHBOARD_USER_ID } from "@/lib/services/temporary-dashboard";
 import { generateQuizQuestionsForSubject } from "@/lib/assessment/mock-assessment-data";
+import { evaluateExplainItBack } from "@/lib/assessment/assessment-service";
 import type { QuizQuestion } from "@/types/assessment";
 
 export default function QuizExecutionPage() {
@@ -28,6 +29,7 @@ export default function QuizExecutionPage() {
   const { user } = useAuth();
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [writtenAnswers, setWrittenAnswers] = useState<Record<number, string>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
 
   const [questions] = useState<QuizQuestion[]>(() => {
@@ -54,7 +56,10 @@ export default function QuizExecutionPage() {
 
   const question = questions[currentIdx];
   const total = questions.length;
-  const isSelected = selectedAnswers[currentIdx] !== undefined;
+  const isLongForm = question?.questionType === "long_form";
+  const isSelected = isLongForm
+    ? (writtenAnswers[currentIdx] ?? "").trim().length >= 15
+    : selectedAnswers[currentIdx] !== undefined;
 
   useEffect(() => {
     if (!user?.id && !isTemporaryDashboardEnabled) return;
@@ -69,12 +74,23 @@ export default function QuizExecutionPage() {
     setSelectedAnswers((prev) => ({ ...prev, [currentIdx]: idx }));
   };
 
+  const getQuestionScore = (q: QuizQuestion, index: number) => {
+    if (q.questionType === "long_form") {
+      return evaluateExplainItBack({
+        questionId: q.id,
+        concept: q.topic,
+        userExplanation: writtenAnswers[index] ?? "",
+        keyPoints: q.keyPoints,
+        rationale: q.rationale || q.sampleAnswer,
+      }).score;
+    }
+    return selectedAnswers[index] === q.answerKey ? 100 : 0;
+  };
+
   const calculateScore = () => {
-    let correct = 0;
-    questions.forEach((q, i) => {
-      if (selectedAnswers[i] === q.answerKey) correct++;
-    });
-    return Math.round((correct / total) * 100);
+    if (!total) return 0;
+    const sum = questions.reduce((acc, q, i) => acc + getQuestionScore(q, i), 0);
+    return Math.round(sum / total);
   };
 
   const handleNext = () => {
@@ -83,15 +99,15 @@ export default function QuizExecutionPage() {
     } else {
       setIsSubmitted(true);
       const finalScore = calculateScore();
-      const weakTopics = [...new Set(questions.filter((q, index) => selectedAnswers[index] !== q.answerKey).map((q) => q.topic))];
-      const topicTotals = new Map<string, { correct: number; total: number }>();
+      const weakTopics = [...new Set(questions.filter((q, index) => getQuestionScore(q, index) < 60).map((q) => q.topic))];
+      const topicTotals = new Map<string, { score: number; total: number }>();
       questions.forEach((quizQuestion, index) => {
-        const result = topicTotals.get(quizQuestion.topic) || { correct: 0, total: 0 };
+        const result = topicTotals.get(quizQuestion.topic) || { score: 0, total: 0 };
         result.total += 1;
-        if (selectedAnswers[index] === quizQuestion.answerKey) result.correct += 1;
+        result.score += getQuestionScore(quizQuestion, index);
         topicTotals.set(quizQuestion.topic, result);
       });
-      const topicAccuracy = Object.fromEntries([...topicTotals].map(([topic, result]) => [topic, Math.round((result.correct / result.total) * 100)]));
+      const topicAccuracy = Object.fromEntries([...topicTotals].map(([topic, result]) => [topic, Math.round(result.score / result.total)]));
       const assessment = getStoredAssessments().find((item) => item.id === quizId) || getStoredAssessments()[0];
       const subject = getStoredSubjects().find((item) => item.id === subjectId) || (assessment?.subjectId ? getStoredSubjects().find((item) => item.id === assessment.subjectId) : undefined);
       const attemptId = `attempt-${Date.now()}`;
@@ -100,6 +116,19 @@ export default function QuizExecutionPage() {
         assessmentId: quizId,
         userId: user?.id || (isTemporaryDashboardEnabled ? TEMPORARY_DASHBOARD_USER_ID : "guest"),
         responses: selectedAnswers,
+        explainSubmissions: Object.fromEntries(
+          questions
+            .map((q, index) => (q.questionType === "long_form"
+              ? [q.id, evaluateExplainItBack({
+                  questionId: q.id,
+                  concept: q.topic,
+                  userExplanation: writtenAnswers[index] ?? "",
+                  keyPoints: q.keyPoints,
+                  rationale: q.rationale || q.sampleAnswer,
+                })] as const
+              : null))
+            .filter((entry): entry is readonly [string, ReturnType<typeof evaluateExplainItBack>] => entry !== null)
+        ),
         score: finalScore,
         total,
         weakTopics,
@@ -134,7 +163,7 @@ export default function QuizExecutionPage() {
   return (
     <div className="max-w-xl mx-auto space-y-5 pt-1 animate-fade-in font-sans">
       {/* Top Header */}
-      <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
+      <div style={{ "--i": 0 } as React.CSSProperties} className="flex items-center justify-between pb-3 border-b border-white/[0.08] cm-reveal">
         <Link
           href="/assessment"
           className="inline-flex items-center gap-1.5 text-[13px] text-[#A1A1AA] hover:text-[#E5E5E5] transition-colors font-medium"
@@ -142,22 +171,22 @@ export default function QuizExecutionPage() {
           <ArrowLeft className="w-3.5 h-3.5" />
           Exit
         </Link>
-        <span className="text-[12px] font-medium text-[#E5E5E5] bg-white/[0.04] px-2.5 py-1 rounded-[6px] border border-white/[0.08] tabular-nums">
+        <span className="text-[12px] font-medium text-[#E5E5E5] bg-white/[0.04] px-2.5 py-1 rounded-[6px] border border-white/[0.08] tabular-nums cm-pop">
           Question {currentIdx + 1} of {total}
         </span>
       </div>
 
       {/* Progress Bar */}
-      <div className="w-full bg-[#181818] h-1.5 rounded-full overflow-hidden border border-white/[0.08]">
+      <div style={{ "--i": 1 } as React.CSSProperties} className="w-full bg-[#181818] h-1.5 rounded-full overflow-hidden border border-white/[0.08] cm-reveal">
         <div
-          className="h-full bg-[#579BFF] transition-all duration-300 rounded-full"
+          className="h-full bg-[#579BFF] transition-all duration-300 rounded-full cm-grow"
           style={{ width: `${((currentIdx + 1) / total) * 100}%` }}
         />
       </div>
 
       {!isSubmitted ? (
         /* Active Question Card */
-        <div className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm">
+        <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm cm-card cm-reveal">
           <div className="space-y-1.5">
             <span className="text-[11px] font-semibold tracking-wider text-[#579BFF] uppercase">
               Topic: {question.topic}
@@ -167,33 +196,48 @@ export default function QuizExecutionPage() {
             </h2>
           </div>
 
-          <div className="space-y-2">
-            {question.choices.map((choice, idx) => {
-              const isChosen = selectedAnswers[currentIdx] === idx;
-              return (
-                <button
-                  key={idx}
-                  onClick={() => handleSelectOption(idx)}
-                  className={`w-full p-3.5 sm:p-4 rounded-[10px] border text-left text-[13px] sm:text-[14px] transition-all duration-200 flex items-start gap-3 ${
-                    isChosen
-                      ? "bg-[#282828] border-white/25 text-white shadow-sm"
-                      : "bg-[#181818]/80 border-white/[0.08] text-[#D1D5DB] hover:text-[#E5E5E5] hover:border-white/[0.18] hover:bg-[#202020]"
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-[6px] border flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5 transition-colors ${
+          {isLongForm ? (
+            <div className="space-y-2">
+              <textarea
+                rows={7}
+                value={writtenAnswers[currentIdx] ?? ""}
+                onChange={(e) => setWrittenAnswers((prev) => ({ ...prev, [currentIdx]: e.target.value }))}
+                placeholder="Explain the concept in your own words. Cover the definition, the mechanism, and why it matters..."
+                className="w-full p-3.5 sm:p-4 rounded-[10px] bg-[#181818]/80 border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-y"
+              />
+              <p className="text-[11px] text-[#71717A]">
+                Long-form response — write at least a few sentences. You will see a model answer after submitting.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {question.choices.map((choice, idx) => {
+                const isChosen = selectedAnswers[currentIdx] === idx;
+                return (
+                  <button
+                    key={idx}
+                    onClick={() => handleSelectOption(idx)}
+                    className={`w-full p-3.5 sm:p-4 rounded-[10px] border text-left text-[13px] sm:text-[14px] transition-all duration-200 flex items-start gap-3 cm-card cm-spot ${
                       isChosen
-                        ? "bg-[#E5E5E5] text-[#121212] border-[#E5E5E5]"
-                        : "border-white/[0.1] bg-[#141414] text-[#A1A1AA]"
+                        ? "bg-[#282828] border-white/25 text-white shadow-sm"
+                        : "bg-[#181818]/80 border-white/[0.08] text-[#D1D5DB] hover:text-[#E5E5E5] hover:border-white/[0.18] hover:bg-[#202020]"
                     }`}
                   >
-                    {String.fromCharCode(65 + idx)}
-                  </span>
-                  <span className="leading-snug font-normal text-[#E5E5E5]">{choice}</span>
-                </button>
-              );
-            })}
-          </div>
+                    <span
+                      className={`w-5 h-5 rounded-[6px] border flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5 transition-colors ${
+                        isChosen
+                          ? "bg-[#E5E5E5] text-[#121212] border-[#E5E5E5]"
+                          : "border-white/[0.1] bg-[#141414] text-[#A1A1AA]"
+                      }`}
+                    >
+                      {String.fromCharCode(65 + idx)}
+                    </span>
+                    <span className="leading-snug font-normal text-[#E5E5E5]">{choice}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-3 border-t border-white/[0.06]">
             <button
@@ -206,7 +250,7 @@ export default function QuizExecutionPage() {
             <button
               onClick={handleNext}
               disabled={!isSelected}
-              className="px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white disabled:opacity-30 text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-[0.99]"
+              className="px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white disabled:opacity-30 text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-[0.99] cm-glow cm-sheen"
             >
               {currentIdx === total - 1 ? "Submit Quiz" : "Next Question"}
             </button>
@@ -214,7 +258,7 @@ export default function QuizExecutionPage() {
         </div>
       ) : (
         /* Results & Review */
-        <div className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm animate-fade-in">
+        <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm animate-fade-in cm-card cm-reveal">
           <div className="text-center space-y-2 pb-4 border-b border-white/[0.08]">
             <div className={`inline-flex items-center justify-center w-9 h-9 rounded-[8px] border mb-1 ${
               calculateScore() >= 80
@@ -245,8 +289,9 @@ export default function QuizExecutionPage() {
               Review Your Answers
             </h3>
             {questions.map((q, idx) => {
-              const userAnswer = selectedAnswers[idx];
-              const isCorrect = userAnswer === q.answerKey;
+              const longForm = q.questionType === "long_form";
+              const questionScore = getQuestionScore(q, idx);
+              const isCorrect = questionScore >= 60;
               return (
                 <div
                   key={q.id}
@@ -268,14 +313,43 @@ export default function QuizExecutionPage() {
                   </div>
 
                   <div className="text-[12px] sm:text-[13px] text-[#A1A1AA] bg-[#141414] p-3 sm:p-3.5 rounded-[8px] border border-white/[0.06] space-y-1.5 leading-relaxed">
-                    <div className="font-medium text-[#E5E5E5]">
-                      Correct Answer: {q.choices[q.answerKey]}
-                    </div>
+                    {longForm ? (
+                      <>
+                        <div className="font-medium text-[#E5E5E5]">
+                          Your answer: {(writtenAnswers[idx] ?? "").trim() || "No response"}
+                        </div>
+                        {q.sampleAnswer && (
+                          <div className="leading-relaxed font-normal">
+                            <span className="text-[#E5E5E5] font-medium">Model answer: </span>{q.sampleAnswer}
+                          </div>
+                        )}
+                        {q.keyPoints && q.keyPoints.length > 0 && (
+                          <div className="text-[11px] text-[#A1A1AA]">
+                            Key points: {q.keyPoints.join(" · ")}
+                          </div>
+                        )}
+                        <div className="text-[11px] tabular-nums">Score: {questionScore}%</div>
+                      </>
+                    ) : (
+                      <div className="font-medium text-[#E5E5E5]">
+                        Correct Answer: {q.choices[q.answerKey]}
+                      </div>
+                    )}
                     <div className="leading-relaxed font-normal">{q.rationale}</div>
                     {q.sourcePageLocator && (
                       <div className="text-[12px] text-[#579BFF] pt-0.5 flex items-center gap-1.5 font-normal">
                         <FileText className="w-3 h-3 text-[#579BFF]" /> From your notes: {q.sourcePageLocator}
                       </div>
+                    )}
+                    {q.sourceUrl && /^https?:\/\//.test(q.sourceUrl) && (
+                      <a
+                        href={q.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[12px] text-[#A78BFA] pt-0.5 flex items-center gap-1.5 font-normal hover:underline"
+                      >
+                        <FileText className="w-3 h-3" /> External reference
+                      </a>
                     )}
                   </div>
                 </div>
@@ -287,6 +361,7 @@ export default function QuizExecutionPage() {
             <button
               onClick={() => {
                 setSelectedAnswers({});
+                setWrittenAnswers({});
                 setCurrentIdx(0);
                 setIsSubmitted(false);
               }}
@@ -297,7 +372,7 @@ export default function QuizExecutionPage() {
             </button>
             <Link
               href="/dashboard"
-              className="px-3.5 py-1.5 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] font-medium shadow-sm transition-all duration-200 active:scale-[0.99]"
+              className="px-3.5 py-1.5 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] font-medium shadow-sm transition-all duration-200 active:scale-[0.99] cm-glow cm-sheen"
             >
               Back to Dashboard
             </Link>

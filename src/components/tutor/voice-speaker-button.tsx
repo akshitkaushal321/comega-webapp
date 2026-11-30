@@ -82,7 +82,7 @@ export const VoiceSpeakerButton = memo(function VoiceSpeakerButton({
       >
         {isLoading ? (
           <>
-            <Loader2 className="w-3 h-3 animate-spin text-[#9CA3AF]" />
+            <Loader2 className="h-4 w-4 animate-spin text-white" />
             <span className="sr-only">Generating voice...</span>
           </>
         ) : isPlaying ? (
@@ -95,16 +95,16 @@ export const VoiceSpeakerButton = memo(function VoiceSpeakerButton({
               <span className="w-[2px] h-full bg-[#D4D4D8] rounded-full animate-audio-bar-4" />
             </span>
             <span className="sr-only">Listening</span>
-            <Pause className="w-2.5 h-2.5 ml-0.5 text-[#D4D4D8] fill-current opacity-80" />
+            <Pause className="ml-0.5 h-4 w-4 text-white fill-current opacity-90" />
           </>
         ) : isPaused ? (
           <>
-            <Play className="w-3 h-3 text-[#D4D4D8] fill-current" />
+            <Play className="h-4 w-4 text-white fill-current" />
             <span className="sr-only">Resume</span>
           </>
         ) : (
           <>
-            <Volume2 className="w-3 h-3 text-[#D4D4D8] transition-transform duration-200 group-hover:scale-105" />
+            <Volume2 className="h-4 w-4 text-white transition-transform duration-200 group-hover:scale-105" />
             <span className="sr-only">Listen</span>
           </>
         )}

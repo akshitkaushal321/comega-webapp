@@ -28,6 +28,7 @@ export function createAssessmentQuiz(params: {
   questionCount?: number;
   mode?: AssessmentMode;
   timeLimitMinutes?: number;
+  questions?: QuizQuestion[];
 }): { assessment: Assessment; questions: QuizQuestion[] } {
   const {
     subjectId,
@@ -36,19 +37,22 @@ export function createAssessmentQuiz(params: {
     questionCount = 5,
     mode = "standard",
     timeLimitMinutes,
+    questions: suppliedQuestions,
   } = params;
 
   const subjects = getStoredSubjects();
   const matchedSubject = subjects.find((s) => s.id === subjectId);
   const resolvedTitle = subjectTitle || matchedSubject?.title || "Practice Assessment";
 
-  const questions = generateQuizQuestionsForSubject({
-    subjectId,
-    subjectTitle: resolvedTitle,
-    difficulty,
-    questionCount,
-    mode,
-  });
+  const questions = suppliedQuestions?.length
+    ? suppliedQuestions
+    : generateQuizQuestionsForSubject({
+        subjectId,
+        subjectTitle: resolvedTitle,
+        difficulty,
+        questionCount,
+        mode,
+      });
 
   const assessmentId = `quiz-${Date.now()}`;
   // Re-map questions to share the exact assessmentId

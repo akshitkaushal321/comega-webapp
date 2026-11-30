@@ -1,8 +1,9 @@
 "use client";
 
-import { memo } from "react";
-import { X, FileDown, BookmarkPlus, Check, Sparkles } from "lucide-react";
+import { memo, useState } from "react";
+import { X, FileDown, BookmarkPlus, Check, Sparkles, Clock3, Copy } from "lucide-react";
 import { GeneratedResource } from "@/types";
+import { MarkdownRenderer } from "./markdown-renderer";
 
 interface ResourcePreviewModalProps {
   resource: GeneratedResource | null;
@@ -17,6 +18,7 @@ export const ResourcePreviewModal = memo(function ResourcePreviewModal({
   onSaveToLibrary,
   isSaved = false,
 }: ResourcePreviewModalProps) {
+  const [copied, setCopied] = useState(false);
   if (!resource) return null;
 
   const isPdf = resource.type === "pdf";
@@ -34,87 +36,108 @@ export const ResourcePreviewModal = memo(function ResourcePreviewModal({
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-    } catch (e) {
-      console.error("Download failed:", e);
+    } catch (error) {
+      console.error("Download failed:", error);
     }
   };
 
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(resource.content);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard access is optional; the content stays selectable.
+    }
+  };
+
+  const meta = [
+    resource.level,
+    resource.readMinutes ? `${resource.readMinutes} min read` : null,
+  ].filter(Boolean) as string[];
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in font-sans"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fade-in font-sans"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
+      aria-label="Study material preview"
     >
       <div
-        className="relative w-full max-w-lg max-h-[85vh] bg-[#181818] border border-white/[0.1] rounded-[14px] overflow-hidden flex flex-col shadow-2xl animate-modal-in"
-        onClick={(e) => e.stopPropagation()}
+        className="relative flex max-h-[88dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-[18px] border border-white/[0.12] bg-[#161618] shadow-2xl shadow-black/70 animate-modal-in"
+        onClick={(event) => event.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-4 border-b border-white/[0.08] flex items-center justify-between bg-white/[0.02]">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-[#579BFF] shrink-0" />
-            <div>
-              <h3 className="text-[14px] font-semibold text-[#E5E5E5] leading-tight">
-                {resource.title}
-              </h3>
-              <p className="text-[11px] text-[#A1A1AA] capitalize">
-                Type: {resource.type}
-              </p>
+        <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] bg-white/[0.02] px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-[11px] border border-[#579BFF]/20 bg-[#579BFF]/10 text-[#8FC0FF]">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="truncate text-[14px] font-semibold text-[#F4F4F5] sm:text-[15px]">
+                  {resource.title}
+                </h3>
+                <span className="rounded-full border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#A1A1AA]">
+                  {resource.type}
+                </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-[10.5px] text-[#8E8E9E]">
+                {meta.map((item) => (
+                  <span key={item} className="inline-flex items-center gap-1">
+                    {item.includes("min") && <Clock3 className="h-3 w-3" aria-hidden="true" />}
+                    {item}
+                  </span>
+                ))}
+                <span>Generated from your study context</span>
+              </div>
             </div>
           </div>
-
           <button
             onClick={onClose}
-            className="w-7 h-7 rounded-[7px] bg-white/[0.04] text-[#A1A1AA] hover:text-white flex items-center justify-center transition-colors"
-            aria-label="Close Preview"
+            aria-label="Close preview"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] text-[#A1A1AA] transition-colors hover:bg-white/[0.07] hover:text-white"
           >
-            <X className="w-4 h-4" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Content Viewer */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 font-sans text-xs text-[#E5E7EB] leading-relaxed whitespace-pre-wrap select-text">
-          <div className="p-3.5 rounded-[10px] bg-black/30 border border-white/[0.06] font-mono text-[11px] text-[#D1D5DB] leading-relaxed">
-            {resource.content}
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+          <div className="rounded-[12px] border border-white/[0.07] bg-black/25 p-4 sm:p-5 text-[14px] leading-[1.7]">
+            <MarkdownRenderer content={resource.content} />
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-3.5 border-t border-white/[0.08] flex items-center justify-between gap-3 bg-white/[0.02]">
-          <div className="text-[11px] text-[#71717A]">
-            Generated from your study materials
-          </div>
-
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-white/[0.02] px-4 py-3 sm:px-5">
+          <button
+            onClick={handleCopy}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[9px] px-2 text-[11px] text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-white"
+          >
+            {copied ? <Check className="h-3.5 w-3.5 text-[#55C98A]" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy"}
+          </button>
           <div className="flex items-center gap-2">
             <button
               onClick={handleDownload}
-              className="py-1.5 px-3 rounded-[8px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+              className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 text-[11.5px] font-medium text-[#E5E7EB] transition-colors hover:bg-white/[0.08]"
             >
-              <FileDown className="w-3.5 h-3.5 text-[#579BFF]" />
-              <span>{isPdf ? "Download content" : "Download"}</span>
+              <FileDown className="h-3.5 w-3.5 text-[#8FC0FF]" aria-hidden="true" />
+              {isPdf ? "Download content" : "Download"}
             </button>
-
             <button
               onClick={() => onSaveToLibrary(resource)}
               disabled={isSaved}
-              className={`py-1.5 px-3 rounded-[8px] text-xs font-medium flex items-center gap-1.5 transition-colors ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[9px] px-3 text-[11.5px] font-semibold transition-all active:scale-[0.98] ${
                 isSaved
-                  ? "bg-[#55C98A]/15 text-[#55C98A] border border-[#55C98A]/30 opacity-90 cursor-default"
-                  : "bg-[#E5E5E5] hover:bg-white text-[#121212] font-semibold shadow-sm active:scale-95"
+                  ? "cursor-default border border-[#55C98A]/30 bg-[#55C98A]/15 text-[#55C98A]"
+                  : "bg-[#E5E5E5] text-[#121212] hover:bg-white"
               }`}
             >
-              {isSaved ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-[#55C98A]" />
-                  <span>Saved</span>
-                </>
-              ) : (
-                <>
-                  <BookmarkPlus className="w-3.5 h-3.5" />
-                  <span>Save to Library</span>
-                </>
-              )}
+              {isSaved ? <Check className="h-3.5 w-3.5" /> : <BookmarkPlus className="h-3.5 w-3.5" />}
+              {isSaved ? "Saved" : "Save to Library"}
             </button>
           </div>
         </div>

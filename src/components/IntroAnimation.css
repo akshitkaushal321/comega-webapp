@@ -1,0 +1,109 @@
+/* Intro animation styles — prefixed with cia- to avoid leaking into other sections. */
+.cia-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #050506;
+  visibility: hidden;
+  clip-path: circle(0px at var(--x, 50%) var(--y, 50%));
+  overflow: hidden;
+}
+.cia-overlay.on {
+  visibility: visible;
+  clip-path: circle(170vmax at var(--x, 50%) var(--y, 50%));
+  transition: clip-path 0.9s cubic-bezier(0.7, 0, 0.2, 1);
+}
+.cia-overlay.out {
+  opacity: 0;
+  filter: blur(14px);
+  transform: scale(1.06);
+  transition: opacity 0.8s ease, filter 0.8s ease, transform 0.8s ease;
+}
+
+.cia-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cia-glow {
+  position: absolute;
+  left: 50%;
+  top: var(--ly, 50%);
+  width: min(900px, 120vw);
+  height: min(500px, 70vh);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(124, 58, 237, 0.35), rgba(234, 88, 12, 0.12) 55%, transparent);
+  filter: blur(30px);
+  opacity: 0;
+  transition: opacity 1.2s;
+}
+.cia-glow.lit { opacity: 1; animation: cia-pulse 2.4s ease-in-out infinite; }
+@keyframes cia-pulse {
+  50% { transform: translate(-50%, -50%) scale(1.12); }
+}
+
+.cia-tag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--ty, 60%);
+  text-align: center;
+  color: #cfcfd6;
+  font-size: clamp(14px, 2vw, 18px);
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.7s, transform 0.7s;
+}
+.cia-bar {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--ty, 60%) + 44px);
+  width: 160px;
+  height: 2px;
+  margin-left: -80px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.cia-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #ea580c, #7c3aed);
+}
+.cia-overlay.tagged .cia-tag { opacity: 1; transform: none; }
+.cia-overlay.tagged .cia-bar { opacity: 1; }
+.cia-overlay.tagged .cia-bar i { width: 100%; transition: width var(--bd, 1.1s) cubic-bezier(0.4, 0, 0.2, 1); }
+
+.cia-skip {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  font: inherit;
+  font-size: 13px;
+  color: #8b8b93;
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 7px 14px;
+  cursor: pointer;
+  z-index: 2;
+}
+.cia-skip:hover { color: #fff; }
+
+/* Reference "app.go .rise" — the tutor shell rises in as the overlay fades. */
+body.cia-tutor-enter .workspace-main {
+  animation: cia-tutor-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes cia-tutor-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.cia-tutor-enter .workspace-main { animation: none; }
+}

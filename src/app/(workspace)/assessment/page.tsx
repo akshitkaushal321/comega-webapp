@@ -1,48 +1,113 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Sparkles,
-  Play,
-  RotateCcw,
-  ArrowRight,
-  BookOpen,
-  Clock,
-  Layers,
-  Award,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Subject, Assessment, AssessmentAttempt } from "@/types";
-import { getStoredSubjects } from "@/lib/subject-store";
-import { getStoredAssessments, getStoredQuizAttempts } from "@/lib/starter-data";
+import type { QuizQuestion } from "@/types/assessment";
+import { getStoredSubjects, getStoredDocuments } from "@/lib/subject-store";
+import { buildSubjectContext } from "@/lib/library/subject-context";
+import {
+  getStoredAssessments,
+  getStoredOutputs,
+  getStoredQuizAttempts,
+  getStoredQuizQuestions,
+} from "@/lib/starter-data";
+import { computeLearningInsights } from "@/lib/cpie/learning-insights";
+import { resolveSubjectColor } from "@/lib/ui/subject-color";
+import type { StudyDocument } from "@/types/subject";
 import { createAssessmentQuiz } from "@/lib/assessment/assessment-service";
 import { PageTransition } from "@/components/layout/page-transition";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useAuth } from "@/components/auth/auth-provider";
 import { publishAssessmentEvent } from "@/lib/cpie/assessment-events-client";
 import { isTemporaryDashboardEnabled, TEMPORARY_DASHBOARD_USER_ID } from "@/lib/services/temporary-dashboard";
+import { getEffectiveResponseLanguage } from "@/lib/settings";
+
+type QuizFilter = "all" | "r" | "c";
 
 export default function AssessmentLandingPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
-  const [assessments, setAssessments] = useState<Assessment[]>(() => getStoredAssessments());
-  const [attempts, setAttempts] = useState<AssessmentAttempt[]>(() => getStoredQuizAttempts());
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [assessments, setAssessments] = useState<Assessment[]>([]);
+  const [attempts, setAttempts] = useState<AssessmentAttempt[]>([]);
+  const [ready, setReady] = useState(false);
 
-  const [selectedSubjectId, setSelectedSubjectId] = useState(() => subjects[0]?.id || "");
+  const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [selectedDifficulty, setSelectedDifficulty] = useState<"easy" | "medium" | "hard">("medium");
   const [questionCount, setQuestionCount] = useState<5 | 10 | 15>(5);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [filter, setFilter] = useState<QuizFilter>("all");
+  const [search, setSearch] = useState("");
 
   const activeSubject = subjects.find((s) => s.id === selectedSubjectId) || subjects[0] || null;
 
-  const handleStartQuiz = () => {
-    if (!activeSubject) return;
+  const handleStartQuiz = async () => {
+    if (!activeSubject || isGenerating) return;
+    setIsGenerating(true);
+    let generatedQuestions: QuizQuestion[] | undefined;
+
+    try {
+      const documents = getStoredDocuments(activeSubject.id);
+      const tutorNotes: StudyDocument[] = getStoredOutputs(activeSubject.id)
+        .filter((note) => note.content?.trim())
+        .map((note) => ({
+          id: note.id,
+          subjectId: note.subjectId,
+          storageKey: `tutor-note-${note.id}`,
+          filename: `AI Tutor note: ${note.title}`,
+          mimeType: "text/plain",
+          fileSize: note.content.length,
+          status: "ready" as const,
+          createdAt: note.createdAt,
+          content: note.content,
+        }));
+      const subjectContext = buildSubjectContext(
+        { id: activeSubject.id, title: activeSubject.title },
+        [...documents, ...tutorNotes]
+      ).payload;
+
+      // CPIE insights: feed weak topics from real assessment results back into
+      // question generation, so the quiz targets what the student needs most.
+      const insights = computeLearningInsights({
+        attempts: getStoredQuizAttempts(),
+        questionsMap: (assessmentId) => getStoredQuizQuestions(assessmentId),
+        subjects: subjects.map((subject) => ({ id: subject.id, title: subject.title })),
+      });
+      const targetTopics = insights.weaknesses
+        .filter((weakness) => weakness.subjectId === activeSubject.id)
+        .slice(0, 5)
+        .map((weakness) => weakness.topic);
+      const response = await fetch("/api/assessment/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subjectId: activeSubject.id,
+          subjectTitle: activeSubject.title,
+          difficulty: selectedDifficulty,
+          questionCount,
+          subjectContext,
+          targetTopics,
+          responseLanguage: getEffectiveResponseLanguage(),
+        }),
+      });
+      if (response.ok) {
+        const data = (await response.json()) as { questions?: QuizQuestion[] };
+        if (data.questions?.length) generatedQuestions = data.questions;
+      }
+    } catch (error) {
+      console.warn("AI question generation failed, using local question bank:", error);
+    } finally {
+      setIsGenerating(false);
+    }
+
     const { assessment } = createAssessmentQuiz({
       subjectId: activeSubject.id,
       subjectTitle: activeSubject.title,
       difficulty: selectedDifficulty,
       questionCount,
+      questions: generatedQuestions,
     });
 
     if (user?.id || isTemporaryDashboardEnabled) {
@@ -70,10 +135,14 @@ export default function AssessmentLandingPage() {
 
   useEffect(() => {
     const handleUpdate = () => {
-      setSubjects(getStoredSubjects());
+      const storedSubjects = getStoredSubjects();
+      setSubjects(storedSubjects);
+      setSelectedSubjectId((current) => current || storedSubjects[0]?.id || "");
       setAssessments(getStoredAssessments());
       setAttempts(getStoredQuizAttempts());
+      setReady(true);
     };
+    handleUpdate();
     window.addEventListener("comega_attempts_updated", handleUpdate);
     window.addEventListener("comega_subjects_updated", handleUpdate);
     window.addEventListener("comega_data_initialized", handleUpdate);
@@ -84,199 +153,347 @@ export default function AssessmentLandingPage() {
     };
   }, []);
 
+  const questionsByAssessment = useMemo(
+    () => new Map(assessments.map((quiz) => [quiz.id, getStoredQuizQuestions(quiz.id)])),
+    [assessments]
+  );
+
+  const latestAttempts = useMemo(() => {
+    const map = new Map<string, AssessmentAttempt>();
+    [...attempts]
+      .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
+      .forEach((attempt) => {
+        if (!map.has(attempt.assessmentId)) map.set(attempt.assessmentId, attempt);
+      });
+    return map;
+  }, [attempts]);
+
+  const completedQuizzes = assessments.filter((quiz) => latestAttempts.has(quiz.id));
+  const completedCount = completedQuizzes.length;
+  const readyCount = assessments.length - completedCount;
+  const averageScore = completedCount
+    ? Math.round(completedQuizzes.reduce((sum, quiz) => sum + (latestAttempts.get(quiz.id)?.score ?? 0), 0) / completedCount)
+    : 0;
+
+  const insights = useMemo(
+    () =>
+      computeLearningInsights({
+        attempts,
+        questionsMap: (assessmentId) => getStoredQuizQuestions(assessmentId),
+        subjects: subjects.map((subject) => ({ id: subject.id, title: subject.title })),
+      }),
+    [attempts, subjects]
+  );
+
+  const recommendation = (() => {
+    const weakest = [...insights.weaknesses].sort((a, b) => a.accuracyRate - b.accuracyRate)[0];
+    if (weakest) {
+      return {
+        topic: weakest.topic,
+        subjectId: weakest.subjectId,
+        subjectTitle: weakest.subjectTitle || subjects.find((s) => s.id === weakest.subjectId)?.title || "Subject",
+        score: weakest.accuracyRate,
+      };
+    }
+    for (const quiz of assessments) {
+      const topic = questionsByAssessment.get(quiz.id)?.[0]?.topic;
+      if (topic) {
+        return {
+          topic,
+          subjectId: quiz.subjectId,
+          subjectTitle: subjects.find((s) => s.id === quiz.subjectId)?.title || "Subject",
+          score: 0,
+        };
+      }
+    }
+    return null;
+  })();
+
+  const duplicateTitles = useMemo(() => {
+    const counts = new Map<string, number>();
+    assessments.forEach((quiz) => counts.set(quiz.title, (counts.get(quiz.title) || 0) + 1));
+    return new Set([...counts].filter(([, count]) => count > 1).map(([title]) => title));
+  }, [assessments]);
+
+  const filteredQuizzes = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return assessments.filter((quiz) => {
+      if (filter === "r" && latestAttempts.has(quiz.id)) return false;
+      if (filter === "c" && !latestAttempts.has(quiz.id)) return false;
+      if (!term) return true;
+      const topic = questionsByAssessment.get(quiz.id)?.[0]?.topic || quiz.configuration.targetTopics?.[0] || "";
+      const subjectTitle = subjects.find((s) => s.id === quiz.subjectId)?.title || "";
+      return `${quiz.title} ${topic} ${subjectTitle}`.toLowerCase().includes(term);
+    });
+  }, [assessments, filter, search, latestAttempts, questionsByAssessment, subjects]);
+
+  const difficultyIndex = ["easy", "medium", "hard"].indexOf(selectedDifficulty);
+  const countIndex = [5, 10, 15].indexOf(questionCount);
+  const estimatedMinutes = Math.round(questionCount * 1.2);
+  const ringColor = (score: number) => (score >= 70 ? "#34d399" : "#fb923c");
+
   return (
     <PageTransition>
-    <div className="app-page font-sans max-w-5xl">
-      {/* ── 1. Header ── */}
-      <div className="app-page-header">
-        <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.02em] text-[#E5E5E5]">
-            Skill Assessment
-          </h1>
-        </div>
-
-        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-white/[0.04] border border-white/[0.08] text-[12px] font-medium text-[#E5E5E5]">
-          <Award className="w-3.5 h-3.5 text-[#579BFF]" />
-          <span>Self-Practice</span>
-        </div>
-      </div>
-
-      {/* ── 2. Quiz Configuration Hub ── */}
-      <div className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm">
-        <div className="app-section-label flex items-center gap-2 text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
-          <Sparkles className="w-3.5 h-3.5 text-[#579BFF]" />
-          Create a Practice Quiz
-        </div>
-
-        {/* 1. Subject Selection */}
-        <div className="space-y-2">
-          <label className="block text-[12px] font-medium text-[#A1A1AA]">
-            Choose Subject
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {subjects.length === 0 ? (
-              <div className="sm:col-span-3 p-4 rounded-[10px] bg-[#181818]/60 border border-white/[0.06] text-[13px] text-[#A1A1AA] flex items-center justify-between">
-                <span>No subjects created yet. Add a subject in Library first.</span>
-                <Link href="/library" className="text-[#579BFF] hover:underline font-medium text-[12px]">Go to Library</Link>
+      <div className="app-page font-sans">
+        {!ready ? (
+          <div className="space-y-4" aria-busy="true">
+            <div className="h-14 rounded-[14px] bg-white/[0.03] cm-skeleton" />
+            <div className="grid lg:grid-cols-[1.6fr_1fr] gap-4">
+              <div className="h-80 rounded-[14px] bg-white/[0.03] cm-skeleton" />
+              <div className="h-80 rounded-[14px] bg-white/[0.03] cm-skeleton" />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="h-56 rounded-[14px] bg-white/[0.03] cm-skeleton" />
+              <div className="h-56 rounded-[14px] bg-white/[0.03] cm-skeleton" />
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Header with real stats */}
+            <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header assess-head cm-reveal">
+              <div>
+                <h1 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[#E5E5E5]">
+                  Skill Assessment
+                </h1>
+                <p className="text-[13px] text-[#A1A1AA] mt-1">
+                  Practice with purpose and see where to focus next.
+                </p>
               </div>
-            ) : (
-              subjects.map((sub) => {
-                const isSelected = sub.id === selectedSubjectId;
-                return (
-                  <button
-                    key={sub.id}
-                    onClick={() => setSelectedSubjectId(sub.id)}
-                    className={`p-3.5 sm:p-4 rounded-[10px] border text-left transition-all duration-200 ${
-                      isSelected
-                        ? "bg-[#282828] border-white/25 text-white shadow-sm"
-                        : "bg-[#181818]/80 border-white/[0.08] text-[#A1A1AA] hover:text-[#E5E5E5] hover:border-white/[0.18] hover:bg-[#202020]"
-                    }`}
-                  >
-                    <div className="text-[14px] font-medium truncate text-[#E5E5E5]">{sub.title}</div>
-                    <div className="text-[12px] text-[#A1A1AA] mt-1.5 flex items-center gap-1.5 font-normal">
-                      <BookOpen className="w-3.5 h-3.5 text-[#579BFF]" />
-                      <span>{sub.documentCount} PDFs indexed</span>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
+              <div className="assess-stats">
+                <div className="assess-stat"><span>Completed</span><b className="cm-num">{completedCount}</b></div>
+                <div className="assess-stat"><span>Avg score</span><b className="cm-num">{averageScore}%</b></div>
+                <div className="assess-stat"><span>Ready</span><b className="cm-num">{readyCount}</b></div>
+              </div>
+            </div>
 
-        {/* 2. Difficulty & Question Count */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-          <div className="space-y-1.5">
-            <label className="block text-[12px] font-medium text-[#A1A1AA]">
-              Difficulty
-            </label>
-            <SegmentedControl
-              value={selectedDifficulty}
-              onChange={(value) => setSelectedDifficulty(value)}
-              ariaLabel="Quiz difficulty"
-              options={(["easy", "medium", "hard"] as const).map((value) => ({
-                value,
-                label: value.charAt(0).toUpperCase() + value.slice(1),
-              }))}
-            />
-          </div>
+            {/* Create + Recommended */}
+            <div className="assess-cols">
+              <div
+                style={{ "--i": 1 } as React.CSSProperties}
+                className="assess-card cm-card cm-reveal cm-spot"
+              >
+                <p className="assess-eyebrow">CREATE A PRACTICE QUIZ</p>
+                <h3 className="assess-title">What do you want to practice?</h3>
 
-          <div className="space-y-1.5">
-            <label className="block text-[12px] font-medium text-[#A1A1AA]">
-              Questions
-            </label>
-            <SegmentedControl
-              value={questionCount}
-              onChange={(value) => setQuestionCount(value as 5 | 10 | 15)}
-              ariaLabel="Question count"
-              options={[5, 10, 15].map((value) => ({ value, label: `${value} Qs` }))}
-            />
-          </div>
-        </div>
-
-        {/* How it works */}
-        <div className="p-3.5 sm:p-4 rounded-[10px] bg-[#181818]/60 border border-white/[0.06] space-y-1.5 text-[13px] text-[#A1A1AA] leading-relaxed">
-          <div className="font-medium text-[#E5E5E5] flex items-center gap-1.5 text-[13px]">
-            <Layers className="w-3.5 h-3.5 text-[#579BFF]" />
-            How this quiz works:
-          </div>
-          <div>• Questions test key ideas from your {activeSubject?.title || "selected subject"} notes.</div>
-          <div>• You will see clear explanations for every question right after submitting.</div>
-        </div>
-
-        {/* Launch CTA */}
-        {activeSubject ? (
-          <button
-            onClick={handleStartQuiz}
-            className="w-full h-12 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium flex items-center justify-center gap-2 shadow-sm transition-all duration-200 active:scale-[0.98] cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-[#121212] text-[#121212]" />
-            Start Practice Quiz ({questionCount} Questions)
-          </button>
-        ) : (
-          <Link
-            href="/library"
-            className="w-full h-12 rounded-[10px] bg-white/[0.08] hover:bg-white/[0.12] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium flex items-center justify-center gap-2 shadow-sm transition-all duration-200"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-[#579BFF]" />
-            Create a Subject in Library to Start
-          </Link>
-        )}
-      </div>
-
-      {/* ── 3. Assessment History ── */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
-            Available Quizzes
-          </h2>
-          <span className="text-[12px] text-[#71717A] font-normal">
-            {attempts.length > 0 ? `${attempts.length} completed` : assessments.length > 0 ? `${assessments.length} ready to practice` : "No quizzes yet"}
-          </span>
-        </div>
-
-        {assessments.length === 0 ? (
-          <div className="app-empty-state bg-[#242424]/40 border border-white/[0.06] text-[#A1A1AA] text-[13px]">
-            <p>No assessments created yet. Study in AI Tutor or add study materials to generate quizzes.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
-            {assessments.map((quiz) => {
-              const latestAttempt = attempts.find((a) => a.assessmentId === quiz.id);
-              const subTitle = subjects.find((s) => s.id === quiz.subjectId)?.title || "Subject";
-
-              return (
-                <div
-                  key={quiz.id}
-                  className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 ease-out flex flex-col justify-between space-y-3.5 group hover:bg-[#282828]/80 shadow-sm"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      {latestAttempt ? (
-                        <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-[#55C98A]/10 text-[#55C98A] border border-[#55C98A]/20 tabular-nums">
-                          {latestAttempt.score}% Score
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-medium uppercase tracking-wider px-2 py-0.5 rounded-[6px] bg-[#579BFF]/10 text-[#579BFF] border border-[#579BFF]/20">
-                          Ready
-                        </span>
-                      )}
-                      <span className="text-[12px] text-[#71717A] flex items-center gap-1 font-normal">
-                        <Clock className="w-3 h-3 text-[#71717A]" /> {latestAttempt ? "Completed" : `${quiz.totalQuestions} Questions`}
-                      </span>
-                    </div>
-
-                    <h3 className="text-[14px] sm:text-[15px] font-medium text-[#E5E5E5] group-hover:text-white transition-colors leading-snug">
-                      {quiz.title}
-                    </h3>
-                    <p className="text-[12px] text-[#A1A1AA] mt-0.5 font-normal">
-                      {subTitle} • {quiz.totalQuestions} Questions
-                    </p>
-
-                    {quiz.configuration?.targetTopics?.[0] && (
-                      <div className="mt-2.5 text-[12px] text-[#E8C65A] flex items-center gap-1.5 bg-[#E8C65A]/10 p-2 sm:p-2.5 rounded-[8px] border border-[#E8C65A]/20 font-normal">
-                        <RotateCcw className="w-3 h-3 text-[#E8C65A] shrink-0" />
-                        <span className="truncate">Key topic: {quiz.configuration.targetTopics[0]}</span>
-                      </div>
-                    )}
+                {subjects.length === 0 ? (
+                  <div className="assess-empty text-left">
+                    <p className="mb-3">No subjects created yet. Add one in Library to build a quiz from your notes.</p>
+                    <Link href="/library" className="assess-chip add inline-flex">+ Add subject</Link>
                   </div>
+                ) : (
+                  <div className="assess-chips">
+                    {subjects.map((subject) => {
+                      const isSelected = subject.id === activeSubject?.id;
+                      const color = resolveSubjectColor(subject.id, subject.title, subject.color);
+                      return (
+                        <button
+                          key={subject.id}
+                          type="button"
+                          onClick={() => setSelectedSubjectId(subject.id)}
+                          aria-pressed={isSelected}
+                          className={`assess-chip cm-card cm-spot ${isSelected ? "on" : ""}`}
+                        >
+                          <span className="assess-dot" style={{ "--assess-color": color } as React.CSSProperties} />
+                          {subject.title}
+                        </button>
+                      );
+                    })}
+                    <Link href="/library" className="assess-chip add">+ Add subject</Link>
+                  </div>
+                )}
 
-                  <div className="pt-2.5 border-t border-white/[0.06]">
-                    <Link
-                      href={`/assessment/${quiz.id}`}
-                      className="text-[12px] sm:text-[13px] font-medium text-[#A1A1AA] group-hover:text-[#E5E5E5] flex items-center justify-between transition-colors"
-                    >
-                      <span>{latestAttempt ? "Retake Quiz & Review" : "Start Practice Quiz"}</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-[#71717A] group-hover:text-[#E5E5E5] group-hover:translate-x-0.5 transition-transform" />
-                    </Link>
+                <div className="assess-two">
+                  <div>
+                    <span className="text-[12px] font-medium text-[#A1A1AA]">Difficulty</span>
+                    <div className="assess-seg" role="group" aria-label="Quiz difficulty">
+                      <span className="assess-seg-pill" style={{ transform: `translateX(${difficultyIndex * 100}%)` }} />
+                      {(["easy", "medium", "hard"] as const).map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={selectedDifficulty === value}
+                          onClick={() => setSelectedDifficulty(value)}
+                          className={selectedDifficulty === value ? "on" : ""}
+                        >
+                          {value.charAt(0).toUpperCase() + value.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-[12px] font-medium text-[#A1A1AA]">Questions</span>
+                    <div className="assess-seg" role="group" aria-label="Question count">
+                      <span className="assess-seg-pill" style={{ transform: `translateX(${countIndex * 100}%)` }} />
+                      {([5, 10, 15] as const).map((value) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={questionCount === value}
+                          onClick={() => setQuestionCount(value)}
+                          className={questionCount === value ? "on" : ""}
+                        >
+                          {value} Qs
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                <div className="assess-summary">
+                  {activeSubject ? activeSubject.title : "Pick a subject"} · {questionCount} questions · {selectedDifficulty.charAt(0).toUpperCase() + selectedDifficulty.slice(1)} · about {estimatedMinutes} min
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleStartQuiz}
+                  disabled={!activeSubject || isGenerating}
+                  className="assess-cta cm-glow"
+                >
+                  {isGenerating ? "Generating questions from your notes..." : "Start quiz"}
+                </button>
+                <p className="assess-hint">
+                  Questions come from your notes. You get an explanation for every answer after you submit.
+                </p>
+              </div>
+
+              <div style={{ "--i": 2 } as React.CSSProperties} className="assess-card assess-rec cm-card cm-reveal">
+                <p className="assess-eyebrow">RECOMMENDED NEXT</p>
+                {recommendation ? (
+                  <>
+                    <div className="assess-row" style={{ margin: "6px 0 14px" }}>
+                      <div className="min-w-0">
+                        <h3 className="text-[18px] font-semibold text-[#E5E5E5] truncate">{recommendation.topic}</h3>
+                        <span className="text-[12px] text-[#A1A1AA]">{recommendation.subjectTitle}</span>
+                      </div>
+                      <div
+                        className="assess-ring cm-num"
+                        style={{ "--p": recommendation.score, "--c": ringColor(recommendation.score) } as React.CSSProperties}
+                      >
+                        <span>{recommendation.score}%</span>
+                      </div>
+                    </div>
+                    <p className="text-[13px] text-[#A1A1AA] mb-4">
+                      Your lowest topic. A short focused quiz can lift your average the fastest.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSubjectId(recommendation.subjectId)}
+                      className="assess-ghost"
+                    >
+                      Practice this →
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex flex-1 flex-col justify-center">
+                    <p className="text-[13px] text-[#A1A1AA]">Take your first quiz to get a recommendation.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Quizzes section */}
+            <div style={{ "--i": 3 } as React.CSSProperties} className="assess-qhead cm-reveal">
+              <div className="assess-tabs" role="group" aria-label="Filter quizzes">
+                {([
+                  { id: "all" as const, label: "All", count: assessments.length },
+                  { id: "r" as const, label: "Ready", count: readyCount },
+                  { id: "c" as const, label: "Completed", count: completedCount },
+                ]).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={filter === tab.id}
+                    onClick={() => setFilter(tab.id)}
+                    className={filter === tab.id ? "on" : ""}
+                  >
+                    {tab.label}<em>{tab.count}</em>
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search quizzes…"
+                aria-label="Search quizzes"
+                className="assess-search"
+              />
+            </div>
+
+            {filteredQuizzes.length === 0 ? (
+              <div className="assess-empty">
+                No quizzes match. Try another filter or create a practice quiz above.
+              </div>
+            ) : (
+              <div className="assess-grid">
+                {filteredQuizzes.map((quiz, index) => {
+                  const latest = latestAttempts.get(quiz.id);
+                  const done = Boolean(latest);
+                  const attemptCount = attempts.filter((attempt) => attempt.assessmentId === quiz.id).length;
+                  const subject = subjects.find((s) => s.id === quiz.subjectId);
+                  const subjectTitle = subject?.title || "Subject";
+                  const subjectColor = subject ? resolveSubjectColor(subject.id, subject.title, subject.color) : "#5b8cff";
+                  const topic = questionsByAssessment.get(quiz.id)?.[0]?.topic || quiz.configuration.targetTopics?.[0] || "—";
+                  const title = duplicateTitles.has(quiz.title) ? `${quiz.title} · Attempt ${attemptCount || 1}` : quiz.title;
+                  const dateLabel = latest
+                    ? new Date(latest.completedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+                    : `Attempt ${attemptCount + 1}`;
+
+                  return (
+                    <Link
+                      key={quiz.id}
+                      href={`/assessment/${quiz.id}`}
+                      style={{ "--i": index } as React.CSSProperties}
+                      className="assess-card assess-q cm-card cm-spot cm-reveal"
+                    >
+                      <div className="assess-row">
+                        <span className={`assess-badge cm-pop ${done ? "c" : "r"}`}>{done ? "Completed" : "Ready"}</span>
+                        {done && latest ? (
+                          <div
+                            className="assess-ring sm cm-num"
+                            style={{ "--p": latest.score, "--c": ringColor(latest.score) } as React.CSSProperties}
+                          >
+                            <span>{latest.score}%</span>
+                          </div>
+                        ) : (
+                          <span className="text-[12px] text-[#A1A1AA]">{quiz.totalQuestions} questions</span>
+                        )}
+                      </div>
+
+                      <div>
+                        <div className="assess-meta">
+                          <span className="assess-dot" style={{ "--assess-color": subjectColor } as React.CSSProperties} />
+                          {subjectTitle}
+                        </div>
+                        <h3 className="text-[15px] font-semibold text-[#E5E5E5] mt-1.5 leading-snug">{title}</h3>
+                        <div className="assess-meta mt-1.5">
+                          <span>{quiz.totalQuestions} Qs</span>
+                          <span className="assess-sep">·</span>
+                          <span className="capitalize">{quiz.difficulty}</span>
+                          <span className="assess-sep">·</span>
+                          <span>~{estimatedMinutesFrom(quiz.totalQuestions)} min</span>
+                          <span className="assess-sep">·</span>
+                          <span>{dateLabel}</span>
+                        </div>
+                        <div className="assess-key mt-2.5">Key topic: <b>{topic}</b></div>
+                      </div>
+
+                      <div className="assess-foot">
+                        <span>{done ? "Retake and review" : "Start quiz"}</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
-    </div>
     </PageTransition>
   );
+}
+
+function estimatedMinutesFrom(questionCount: number): number {
+  return Math.round(questionCount * 1.2);
 }

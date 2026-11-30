@@ -2,31 +2,26 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sun, Moon, Menu, X, ArrowUpRight } from "lucide-react";
+import { Menu, X, ArrowUpRight } from "lucide-react";
 
 const navLinks = [
   { label: "Product", href: "#product", id: "product" },
-  { label: "How it works", href: "#how-it-works", id: "how-it-works" },
+  { label: "How it works", href: "#how", id: "how" },
   { label: "About", href: "#about", id: "about" },
   { label: "Pricing", href: "#pricing", id: "pricing" },
 ];
 
-const sectionIds = ["home", ...navLinks.map((link) => link.id), "get-started"];
+const sectionIds = ["top", ...navLinks.map((link) => link.id), "cta"];
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(true);
-  const [activeSection, setActiveSection] = useState("home");
+  const [activeSection, setActiveSection] = useState("top");
 
   useEffect(() => {
     const root = document.documentElement;
-    const saved = window.localStorage.getItem("comega-theme");
-    const prefersLight = window.matchMedia("(prefers-color-scheme: light)").matches;
-    const startDark = saved ? saved === "dark" : !prefersLight;
-    setIsDarkMode(startDark);
-    root.classList.toggle("light", !startDark);
-    root.classList.toggle("dark", startDark);
+    root.classList.remove("light");
+    root.classList.add("dark");
 
     let ticking = false;
     const handleScroll = () => {
@@ -36,7 +31,7 @@ export function Navbar() {
         const scrollPos = window.scrollY;
         setScrolled(scrollPos > 24);
 
-        let current = "home";
+        let current = "top";
         for (const id of sectionIds) {
           const el = document.getElementById(id);
           if (el && el.getBoundingClientRect().top <= 180) current = id;
@@ -55,23 +50,11 @@ export function Navbar() {
     };
   }, []);
 
-  const toggleTheme = () => {
-    setIsDarkMode((prev) => {
-      const next = !prev;
-      const root = document.documentElement;
-      root.classList.toggle("light", !next);
-      root.classList.toggle("dark", next);
-      window.localStorage.setItem("comega-theme", next ? "dark" : "light");
-      return next;
-    });
-  };
-
   return (
     <nav aria-label="Main Navigation" className="nav-shell">
       <div className={`nav-pill${scrolled ? " is-scrolled" : ""}`}>
-        <a href="#home" className="nav-brand" aria-label="Comega home">
-          <img src="/brand/comega-purple-icon.png" alt="" />
-          <span>Comega</span>
+        <a href="#top" className="nav-brand" aria-label="Comega home">
+          <img src="/brand/comega-new-lockup.svg" alt="Comega" />
         </a>
 
         <span className="nav-divider" aria-hidden="true" />
@@ -90,19 +73,8 @@ export function Navbar() {
         </div>
 
         <div className="nav-actions">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-            className="nav-theme"
-          >
-            <Sun className="nav-theme-sun" aria-hidden="true" />
-            <Moon className="nav-theme-moon" aria-hidden="true" />
-            <span className={`nav-theme-knob${isDarkMode ? " is-dark" : ""}`} />
-          </button>
-
-          <Link href="/login" className="nav-cta">
-            Get Started <ArrowUpRight aria-hidden="true" />
+          <Link href="/download" className="nav-cta">
+            Download <ArrowUpRight aria-hidden="true" />
           </Link>
 
           <button
@@ -129,16 +101,12 @@ export function Navbar() {
           </a>
         ))}
         <div className="nav-mobile-separator" />
-        <button type="button" onClick={toggleTheme} className="nav-mobile-theme">
-          {isDarkMode ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
-          {isDarkMode ? "Dark mode" : "Light mode"}
-        </button>
         <Link
-          href="/login"
+          href="/download"
           onClick={() => setMobileMenuOpen(false)}
           className="nav-mobile-cta"
         >
-          Get Started <ArrowUpRight aria-hidden="true" />
+          Download <ArrowUpRight aria-hidden="true" />
         </Link>
       </div>
     </nav>

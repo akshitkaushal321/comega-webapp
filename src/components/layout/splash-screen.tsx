@@ -46,7 +46,7 @@ export function SplashScreen() {
       {/* Centered Brand Lockup — horizontal alignment of purple icon + Comega text */}
       <div className="flex items-center justify-center">
         <Image
-          src="/brand/comega-lockup.png"
+          src="/brand/comega-new-lockup.svg"
           alt="Comega"
           width={180}
           height={56}

@@ -301,7 +301,7 @@ export default function SubjectDetailPage({
   };
 
   if (!isLoaded) {
-    return <div className="py-12 text-center text-[13px] text-[#A1A1AA]">Loading subject…</div>;
+    return <div className="py-12 text-center text-[13px] text-[#A1A1AA] cm-skeleton">Loading subject…</div>;
   }
 
   if (!subject) {
@@ -322,14 +322,15 @@ export default function SubjectDetailPage({
     <div className="space-y-6 pt-1 max-w-4xl mx-auto font-sans">
       <Link
         href="/library"
-        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#A1A1AA] hover:text-[#E5E5E5] transition-colors duration-200 group"
+        style={{ "--i": 0 } as React.CSSProperties}
+        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#A1A1AA] hover:text-[#E5E5E5] transition-colors duration-200 group cm-reveal"
       >
         <ArrowLeft className="w-3.5 h-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
         Back to Library
       </Link>
 
       {/* ── 1. Subject Header ── */}
-      <div className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:border-white/[0.16]">
+      <div style={{ "--i": 1 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:border-white/[0.16] cm-card cm-reveal">
         <div>
           <div className="flex items-center gap-2">
             <span
@@ -354,7 +355,7 @@ export default function SubjectDetailPage({
 
         <Link
           href={`/tutor?subjectId=${encodeURIComponent(subject.id)}`}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 shrink-0 active:scale-95"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 shrink-0 active:scale-95 cm-glow cm-sheen"
         >
           <BotMessageSquare className="w-3.5 h-3.5 text-[#121212]" />
           Study in Tutor
@@ -398,7 +399,7 @@ export default function SubjectDetailPage({
       </div>
 
       {/* ── 3. Content Navigation Tabs ── */}
-      <div className="flex items-center justify-between pt-1">
+      <div style={{ "--i": 2 } as React.CSSProperties} className="flex items-center justify-between pt-1 cm-reveal">
         <SegmentedControl
           value={activeTab}
           onChange={(val) => setActiveTab(val as "all" | "materials" | "notes")}
@@ -413,7 +414,7 @@ export default function SubjectDetailPage({
 
       {/* ── 4. Study Materials List ── */}
       {showMaterials && (
-        <div className="space-y-2.5">
+        <div style={{ "--i": 3 } as React.CSSProperties} className="space-y-2.5 cm-reveal">
           <div className="flex items-center justify-between">
             <h3 className="text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
               Materials ({docs.length})
@@ -423,7 +424,7 @@ export default function SubjectDetailPage({
           <div className="rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
             {docs.length === 0 ? (
               <div className="p-8 text-center space-y-2 animate-fade-in">
-                <UploadCloud className="w-6 h-6 text-[#71717A] mx-auto" />
+                <UploadCloud className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
                 <p className="text-[14px] font-medium text-[#E5E5E5]">No materials uploaded yet</p>
                 <p className="text-[12px] text-[#A1A1AA] max-w-xs mx-auto font-normal">
                   Drop files above or click the upload area to add your first study material.
@@ -475,7 +476,7 @@ export default function SubjectDetailPage({
                           </span>
                           <div className="w-16 bg-white/[0.08] h-1 rounded-full overflow-hidden">
                             <div
-                              className="bg-[#579BFF] h-full transition-all duration-150"
+                              className="bg-[#579BFF] h-full transition-all duration-150 cm-grow"
                               style={{ width: `${uploadState?.progress}%` }}
                             />
                           </div>
@@ -483,7 +484,7 @@ export default function SubjectDetailPage({
                       )}
 
                       {isProcessing && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#579BFF]">
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#579BFF] cm-skeleton">
                           <Loader2 className="w-3 h-3 animate-spin" />
                           <span>Processing…</span>
                         </div>
@@ -554,7 +555,7 @@ export default function SubjectDetailPage({
 
       {/* ── 5. Saved AI Study Notes ── */}
       {showNotes && (
-        <div className="space-y-2.5">
+        <div style={{ "--i": 4 } as React.CSSProperties} className="space-y-2.5 cm-reveal">
           <div className="flex items-center justify-between">
             <h3 className="text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA] flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#579BFF]" />
@@ -564,7 +565,7 @@ export default function SubjectDetailPage({
 
           {notes.length === 0 ? (
             <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-2.5 py-10 animate-fade-in">
-              <BotMessageSquare className="w-7 h-7 text-[#71717A] mx-auto opacity-75" />
+              <BotMessageSquare className="w-7 h-7 text-[#71717A] mx-auto opacity-75 cm-float" />
               <p className="text-[14px] font-medium text-[#E5E5E5]">No notes saved for this subject yet</p>
               <p className="text-[12px] text-[#A1A1AA] max-w-sm mx-auto font-normal leading-relaxed">
                 When learning in AI Tutor, click the Bookmark icon on any response to save key explanations and cheat sheets directly to {subject.title}.
@@ -587,7 +588,7 @@ export default function SubjectDetailPage({
                   <div
                     key={note.id}
                     onClick={() => setSelectedNote(note)}
-                    className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[#282828]/90 shadow-sm ${
+                    className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[#282828]/90 shadow-sm cm-card cm-spot ${
                       isBeingDeleted ? "animate-row-delete" : "animate-filter-item"
                     }`}
                   >

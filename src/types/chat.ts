@@ -1,3 +1,5 @@
+import type { ExternalSource, WebImage } from "./research";
+
 export interface SourceReference {
   id: string;
   messageId: string;
@@ -28,6 +30,12 @@ export interface GeneratedResource {
   content: string;
   pageCount?: number;
   itemCount?: number;
+  /** Short topic labels shown on the resource card. */
+  topics?: string[];
+  /** Difficulty/level label, e.g. "Beginner". */
+  level?: string;
+  /** Estimated reading time in minutes. */
+  readMinutes?: number;
   createdAt: string;
 }
 
@@ -50,6 +58,11 @@ export interface Message {
   role: MessageRole;
   body: string;
   citations?: SourceReference[];
+  sources?: ExternalSource[];
+  /** Real web images shown alongside a visually relevant answer. */
+  images?: WebImage[];
+  /** Normal chat replies render in compact, plain text (no study formatting). */
+  compact?: boolean;
   resources?: GeneratedResource[];
   feedback?: MessageFeedback;
   isSavedAsOutput?: boolean;

@@ -94,6 +94,11 @@ export function TutorChatProvider({ children }: { children: React.ReactNode }) {
     setSelectedCardTitle(null);
     setLastPrompt("");
     setIsTyping(false);
+    // Let the active tutor page cancel its in-flight generation and stop the
+    // URL-sync effect from restoring the previous conversation.
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("comega:new-chat"));
+    }
   }, []);
 
   const loadConversation = useCallback((convId: string, title = "", msgs: Message[] = []) => {

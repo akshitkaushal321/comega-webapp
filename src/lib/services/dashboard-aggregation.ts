@@ -82,7 +82,7 @@ function getEventScore(event: ComegaEvent): number | undefined {
   return event.type === "assessment_completed" && typeof score === "number" && Number.isFinite(score) && score >= 0 && score <= 100 ? score : undefined;
 }
 
-function buildProgress(timeframe: ProgressTimeframe, source: DashboardSourceData, now: Date) {
+export function buildProgress(timeframe: ProgressTimeframe, source: DashboardSourceData, now: Date) {
   const buckets = createBuckets(timeframe, now);
   const rangeStart = buckets[0]?.start.getTime() ?? now.getTime();
   const rangeEnd = now.getTime();
