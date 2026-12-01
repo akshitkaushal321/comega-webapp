@@ -14,6 +14,7 @@ import {
 } from "../ai/resource-parser.ts";
 import { languageGuidance } from "../ai/nlp.ts";
 import { buildComegaSystemPrompt } from "../ai/system-prompt.ts";
+import { isCodingQuery } from "./planner.ts";
 import type {
   IntelligenceSystem,
   SISMGenerationEnvelope,
@@ -59,14 +60,21 @@ export function createIntelligenceSystem(): IntelligenceSystem {
     }) {
       const subjectTitle = request.subjectContext?.subjectTitle;
       const documentTitles = request.subjectContext?.files.map((file) => file.name);
+      const hasLocalEvidence = evidence.evidence.some((item) => item.kind === "local");
+      const codingQuery = analysis.requestKind !== "conversation" && isCodingQuery(analysis.resolvedQuestion);
+      const now = new Date();
+      const runtimeDate = now.toISOString().slice(0, 10);
+      const runtimeYear = now.getUTCFullYear();
 
       const systemInstruction = [
         buildComegaSystemPrompt({
           subjectTitle,
           studentName: "Student",
           documentTitles,
-          documentContent: context.subjectExcerpt || undefined,
+          // Avoid duplicating local notes when evidenceBlock already carries STUDENT NOTES.
+          documentContent: hasLocalEvidence ? undefined : context.subjectExcerpt || undefined,
         }),
+        `CURRENT RUNTIME DATE: ${runtimeDate} (Year ${runtimeYear}). Use the retrieved ${runtimeYear} evidence above directly; never default to a 2024 cutoff.`,
         languageGuidance({
           language: analysis.language,
           tone: analysis.tone,
@@ -85,10 +93,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
           ? `STUDENT DATA (real app numbers):\n${context.studentSnapshot}`
           : "",
         context.messages.length
-          ? `RECENT CONVERSATION — this is what you already discussed with the student. Build on it, keep terminology consistent, and never repeat information they already have:\n${context.messages
-              .slice(-8)
-              .map((turn) => `${turn.role === "user" ? "Student" : "Comega"}: ${turn.content.slice(0, 700)}`)
-              .join("\n")}`
+          ? "CONVERSATION CONTINUITY: Build directly on the prior turns in the message history, keep terminology consistent, and do not repeat explanations the student already received."
           : "",
         evidenceBlock(evidence),
         memory.consentedFacts.length
@@ -100,6 +105,24 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         `REQUEST COMPLEXITY: ${analysis.complexity || "moderate"}. Target depth: ${analysis.responseDepth || "balanced"}.`,
         plan.subQuestions?.length
           ? `MULTI-STEP: This question needs several reasoning steps. Answer each sub-question in the order listed, reusing earlier answers instead of repeating them.\n${plan.subQuestions.map((subQuestion, index) => `${index + 1}. ${subQuestion}`).join("\n")}`
+          : "",
+        analysis.intent === "calculation" || plan.formatFlags.math
+          ? "VERIFICATION: Show each intermediate calculation step clearly and double-check arithmetic and units before stating the final result."
+          : "",
+        codingQuery
+          ? "CODE QUALITY: Provide clean, properly indented, runnable code in fenced blocks with an explicit language tag, followed by a concise walkthrough and key edge cases."
+          : "",
+        analysis.routeClass === "DEEP_COMPARATIVE_ANALYSIS" || analysis.routeClass === "FACT_CHECK"
+          ? [
+              "STRATEGIC SYNTHESIS PROTOCOL (enforce all 4 stages):",
+              "1. Baseline Decomposition: Compare all entities across identical dimensions in a structured Markdown table.",
+              "2. Announced vs. Deployed Skepticism: Explicitly separate headline budgets, targets, and announcements from verified operational reality.",
+              "3. Root-Cause Bottleneck Analysis: Identify structural constraints rather than listing surface symptoms.",
+              "4. Epistemic Tagging: Label key claims inline as [Verified Fact], [Estimate], or [Strategic Judgment], cite retrieved sources with [n], and include explicit counterarguments.",
+            ].join("\n")
+          : "",
+        evidence.missingEntities?.length || evidence.degraded
+          ? `EVIDENCE GAPS (${evidence.degraded ?? "partial_coverage"}${evidence.missingEntities?.length ? `; missing: ${evidence.missingEntities.join(", ")}` : ""}): Never invent illustrative or placeholder numbers. Include a concise "What we know vs. What we don't know" block for any unverified sub-query.`
           : "",
         plan.formatFlags.images
           ? images?.images?.length

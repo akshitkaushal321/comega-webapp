@@ -8,10 +8,16 @@ import {
   BookmarkPlus,
   ThumbsUp,
   ThumbsDown,
+  FileDown,
 } from "lucide-react";
 import { Message } from "@/types";
 import { VoiceSpeakerButton } from "./voice-speaker-button";
 import { stripChartBlocks } from "@/lib/ai/chart-parser";
+import {
+  copyAsPlainText,
+  downloadAsTxtFile,
+  toPlainTextForClipboard,
+} from "@/lib/tutor/export-text";
 
 interface MessageActionsProps {
   message: Message;
@@ -31,21 +37,19 @@ export const MessageActions = memo(function MessageActions({
   const [feedback, setFeedback] = useState<"helpful" | "unhelpful" | null>(null);
 
   const handleCopy = async () => {
+    const plain = toPlainTextForClipboard(message.body);
     try {
-      await navigator.clipboard.writeText(stripChartBlocks(message.body));
+      await copyAsPlainText(plain);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback if clipboard API is restricted
-      const textarea = document.createElement("textarea");
-      textarea.value = stripChartBlocks(message.body);
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand("copy");
-      document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      // Ignore if clipboard access is blocked
     }
+  };
+
+  const handleDownloadTxt = () => {
+    const plain = toPlainTextForClipboard(message.body);
+    downloadAsTxtFile(plain, `comega-${message.id.slice(0, 12)}.txt`);
   };
 
   const handleRegenerateClick = () => {
@@ -64,8 +68,8 @@ export const MessageActions = memo(function MessageActions({
       <button
         onClick={handleCopy}
         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-all duration-150 active:scale-[0.92]"
-        title="Copy response"
-        aria-label="Copy response"
+        title="Copy plain text"
+        aria-label="Copy plain text"
       >
         <span className="inline-flex items-center justify-center">
           {copied ? (
@@ -80,6 +84,16 @@ export const MessageActions = memo(function MessageActions({
             </>
           )}
         </span>
+      </button>
+
+      {/* 2b. Download as .txt file */}
+      <button
+        onClick={handleDownloadTxt}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-all duration-150 active:scale-[0.92]"
+        title="Download as .txt file"
+        aria-label="Download response as .txt file"
+      >
+        <FileDown className="h-4 w-4 text-white" />
       </button>
 
       {/* 3. Regenerate Action with Subtle Loading/Spin Transition */}

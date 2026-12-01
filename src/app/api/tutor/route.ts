@@ -18,13 +18,14 @@ import { isSubjectContextRelevant, selectRelevantHistoryWithReason, topicsOverla
 import { normaliseHistory } from "@/lib/ai/history-normalizer";
 import { cpie } from "@/lib/cpie";
 import { EFFORT_PROFILES, resolveEffort } from "@/lib/ai/effort";
-import { researchExternal } from "@/lib/ai/external-search";
+import { researchExternal, shouldTriggerExternalResearch } from "@/lib/ai/external-search";
 import { analyseQuestion, classifyRequestKind, languageGuidance } from "@/lib/ai/nlp";
 import { sanitizeChartsInResponse } from "@/lib/ai/chart-parser";
 import type { ComegaEvent, CpieUserContext } from "@/types/backend";
 import type { Message } from "@/types";
-import { createProviderGateway, createSISMOrchestrator } from "@/lib/sism";
-import type { KnowledgeSystem, SISMRequest } from "@/types/sism";
+import { createKnowledgeSystem, createProviderGateway, createSISMOrchestrator } from "@/lib/sism";
+import { decomposeQuery } from "@/lib/sism/query-decomposer";
+import type { SISMRequest } from "@/types/sism";
 
 const STREAM_HEADERS = {
   "Content-Type": "text/event-stream; charset=utf-8",
@@ -319,9 +320,25 @@ export async function POST(req: Request) {
   if (!subjectTitle && incomingSubjectCtx?.subjectTitle) {
     subjectTitle = incomingSubjectCtx.subjectTitle;
   }
-  // Web RAG is reserved for research / analysis / study / knowledge questions.
-  // Casual conversation, greetings and identity questions stay internal-only.
-  const research = parsed.data.useExternalResearch && requestKind === "research"
+  // Web RAG is gated deterministically by intent/freshness so static syllabus
+  // questions stay on internal hybrid RAG while current/post-cutoff queries
+  // trigger external research.
+  const externalResearchAllowed = shouldTriggerExternalResearch({
+    useExternalResearch: parsed.data.useExternalResearch,
+    requestKind,
+    intent: analysis.intent,
+    question: message,
+  });
+  const decomposition = externalResearchAllowed
+    ? decomposeQuery({
+        question: analysis.resolvedQuestion || message,
+        intent: analysis.intent,
+        keyphrases: analysis.keyphrases,
+        subjectTitle: subjectTitle || "",
+      })
+    : null;
+  const preflightQueries = decomposition?.subQueries.map((sq) => sq.query);
+  const research = externalResearchAllowed
     ? await researchExternal({
         question: message,
         subjectTitle: subjectTitle || "",
@@ -329,6 +346,7 @@ export async function POST(req: Request) {
         effort: resolveEffort(parsed.data.reasoningEffort),
         recentQuestions,
         analysis,
+        queries: preflightQueries,
       })
     : null;
   const sources = research?.sources ?? [];
@@ -421,22 +439,10 @@ ${generationEffort.promptGuidance}`;
   // provider contract carries text messages only. Set COMEGA_SISM_ENABLED=false
   // to fall back to the legacy orchestration entirely.
   if (!useGemini && stream && process.env.COMEGA_SISM_ENABLED !== "false") {
-    const sismKnowledge: KnowledgeSystem = {
-      retrieve: async () => ({
-        evidence: documentContent?.trim()
-          ? [{
-              id: "local-1",
-              kind: "local" as const,
-              title: documentTitles?.[0] || subjectTitle || "Student notes",
-              text: documentContent.slice(0, generationEffort.documentCharBudget),
-              sourceId: "local-1",
-              page: 1,
-              score: 1,
-            }]
-          : [],
-        sources,
-      }),
-    };
+    const sismKnowledge = createKnowledgeSystem({
+      initialSources: sources,
+      initialQueries: preflightQueries,
+    });
     const sismRequest: SISMRequest = {
       requestId: timingId,
       userId: authenticatedUserId,
@@ -458,8 +464,9 @@ ${generationEffort.promptGuidance}`;
       studentData: userDataSnapshot,
       effort: resolveEffort(parsed.data.reasoningEffort),
       responseLanguage: parsed.data.responseLanguage,
-      // Research already ran above; reuse its sources instead of searching twice.
-      allowExternalResearch: false,
+      // Keep tutor SISM internal-only by default; external search runs only
+      // when the deterministic freshness/intent gate above enabled it.
+      allowExternalResearch: externalResearchAllowed,
       // Image lookup is a separate stage and must not be blocked by that flag.
       allowWebImages: parsed.data.useExternalResearch,
       systemContext: `${identityContext}${learningContext}${conversationGuidance}`,

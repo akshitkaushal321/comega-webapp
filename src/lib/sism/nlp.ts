@@ -11,10 +11,11 @@ import type {
   SISMHistoryEntry,
   SISMRequestKind,
   SISMScript,
-} from "@/types/sism";
-import type { QueryAnalysis } from "@/types/research";
-import type { ReasoningEffort } from "@/lib/ai/effort";
-import { analyseQuestion, classifyRequestKind } from "@/lib/ai/nlp";
+} from "../../types/sism.ts";
+import type { QueryAnalysis } from "../../types/research.ts";
+import type { ReasoningEffort } from "../ai/effort.ts";
+import { analyseQuestion, classifyRequestKind } from "../ai/nlp.ts";
+import { decomposeQuery } from "./query-decomposer.ts";
 
 function toScript(language: SISMAnalysis["language"], text: string): SISMScript {
   return language === "hi" || /\p{Script=Devanagari}/u.test(text) ? "devanagari" : "latin";
@@ -42,6 +43,12 @@ export function createNLPSystem(): NLPSystem {
       const confidence = confidenceFor(base);
       const requestKind: SISMRequestKind = classifyRequestKind(query, base);
       const ambiguity = confidence < 0.6 || Boolean(base.ambiguousFollowUp);
+      const decomposition = decomposeQuery({
+        question: base.resolvedQuestion || query,
+        intent: base.intent,
+        keyphrases: base.keyphrases,
+        subjectTitle,
+      });
 
       return {
         ...base,
@@ -50,6 +57,8 @@ export function createNLPSystem(): NLPSystem {
         requestKind,
         ambiguity,
         confidence,
+        routeClass: decomposition.routeClass,
+        decomposedSubQueries: decomposition.subQueries,
         degraded: ambiguity ? "low_confidence_analysis" : undefined,
       };
     },

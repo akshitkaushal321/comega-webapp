@@ -8,19 +8,19 @@
  * connected to /api/tutor. The existing route remains authoritative.
  */
 
-import { DEFAULT_SISM_CONFIG } from "./config";
-import { createImageRetrievalSystem } from "./image-search";
-import { classifyImagePermission } from "./image-permission";
-import { createRateLimiter } from "./limits";
-import { isVisuallyRelevant } from "./visual-relevance";
-import { createContextAwarenessSystem } from "./context";
-import { createIntelligenceSystem } from "./intelligence";
-import { createKnowledgeSystem } from "./knowledge";
-import { createMemorySystem } from "./memory";
-import { createNLPSystem } from "./nlp";
-import { createPersonalityAdaptationSystem } from "./personality";
-import { createResponseArchitectureSystem } from "./planner";
-import { createValidatorSystem } from "./validator";
+import { DEFAULT_SISM_CONFIG } from "./config.ts";
+import { createImageRetrievalSystem } from "./image-search.ts";
+import { classifyImagePermission } from "./image-permission.ts";
+import { createRateLimiter } from "./limits.ts";
+import { isVisuallyRelevant } from "./visual-relevance.ts";
+import { createContextAwarenessSystem } from "./context.ts";
+import { createIntelligenceSystem } from "./intelligence.ts";
+import { createKnowledgeSystem } from "./knowledge.ts";
+import { createMemorySystem } from "./memory.ts";
+import { createNLPSystem } from "./nlp.ts";
+import { createPersonalityAdaptationSystem } from "./personality.ts";
+import { createResponseArchitectureSystem } from "./planner.ts";
+import { createValidatorSystem } from "./validator.ts";
 import type {
   ContextAwarenessSystem,
   IntelligenceSystem,
@@ -43,6 +43,9 @@ import type {
   SISMImageBundle,
   SISMCache,
   SISMRateLimiter,
+  SISMDegradationReason,
+  SISMRetrievalMode,
+  SISMTurnTelemetry,
   ValidatorSystem,
 } from "@/types/sism";
 
@@ -61,6 +64,7 @@ export interface SISMOrchestratorDependencies {
   config?: SISMConfig;
   cache?: SISMCache<SISMEvidenceBundle>;
   limiter?: SISMRateLimiter;
+  onTelemetry?: (telemetry: SISMTurnTelemetry) => void;
 }
 
 function fallbackAnalysis(request: SISMRequest): SISMAnalysis {
@@ -217,6 +221,7 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
         count: imageCount,
       });
 
+      const retrievalStartedAt = performance.now();
       const [contextResult, memoryResult, knowledgeResult, imageResult] = await Promise.allSettled([
         Promise.resolve().then(() =>
           contextSystem.build({ request, analysis, budgetChars: historyBudget })
@@ -248,6 +253,7 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
       const evidence =
         knowledgeResult.status === "fulfilled" ? knowledgeResult.value : fallbackKnowledge();
       const images = imageResult.status === "fulfilled" ? imageResult.value : fallbackImages();
+      const retrievalLatencyMs = Math.round(performance.now() - retrievalStartedAt);
 
       trace("context", runStartedAt, requestId, { reason: workingContext.traceReason });
       trace("memory", runStartedAt, requestId, { degraded: memorySnapshot.degraded });
@@ -284,7 +290,14 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
       trace("personality", runStartedAt, requestId, { tone: style.tone });
 
       // 4 · Exactly one generation call through the injected gateway.
+      const validationContext =
+        workingContext.degraded || !evidence.degraded
+          ? workingContext
+          : { ...workingContext, degraded: evidence.degraded };
       let receivedDone = false;
+      let unsupportedSentenceCount = 0;
+      let ungroundedClaimStripped = false;
+      let outputChars = 0;
       const generateStartedAt = performance.now();
       try {
         const stream = intelligence.generate({
@@ -300,14 +313,28 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
         });
 
         for await (const event of stream) {
-          if (event.type === "done") {
+          if (event.type === "token") {
+            outputChars += event.text.length;
+            yield event;
+          } else if (event.type === "done") {
             receivedDone = true;
-            const validation = validator.validate(event.envelope, workingContext);
+            outputChars = Math.max(outputChars, event.envelope.body.length);
+            const validation = validator.validate(event.envelope, validationContext);
+            unsupportedSentenceCount = validation.grounding?.unsupportedCount ?? 0;
+            ungroundedClaimStripped = validation.violations.some((v) =>
+              v.detail.includes("Downgraded")
+            );
             if (!validation.ok && validation.sanitized) {
               trace("validate_output", runStartedAt, requestId, {
                 violations: validation.violations.length,
+                groundingConfidence: validation.grounding?.confidence,
               });
               yield { type: "done", envelope: validation.sanitized };
+            } else if (validation.grounding) {
+              yield {
+                type: "done",
+                envelope: { ...event.envelope, grounding: validation.grounding },
+              };
             } else {
               yield event;
             }
@@ -321,6 +348,56 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
         console.error("[sism] generation failed:", message);
         yield { type: "error", error: message, retryable: true };
       }
+
+      const llmLatencyMs = Math.round(performance.now() - generateStartedAt);
+      const totalLatencyMs = Math.round(performance.now() - runStartedAt);
+      const hasLocal = evidence.evidence.some((item) => item.kind === "local");
+      const hasWeb = evidence.sources.length > 0 || evidence.evidence.some((item) => item.kind === "web");
+      const retrievalMode: SISMRetrievalMode =
+        hasLocal && hasWeb ? "hybrid+web" : hasWeb ? "external_web" : "internal_hybrid";
+      const degradedReasons = [
+        ...new Set(
+          [
+            analysis.degraded,
+            workingContext.degraded,
+            memorySnapshot.degraded,
+            evidence.degraded,
+            images.degraded,
+            ungroundedClaimStripped ? ("ungrounded_claim_stripped" as const) : undefined,
+          ].filter((r): r is SISMDegradationReason => Boolean(r))
+        ),
+      ];
+      const inputChars =
+        request.message.length +
+        workingContext.charBudgetUsed +
+        evidence.evidence.reduce((sum, item) => sum + item.text.length, 0);
+      const estimatedTokenCostUsd =
+        Math.round(((inputChars / 4) * 0.00000035 + (outputChars / 4) * 0.0000014) * 1_000_000) /
+        1_000_000;
+
+      const telemetry: SISMTurnTelemetry = {
+        requestId,
+        intent_route: analysis.routeClass ?? "SIMPLE_EXPLAINER",
+        sub_queries_count: analysis.decomposedSubQueries?.length ?? analysis.queries.length,
+        retrieval_mode: retrievalMode,
+        retry_triggered: Boolean(evidence.retryTriggered),
+        degraded_reasons: degradedReasons,
+        tier1_source_ratio: evidence.tier1SourceRatio ?? 0,
+        unsupported_sentence_count: unsupportedSentenceCount,
+        retrieval_latency_ms: retrievalLatencyMs,
+        llm_latency_ms: llmLatencyMs,
+        total_latency_ms: totalLatencyMs,
+        estimated_token_cost_usd: estimatedTokenCostUsd,
+        allowExternalResearch: request.allowExternalResearch,
+        externalSearchQueries: evidence.searchQueries ?? [],
+        externalChunksCount: evidence.sources.length,
+        topExternalSources: evidence.sources.slice(0, 3).map((s) => ({
+          url: s.url,
+          snippet: s.snippet.slice(0, 220),
+        })),
+      };
+      console.info("[sism_trace]", JSON.stringify(telemetry));
+      deps.onTelemetry?.(telemetry);
 
       if (!receivedDone) {
         trace("persist", runStartedAt, requestId, { outcome: "incomplete" });

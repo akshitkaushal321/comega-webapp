@@ -8,27 +8,79 @@
 import type { ContextAwarenessSystem, SISMDegradationReason } from "../../types/sism";
 import { selectRelevantHistoryWithReason } from "../ai/conversation-context.ts";
 
+interface ScoredParagraph {
+  text: string;
+  order: number;
+  score: number;
+}
+
+const STRUCTURAL_SIGNAL = /^#{1,4}\s|\b(definition|theorem|formula|equation|law|principle|example|summary)\b|[:=]/i;
+
+function scoreParagraph(paragraph: string, terms: string[]): number {
+  const lower = paragraph.toLowerCase();
+  let score = 0;
+  for (const term of terms) {
+    if (term.length < 2) continue;
+    if (lower.includes(term)) score += 3;
+  }
+  if (score > 0 && STRUCTURAL_SIGNAL.test(paragraph)) {
+    score += 2;
+  }
+  return score;
+}
+
 function compressSubjectExcerpt(
   files: Array<{ content?: string }>,
   budgetChars: number,
-  entities: string[]
+  entities: string[],
+  resolvedQuestion = ""
 ): string {
-  const kept: string[] = [];
-  let used = 0;
+  if (budgetChars <= 0) return "";
+
+  const terms = [
+    ...new Set([
+      ...entities.map((e) => e.toLowerCase()),
+      ...(resolvedQuestion.toLowerCase().match(/[a-z0-9\p{Script=Devanagari}]{3,}/gu) ?? []),
+    ]),
+  ].slice(0, 14);
+
+  const candidates: ScoredParagraph[] = [];
+  let order = 0;
   for (const file of files) {
     const content = file.content?.trim();
     if (!content) continue;
     for (const paragraph of content.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean)) {
-      const relevant = entities.some((entity) => paragraph.toLowerCase().includes(entity.toLowerCase()));
-      if (!relevant && used > budgetChars * 0.5) continue;
-      if (used + paragraph.length > budgetChars && kept.length) break;
-      kept.push(paragraph);
-      used += paragraph.length + 2;
-      if (used >= budgetChars) break;
+      candidates.push({
+        text: paragraph,
+        order: order++,
+        score: scoreParagraph(paragraph, terms),
+      });
     }
+  }
+
+  if (!candidates.length) return "";
+
+  // Pick highest-relevance paragraphs first within budget, then restore
+  // original document order so definitions and examples stay coherent.
+  const ranked = [...candidates].sort((a, b) => b.score - a.score || a.order - b.order);
+  const selected: ScoredParagraph[] = [];
+  let used = 0;
+
+  for (const item of ranked) {
+    const addition = item.text.length + (selected.length ? 2 : 0);
+    if (used + addition > budgetChars) {
+      if (selected.length === 0) {
+        selected.push({ ...item, text: item.text.slice(0, budgetChars) });
+      }
+      continue;
+    }
+    selected.push(item);
+    used += addition;
     if (used >= budgetChars) break;
   }
-  return kept.join("\n\n");
+
+  selected.sort((a, b) => a.order - b.order);
+  return selected.map((item) => item.text).join("\n\n");
 }
 
 export function createContextAwarenessSystem(): ContextAwarenessSystem {
@@ -57,7 +109,8 @@ export function createContextAwarenessSystem(): ContextAwarenessSystem {
       const subjectExcerpt = compressSubjectExcerpt(
         request.subjectContext?.files ?? [],
         Math.max(0, budgetChars - selection.messages.reduce((sum, entry) => sum + entry.content.length, 0)),
-        entities
+        entities,
+        analysis.resolvedQuestion
       );
 
       const studentSnapshot = request.studentData?.trim() || "";

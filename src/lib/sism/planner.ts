@@ -31,13 +31,28 @@ const DEPTH_BY_EFFORT: Record<ReasoningEffort, SISMResponsePlan["depth"]> = {
   high: "thorough",
 };
 
+const CODING_QUERY_PATTERN =
+  /\b(code|program|function|script|algorithm|implement|debug|fix\s+(?:this|the)\s+(?:bug|error|code)|sql|query|python|javascript|typescript|c\+\+|java|rust|golang|recursion|linked\s+list|binary\s+tree)\b/i;
+
+export function isCodingQuery(question: string): boolean {
+  return CODING_QUERY_PATTERN.test(question);
+}
+
 export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
   return {
     plan({ analysis, evidence, effort, imagePermission }) {
+      const coding = analysis.requestKind !== "conversation" && isCodingQuery(analysis.resolvedQuestion);
+      const isDeepAnalysis =
+        analysis.routeClass === "DEEP_COMPARATIVE_ANALYSIS" ||
+        analysis.routeClass === "FACT_CHECK";
       const sections: SISMPlanSection[] =
         analysis.requestKind === "conversation"
           ? ["direct_answer", "summary"]
-          : SECTIONS_BY_INTENT[analysis.intent] || SECTIONS_BY_INTENT.general;
+          : isDeepAnalysis
+            ? ["direct_answer", "comparison", "reasoning", "mistakes", "summary"]
+            : coding && analysis.intent === "general"
+              ? ["direct_answer", "example", "mistakes", "summary"]
+              : SECTIONS_BY_INTENT[analysis.intent] || SECTIONS_BY_INTENT.general;
 
       void evidence; // Evidence affects prompt content, not deterministic structure.
 
@@ -71,7 +86,7 @@ export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
       return {
         sections: [...sections],
         formatFlags: {
-          table: analysis.intent === "comparison",
+          table: analysis.intent === "comparison" || analysis.routeClass === "DEEP_COMPARATIVE_ANALYSIS",
           chart: false,
           resource: false,
           math: analysis.intent === "calculation",

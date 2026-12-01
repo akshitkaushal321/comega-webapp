@@ -3,8 +3,10 @@
 import { memo, useState } from "react";
 import { Sparkles, FileText, AlertCircle, RotateCcw, Copy, Pencil } from "lucide-react";
 import { Message, GeneratedResource } from "@/types";
+import type { KnowledgeCard } from "@/lib/ai/knowledge-cards";
 import { MarkdownRenderer } from "./markdown-renderer";
 import { ResourceCard } from "./resource-card";
+import { KnowledgeCardsPanel } from "./knowledge-cards-panel";
 import { MessageActions } from "./message-actions";
 import { isResourceSaved } from "@/lib/library-service";
 import { SourceReferences } from "./source-references";
@@ -18,11 +20,14 @@ interface ChatMessageItemProps {
   onSaveMessage?: (msg: Message) => void;
   onPreviewResource?: (resource: GeneratedResource) => void;
   onSaveResource?: (resource: GeneratedResource) => void;
+  knowledgeCards?: KnowledgeCard[];
+  onOpenKnowledgeCard?: (query: string) => void;
   onRegenerate?: () => void;
   onRetry?: () => void;
   onCopyMessage?: (msg: Message) => void;
   onEditMessage?: (msg: Message) => void;
   isStreaming?: boolean;
+  onOpenRunner?: (code: string, language: string) => void;
 }
 
 export const ChatMessageItem = memo(function ChatMessageItem({
@@ -32,11 +37,14 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onSaveMessage,
   onPreviewResource,
   onSaveResource,
+  knowledgeCards,
+  onOpenKnowledgeCard,
   onRegenerate,
   onRetry,
   onCopyMessage,
   onEditMessage,
   isStreaming = false,
+  onOpenRunner,
 }: ChatMessageItemProps) {
   const isUser = msg.role === "user";
   const [showUserActions, setShowUserActions] = useState(false);
@@ -156,7 +164,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             {/* Rich formatted response, fading in as the indicator fades out. */}
             {msg.body && (
               <div className="animate-fade-in">
-                <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} />
+                <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} onOpenRunner={onOpenRunner} />
               </div>
             )}
 
@@ -204,6 +212,15 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   />
                 ))}
               </div>
+            )}
+
+            {/* Inline "go deeper" cards on narrow screens; desktop uses the
+                right-side panel rendered by the tutor page. */}
+            {!isStreaming && knowledgeCards && knowledgeCards.length > 0 && onOpenKnowledgeCard && (
+              <KnowledgeCardsPanel
+                cards={knowledgeCards}
+                onOpenCard={onOpenKnowledgeCard}
+              />
             )}
 
             {/* Action Toolbar */}

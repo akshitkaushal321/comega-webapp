@@ -1,6 +1,27 @@
 import type { RAGContext, RAGSearchQuery, SimilaritySearchResult } from "./types.ts";
 import { generateTextEmbedding } from "./embeddings.ts";
 
+export interface HybridRRFOptions {
+  k?: number;
+  semanticWeight?: number;
+  fullTextWeight?: number;
+  limit?: number;
+}
+
+interface HybridCandidateRow {
+  id: string;
+  document_id: string;
+  document_title?: string;
+  content: string;
+  page_number?: number;
+  section_heading?: string;
+  similarity?: number;
+  fts_rank?: number;
+  vector_rank?: number | null;
+  fts_rank_pos?: number | null;
+  rrf_score?: number;
+}
+
 /** Keyword-overlap strength between query and chunk content. */
 export function keywordOverlap(query: string, content: string): number {
   const terms = query.toLowerCase().split(/[^a-z0-9]+/).filter((term) => term.length > 2);
@@ -8,6 +29,113 @@ export function keywordOverlap(query: string, content: string): number {
   const haystack = content.toLowerCase();
   const matched = terms.filter((term) => haystack.includes(term)).length;
   return matched / terms.length;
+}
+
+/**
+ * Deterministic Reciprocal Rank Fusion (RRF) over separate semantic and
+ * full-text candidate rankings: `w_s / (k + rank_s) + w_f / (k + rank_f)`.
+ */
+export function computeReciprocalRankFusion(
+  semanticRanked: SimilaritySearchResult[],
+  ftsRanked: SimilaritySearchResult[],
+  options: HybridRRFOptions = {}
+): SimilaritySearchResult[] {
+  const k = options.k ?? 60;
+  const semanticWeight = options.semanticWeight ?? 1.0;
+  const fullTextWeight = options.fullTextWeight ?? 1.0;
+  const limit = options.limit ?? 8;
+
+  const byId = new Map<string, SimilaritySearchResult>();
+
+  semanticRanked.forEach((chunk, idx) => {
+    const rank = idx + 1;
+    const prev = byId.get(chunk.chunkId);
+    const rrfDelta = semanticWeight / (k + rank);
+    byId.set(chunk.chunkId, {
+      ...(prev ?? chunk),
+      similarity: chunk.similarity,
+      vectorRank: rank,
+      rrfScore: (prev?.rrfScore ?? 0) + rrfDelta,
+    });
+  });
+
+  ftsRanked.forEach((chunk, idx) => {
+    const rank = idx + 1;
+    const prev = byId.get(chunk.chunkId);
+    const rrfDelta = fullTextWeight / (k + rank);
+    byId.set(chunk.chunkId, {
+      ...(prev ?? chunk),
+      ftsRank: chunk.ftsRank ?? chunk.similarity,
+      ftsRankPos: rank,
+      rrfScore: (prev?.rrfScore ?? 0) + rrfDelta,
+    });
+  });
+
+  return [...byId.values()]
+    .sort((a, b) => (b.rrfScore ?? 0) - (a.rrfScore ?? 0) || b.similarity - a.similarity)
+    .slice(0, limit);
+}
+
+/**
+ * Deterministic multi-signal post-reranking for hybrid search results:
+ * - RRF base score (or normalized cosine similarity)
+ * - Exact uppercase acronym & entity match boost
+ * - Section-heading overlap boost
+ * - Recency decay when a stale year (< currentYear - 5) is dominant
+ * - Content prefix deduplication
+ */
+export function postRerankHybridChunks(
+  chunks: SimilaritySearchResult[],
+  query: string,
+  limit: number,
+  options: { entities?: string[]; now?: Date } = {}
+): SimilaritySearchResult[] {
+  const acronyms = query.match(/\b[A-Z]{2,}[A-Z0-9-]*\b/g) ?? [];
+  const entities = options.entities ?? [];
+  const currentYear = (options.now ?? new Date()).getUTCFullYear();
+  const seenContent = new Set<string>();
+
+  const scored = chunks
+    .map((chunk) => {
+      const base = chunk.rrfScore ?? chunk.similarity * 0.03;
+      const overlap = keywordOverlap(query, chunk.content);
+      const headingBonus =
+        chunk.sectionHeading && keywordOverlap(query, chunk.sectionHeading) > 0 ? 0.004 : 0;
+      const acronymBonus = acronyms.some((acr) => chunk.content.includes(acr)) ? 0.005 : 0;
+      const entityBonus =
+        entities.length > 0
+          ? (entities.filter((ent) => chunk.content.toLowerCase().includes(ent.toLowerCase())).length /
+              entities.length) *
+            0.006
+          : 0;
+      const authorityBonus =
+        /\b(official|syllabus|lecture|specification|chapter|module)\b/i.test(chunk.documentTitle)
+          ? 0.002
+          : 0;
+
+      // Mild recency decay only if the chunk explicitly anchors an old year without recent years
+      const years = (chunk.content.match(/\b(19\d{2}|20\d{2})\b/g) ?? []).map(Number);
+      const maxYear = years.length ? Math.max(...years) : currentYear;
+      const recencyDecay = maxYear < currentYear - 5 ? -0.002 : 0;
+
+      return {
+        chunk,
+        finalScore:
+          base + overlap * 0.01 + headingBonus + acronymBonus + entityBonus + authorityBonus + recencyDecay,
+      };
+    })
+    .sort((a, b) => b.finalScore - a.finalScore);
+
+  const deduped: SimilaritySearchResult[] = [];
+  for (const entry of scored) {
+    const fingerprint = entry.chunk.content.toLowerCase().replace(/\s+/g, " ").slice(0, 140);
+    if (seenContent.has(fingerprint)) continue;
+    seenContent.add(fingerprint);
+    deduped.push(entry.chunk);
+    if (deduped.length >= limit) break;
+  }
+
+  return deduped;
 }
 
 /**
@@ -49,44 +177,48 @@ export function rerankChunks(
 }
 
 /**
- * Interface for Supabase pgvector retrieval.
- * When Supabase environment variables are provided, this executes
- * `match_document_chunks` RPC via cosine similarity search.
+ * Interface for Supabase hybrid retrieval (`match_chunks_hybrid` RRF RPC)
+ * with graceful fallback to legacy `match_document_chunks`.
  */
 export async function retrieveRelevantChunks(
   params: RAGSearchQuery
 ): Promise<RAGContext> {
-  const { query, limit = 4, similarityThreshold = 0.65 } = params;
-  const candidateLimit = Math.max(limit, 6);
+  const { query, limit = 6, similarityThreshold = 0.65 } = params;
+  const candidateLimit = Math.max(limit * 3, 20);
 
-  // 1. Generate query embedding
+  // 1. Generate query embedding (may be null if GEMINI_API_KEY is unset; FTS still works)
   const queryEmbedding = await generateTextEmbedding(query);
 
   const matchedChunks: SimilaritySearchResult[] = [];
+  let usedHybridRpc = false;
 
-  // 2. Query Supabase pgvector table if configured
+  // 2. Query Supabase hybrid RPC if configured
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (supabaseUrl && supabaseKey && queryEmbedding) {
+  if (supabaseUrl && supabaseKey) {
+    const headers = {
+      "Content-Type": "application/json",
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+    };
+
     try {
-      const res = await fetch(`${supabaseUrl}/rest/v1/rpc/match_document_chunks`, {
+      const hybridRes = await fetch(`${supabaseUrl}/rest/v1/rpc/match_chunks_hybrid`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: supabaseKey,
-          Authorization: `Bearer ${supabaseKey}`,
-        },
+        headers,
         body: JSON.stringify({
+          query_text: query,
           query_embedding: queryEmbedding,
-          match_threshold: similarityThreshold,
-          match_count: candidateLimit,
           p_subject_id: params.subjectId,
+          match_count: candidateLimit,
+          rrf_k: 60,
         }),
       });
 
-      if (res.ok) {
-        const rows = await res.json();
+      if (hybridRes.ok) {
+        usedHybridRpc = true;
+        const rows = (await hybridRes.json()) as HybridCandidateRow[];
         for (const row of rows) {
           matchedChunks.push({
             chunkId: row.id,
@@ -94,17 +226,51 @@ export async function retrieveRelevantChunks(
             documentTitle: row.document_title || "Course Material",
             content: row.content,
             pageNumber: row.page_number || 1,
-            similarity: row.similarity,
+            sectionHeading: row.section_heading,
+            similarity: row.similarity ?? 0,
+            ftsRank: row.fts_rank ?? 0,
+            vectorRank: row.vector_rank ?? undefined,
+            ftsRankPos: row.fts_rank_pos ?? undefined,
+            rrfScore: row.rrf_score ?? 0,
           });
+        }
+      } else if (queryEmbedding) {
+        // Graceful fallback to legacy pgvector-only RPC if hybrid migration isn't applied yet
+        const legacyRes = await fetch(`${supabaseUrl}/rest/v1/rpc/match_document_chunks`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            query_embedding: queryEmbedding,
+            match_threshold: similarityThreshold,
+            match_count: candidateLimit,
+            p_subject_id: params.subjectId,
+          }),
+        });
+
+        if (legacyRes.ok) {
+          const rows = (await legacyRes.json()) as HybridCandidateRow[];
+          for (const row of rows) {
+            matchedChunks.push({
+              chunkId: row.id,
+              documentId: row.document_id,
+              documentTitle: row.document_title || "Course Material",
+              content: row.content,
+              pageNumber: row.page_number || 1,
+              similarity: row.similarity ?? 0,
+            });
+          }
         }
       }
     } catch (err) {
-      console.warn("Supabase pgvector query failed:", err);
+      console.warn("Supabase hybrid query failed:", err);
     }
   }
 
-  // 3. Format citations and context string
-  const finalChunks = rerankChunks(matchedChunks, query, limit, similarityThreshold);
+  // 3. Post-rerank & deduplicate
+  const finalChunks = usedHybridRpc
+    ? postRerankHybridChunks(matchedChunks, query, limit)
+    : rerankChunks(matchedChunks, query, limit, similarityThreshold);
+
   const formattedContext = finalChunks
     .map(
       (c) =>

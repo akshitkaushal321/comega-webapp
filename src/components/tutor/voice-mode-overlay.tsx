@@ -170,7 +170,9 @@ export function VoiceModeOverlay({
     });
   }, [ensureMicrophone, onSend, setPhaseState, stopAnalyser]);
 
-  startListeningRef.current = startListening;
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
 
   // Visual loop: synthesised motion when the mic is unavailable, real analyser
   // data while listening, and the reference's speaking rhythm while replying.

@@ -1800,3 +1800,143 @@ button:disabled {
 @media (max-width: 560px) {
   .web-image-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Code Block System  — cm-code-block / cm-code-scroll / cm-code-line
+   Pairs with the CodeBlock component in markdown-renderer.tsx.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/*
+  Monospace font stack: prefer JetBrains Mono / Fira Code if the user has
+  installed them, then fall back to system monospace fonts. Defined as a CSS
+  custom property so it can be overridden from the design token layer.
+*/
+:root {
+  --font-mono:
+    "JetBrains Mono", "Fira Code", "Cascadia Code", "Cascadia Mono",
+    "Menlo", "Monaco", Consolas, "Courier New", monospace;
+}
+
+/* The outer wrapper — isolated layer for will-change and overflow control. */
+.cm-code-block {
+  /* Prevents the compositor from re-rasterising the entire chat column while
+     the page scrolls during streaming. */
+  will-change: auto;
+  /* text-size-adjust stops iOS/Chrome from inflating mono font on small screens. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Harden against parent colour inheritance. */
+  color: #D6D6DB;
+}
+
+/* Horizontal scroll container. */
+.cm-code-scroll {
+  overflow-x: auto;
+  /* Thin webkit scrollbar — same design as the chat feed. */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+}
+.cm-code-scroll::-webkit-scrollbar {
+  height: 5px;
+  width: 5px;
+}
+.cm-code-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cm-code-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+.cm-code-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Per-line <span display:block> in the gutter layout.
+   Explicitly preserve whitespace (`pre`) so leading spaces and tabs are never
+   collapsed by ancestor or inline-code rules. */
+.cm-code-block pre,
+.cm-code-block pre code,
+.cm-code-line {
+  white-space: pre;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+.cm-code-line {
+  min-height: 1.7em; /* matches leading-[1.7] */
+  padding-right: 1.5rem; /* right breathing room inside the scroll container */
+}
+.cm-code-line:hover {
+  background-color: rgba(255, 255, 255, 0.025);
+  border-radius: 2px;
+}
+
+/* Inline code inside markdown paragraphs, headings and list items.
+   Scoped strictly to `:not(pre) > code` so fenced `<pre><code>` blocks
+   never inherit `white-space: nowrap`. */
+:not(pre) > code,
+.markdown-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  white-space: nowrap;
+  overflow-wrap: break-word;
+}
+
+/* ── Code Runner (right panel in AI Tutor) ───────────────────────────────── */
+.cr-layout { display: flex; flex-direction: row; flex: 1; min-height: 0; width: 100%; }
+.cr-layout > .tutor-readable-width { min-width: 0; flex: 1 1 0; }
+
+/* Attach the Code Runner flush to the top-right viewport edge. */
+.workspace-main:has(.cr-runner) {
+  max-width: none !important;
+  padding-top: 0 !important;
+  padding-right: 0 !important;
+  padding-bottom: 0 !important;
+}
+@media (min-width: 1024px) {
+  .workspace-main:has(.cr-runner) .tutor-readable-width {
+    padding-top: 24px;
+    padding-bottom: 24px;
+  }
+}
+
+.cr-runner {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100dvh;
+  min-width: 0;
+  max-width: calc(100vw - 320px);
+}
+
+.cr-resize {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 3;
+}
+.cr-resize:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+@media (max-width: 1100px) {
+  .cr-runner { width: min(440px, 48vw) !important; }
+}
+@media (max-width: 760px) {
+  .cr-runner {
+    position: fixed;
+    inset: 0;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh;
+    z-index: 80;
+    border-left: 0;
+  }
+  .cr-resize { display: none; }
+}

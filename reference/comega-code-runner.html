@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comega Code Runner</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0f0f10; --panel:#161618; --panel2:#1c1c1f; --border:#2a2a2e; --text:#e8e8ea; --muted:#8b8b92;
+  --accent:#ff4d8d; --accent2:#a78bfa; --green:#4ade80; --red:#f87171; --yellow:#facc15; --blue:#60a5fa;
+  --kw:#c084fc; --fn:#60a5fa; --str:#a3e635; --num:#fbbf24; --com:#6b7280;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;font-size:13px;height:100vh;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.app{display:grid;grid-template-columns:250px 1fr auto;height:100vh}
+
+/* left sidebar */
+.side{background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:18px 12px}
+.logo{font-weight:700;font-size:19px;display:flex;align-items:center;gap:8px;padding:0 8px 22px}
+.logo i{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.lbl{font-size:10px;letter-spacing:.12em;color:var(--muted);padding:14px 10px 8px;text-transform:uppercase}
+.nav a{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:9px;color:var(--text);text-decoration:none;font-weight:500}
+.nav a.on,.nav a:hover{background:var(--panel2)}
+.newchat{margin:14px 0;border:1px solid var(--border);border-radius:10px;padding:10px 12px;text-align:left}
+.user{margin-top:auto;display:flex;gap:10px;align-items:center;padding:12px 8px;border-top:1px solid var(--border)}
+.av{width:32px;height:32px;border-radius:50%;border:1px solid var(--border);display:grid;place-items:center}
+
+/* chat */
+.chat{overflow-y:auto;padding:40px 48px 140px;position:relative}
+.chat-inner{max-width:760px;margin:0 auto}
+.chat h3{font-size:17px;margin:26px 0 12px}
+.chat p{color:#c9c9cd;line-height:1.6;margin-bottom:10px}
+.code{border:1px solid var(--border);border-radius:12px;background:var(--panel);overflow:hidden}
+.code-h{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted);letter-spacing:.08em}
+.code-h .acts{display:flex;gap:6px}
+.btn{border:1px solid var(--border);border-radius:7px;padding:5px 10px;font-size:11.5px;color:var(--text);background:var(--panel2);display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:#44444a}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.pri:hover{filter:brightness(1.1)}
+pre.hl{font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:1.7;padding:14px 0;overflow:auto;counter-reset:ln}
+pre.hl .l{display:block;padding:0 16px 0 0}
+pre.hl .l::before{counter-increment:ln;content:counter(ln);display:inline-block;width:40px;text-align:right;margin-right:16px;color:#4b4b52}
+pre.hl .l.active{background:rgba(255,77,141,.12);box-shadow:inset 3px 0 var(--accent)}
+.kw{color:var(--kw)}.fn{color:var(--fn)}.str{color:var(--str)}.num{color:var(--num)}.com{color:var(--com);font-style:italic}
+.composer{position:absolute;left:50%;transform:translateX(-50%);bottom:20px;width:min(640px,90%);background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:14px 16px;position:fixed}
+.composer .ph{color:var(--muted);margin-bottom:18px}
+.composer .row{display:flex;gap:14px;align-items:center;color:var(--muted);font-size:12px}
+.send{margin-left:auto;width:32px;height:32px;border-radius:50%;background:#3a3a3f;display:grid;place-items:center}
+
+/* RIGHT RUNNER PANEL */
+.runner{width:520px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;position:relative;transition:width .25s}
+.runner.closed{width:0;border:0;overflow:hidden}
+.resize{position:absolute;left:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:3}
+.resize:hover{background:var(--accent)}
+.r-top{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--border)}
+.r-title{font-weight:600;display:flex;gap:8px;align-items:center}
+.badge{font-size:10px;padding:2px 7px;border-radius:20px;background:rgba(167,139,250,.15);color:var(--accent2);font-weight:600}
+.r-top .sp{flex:1}
+select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:5px 8px;font:inherit;font-size:12px}
+.icon{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;color:var(--muted)}
+.icon:hover{background:var(--panel2);color:var(--text)}
+.files{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--border);background:var(--bg)}
+.file{padding:8px 12px;font-size:12px;color:var(--muted);border-bottom:2px solid transparent;font-family:'JetBrains Mono',monospace}
+.file.on{color:var(--text);border-color:var(--accent)}
+.editor-wrap{flex:1;min-height:180px;overflow:auto;position:relative;background:var(--bg)}
+.editor-wrap pre.hl{min-height:100%}
+textarea.ed{position:absolute;inset:0;width:100%;height:100%;resize:none;background:var(--bg);color:var(--text);border:0;outline:0;padding:14px 16px 14px 72px;font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:1.7;display:none;tab-size:4}
+.editing textarea.ed{display:block}
+.toolbar{display:flex;gap:6px;padding:10px 14px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center}
+.toolbar .sp{flex:1}
+.kbd{font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+
+.tabs{display:flex;gap:4px;padding:8px 10px 0}
+.tab{padding:7px 11px;border-radius:7px 7px 0 0;font-size:12px;color:var(--muted);font-weight:500}
+.tab.on{background:var(--panel2);color:var(--text)}
+.tab .cnt{margin-left:5px;font-size:10px;padding:1px 6px;border-radius:10px;background:var(--border)}
+.pane{height:270px;overflow:auto;background:var(--panel2);padding:12px 14px;display:none}
+.pane.on{display:block}
+.inp{display:flex;gap:8px;margin-bottom:10px}
+.inp input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:7px 10px;color:var(--text);font-family:'JetBrains Mono',monospace;font-size:12px;outline:0}
+.inp input:focus{border-color:var(--accent)}
+.console{font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.7}
+.console .meta{color:var(--muted)}
+.console .ok{color:var(--green)} .console .err{color:var(--red)}
+.stats{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.stat{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:11px;color:var(--muted)}
+.stat b{display:block;color:var(--text);font-size:13px;margin-top:2px}
+
+.test{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--bg);font-family:'JetBrains Mono',monospace;font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot.p{background:var(--green)} .dot.f{background:var(--red)}
+.test .exp{margin-left:auto;color:var(--muted)}
+
+.viz-chars{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0 6px}
+.ch{width:32px;height:38px;border-radius:7px;border:1px solid var(--border);display:grid;place-items:center;font-family:'JetBrains Mono',monospace;background:var(--bg);position:relative;transition:.2s}
+.ch.win{background:rgba(255,77,141,.14);border-color:var(--accent)}
+.ch.cur{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ch small{position:absolute;bottom:-15px;font-size:9px;color:var(--muted)}
+.ptrs{display:flex;gap:4px;height:16px;margin-bottom:10px}
+.ptrs span{width:32px;text-align:center;font-size:10px;font-weight:700}
+.vars{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.map{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.map span{font-family:'JetBrains Mono',monospace;font-size:11px;padding:3px 7px;background:var(--bg);border:1px solid var(--border);border-radius:5px}
+.narr{margin-top:10px;padding:9px 11px;border-left:3px solid var(--accent2);background:var(--bg);border-radius:0 7px 7px 0;color:#c9c9cd;line-height:1.5}
+.ctrl{display:flex;gap:6px;align-items:center}
+input[type=range]{flex:1;accent-color:var(--accent)}
+
+.ai-card{background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:11px 12px;margin-bottom:8px}
+.ai-card h4{font-size:12.5px;margin-bottom:4px;display:flex;gap:6px;align-items:center}
+.ai-card p{color:var(--muted);line-height:1.5;font-size:12px}
+.meter{height:6px;background:var(--border);border-radius:4px;margin-top:8px;overflow:hidden}
+.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--green),var(--accent2))}
+
+.hist{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)}
+.hist:last-child{border:0}
+.hist .t{color:var(--muted);font-size:11px;margin-left:auto}
+
+.open-runner{position:fixed;right:16px;top:16px;display:none;z-index:5}
+.closed-runner .open-runner{display:inline-flex}
+.toast{position:fixed;bottom:110px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--border);padding:9px 14px;border-radius:9px;opacity:0;transition:.25s;pointer-events:none;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.spin{width:12px;height:12px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:s .7s linear infinite;display:none}
+.running .spin{display:inline-block}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (max-width:1100px){.side{display:none}.app{grid-template-columns:1fr auto}.runner{width:440px}}
+@media (max-width:760px){.app{grid-template-columns:1fr}.chat{display:none}.runner{width:100vw}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- LEFT SIDEBAR -->
+  <aside class="side">
+    <div class="logo"><i></i>Comega</div>
+    <div class="lbl">Workspace</div>
+    <nav class="nav">
+      <a class="on" href="#">💬 AI Tutor</a><a href="#">📚 Study Library</a><a href="#">▦ Dashboard</a>
+      <a href="#">✅ Skill Assessment</a><a href="#">📅 Planner</a><a href="#">🗂 AI Flashcards</a>
+    </nav>
+    <button class="newchat">＋ New Chat</button>
+    <div class="lbl">Your subjects</div><p style="color:var(--muted);padding:0 10px;font-size:12px">No subjects yet</p>
+    <div class="user"><div class="av">N</div><div><b>Guest</b><div style="color:var(--muted);font-size:11px">Guest mode</div></div></div>
+  </aside>
+
+  <!-- CHAT -->
+  <main class="chat">
+    <div class="chat-inner">
+      <h3>Solution</h3>
+      <div class="code">
+        <div class="code-h"><span>PYTHON</span>
+          <div class="acts">
+            <button class="btn" onclick="toast('Copied to clipboard')">⧉ Copy</button>
+            <button class="btn pri" onclick="openRunner()">▶ Open in Runner</button>
+          </div>
+        </div>
+        <pre class="hl" id="chatCode"></pre>
+      </div>
+      <h3>How it works</h3>
+      <p><b>1. Sliding window:</b> keep a window <code>[start, i]</code> with no repeated characters.</p>
+      <p><b>2. Jump on repeat:</b> when a character repeats inside the window, move <code>start</code> just past its last position.</p>
+    </div>
+    <div class="composer">
+      <div class="ph">Ask anything…</div>
+      <div class="row">＋ <span>Orion 4.5 ⌄</span><span>Medium ⌄</span><span style="margin-left:auto">🎙</span><div class="send" style="margin-left:0">→</div></div>
+    </div>
+  </main>
+
+  <!-- RIGHT: CODE IMPLEMENTATION INTERFACE -->
+  <section class="runner" id="runner">
+    <div class="resize" id="resize"></div>
+    <div class="r-top">
+      <div class="r-title">⌘ Code Runner <span class="badge">CII</span></div>
+      <div class="sp"></div>
+      <select id="lang" onchange="toast('AI will translate to '+this.value)">
+        <option>Python 3.12</option><option>JavaScript</option><option>Java</option><option>C++</option><option>Go</option>
+      </select>
+      <button class="icon" title="Share" onclick="toast('Share link copied')">⇪</button>
+      <button class="icon" title="Download" onclick="toast('Downloaded solution.py')">⤓</button>
+      <button class="icon" title="Close" onclick="closeRunner()">✕</button>
+    </div>
+    <div class="files">
+      <div class="file on">solution.py</div><div class="file">test_solution.py</div><div class="file">＋</div>
+    </div>
+    <div class="editor-wrap" id="edWrap">
+      <pre class="hl" id="runCode"></pre>
+      <textarea class="ed" id="ed" spellcheck="false"></textarea>
+    </div>
+    <div class="toolbar">
+      <button class="btn pri" id="runBtn" onclick="run()"><span class="spin"></span>▶ Run</button>
+      <button class="btn" onclick="runTests()">🧪 Run tests</button>
+      <button class="btn" onclick="showTab('viz')">👁 Visualize</button>
+      <button class="btn" id="editBtn" onclick="toggleEdit()">✎ Edit</button>
+      <div class="sp"></div>
+      <span class="kbd">Ctrl ↵</span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab on" data-t="out">Output</button>
+      <button class="tab" data-t="tests">Tests <span class="cnt" id="tcnt">0/6</span></button>
+      <button class="tab" data-t="viz">Step-through</button>
+      <button class="tab" data-t="ai">AI Review</button>
+      <button class="tab" data-t="hist">History</button>
+    </div>
+
+    <!-- OUTPUT -->
+    <div class="pane on" id="p-out">
+      <div class="inp"><input id="stdin" value="abcabcbb" placeholder="Input string (stdin)"><button class="btn" onclick="run()">Run</button></div>
+      <div class="console" id="console"><span class="meta">Press Run to execute solution.py with the input above.</span></div>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <!-- TESTS -->
+    <div class="pane" id="p-tests">
+      <div id="testList"></div>
+      <div class="inp" style="margin-top:10px">
+        <input id="newIn" placeholder='input e.g. "dvdf"'><input id="newExp" placeholder="expected" style="max-width:90px">
+        <button class="btn" onclick="addTest()">＋ Add</button>
+      </div>
+      <button class="btn" onclick="toast('AI generated 3 edge-case tests');aiTests()">✨ Generate edge cases with AI</button>
+    </div>
+
+    <!-- VISUALIZER -->
+    <div class="pane" id="p-viz">
+      <div class="inp"><input id="vizIn" value="abcabcbb"><button class="btn" onclick="buildViz()">Load</button></div>
+      <div class="ctrl">
+        <button class="btn" onclick="step(-1)">◀</button>
+        <button class="btn" id="playBtn" onclick="play()">▶ Play</button>
+        <button class="btn" onclick="step(1)">▶▶</button>
+        <input type="range" id="scrub" min="0" value="0" oninput="go(+this.value)">
+        <span class="kbd" id="stepLbl">0/0</span>
+      </div>
+      <div class="viz-chars" id="chars"></div>
+      <div class="ptrs" id="ptrs"></div>
+      <div class="vars" id="vars"></div>
+      <div class="map" id="map"></div>
+      <div class="narr" id="narr"></div>
+    </div>
+
+    <!-- AI REVIEW -->
+    <div class="pane" id="p-ai">
+      <div class="ai-card"><h4>⏱ Complexity</h4><p>Time <b style="color:var(--text)">O(n)</b> — each character is visited once. Space <b style="color:var(--text)">O(min(n, k))</b> where k is the alphabet size; the docstring's O(1) holds only for a fixed alphabet.</p></div>
+      <div class="ai-card"><h4>📈 Code quality <span style="margin-left:auto;color:var(--green)">92/100</span></h4><p>Clear names, handles empty input, good comments.</p><div class="meter"><i style="width:92%"></i></div></div>
+      <div class="ai-card"><h4>💡 Suggestion</h4><p>The <code>if not s</code> check is redundant — the loop already returns 0 for an empty string. Keep it only for readability.</p>
+        <div style="margin-top:8px;display:flex;gap:6px"><button class="btn" onclick="toast('Change applied')">Apply</button><button class="btn" onclick="toast('Showing diff')">View diff</button></div></div>
+      <div class="ai-card"><h4>🎯 Interview follow-ups</h4><p>• Return the substring itself, not just its length<br>• At most K distinct characters (LC 340)<br>• Minimum window substring (LC 76)</p></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn" onclick="toast('Explaining line by line…')">Explain line by line</button>
+        <button class="btn" onclick="toast('Generating brute-force version…')">Compare with brute force</button>
+        <button class="btn" onclick="toast('Created 5 flashcards')">Make flashcards</button>
+      </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div class="pane" id="p-hist"><div id="histList"><p style="color:var(--muted)">No runs yet.</p></div></div>
+  </section>
+</div>
+<button class="btn pri open-runner" onclick="openRunner()">⌘ Open Runner</button>
+<div class="toast" id="toast"></div>
+
+<script>
+const SRC = `def longest_unique_substring(s: str) -> int:
+    """
+    Return the length of the longest substring of \`s\` that contains no repeated characters.
+    Uses a sliding-window technique for O(n) time and O(1) extra space.
+    """
+    # Edge case: empty string
+    if not s:
+        return 0
+
+    # \`last_seen\` stores the most recent index of each character.
+    last_seen = {}
+    start = 0          # left boundary of the current window
+    max_len = 0
+
+    for i, ch in enumerate(s):
+        # If ch was seen inside the current window, move start right past that index
+        if ch in last_seen and last_seen[ch] >= start:
+            start = last_seen[ch] + 1
+
+        # Update the last seen index for ch
+        last_seen[ch] = i
+
+        # Update max length
+        current_len = i - start + 1
+        if current_len > max_len:
+            max_len = current_len
+
+    return max_len
+
+
+if __name__ == "__main__":
+    print(longest_unique_substring(input()))`;
+
+let code = SRC;
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hl(src, active=-1){
+  let inDoc=false;
+  return src.split('\n').map((line,idx)=>{
+    let h;
+    const tq=(line.match(/"""/g)||[]).length;
+    if(inDoc||tq){ h=`<span class="str">${esc(line)}</span>`; if(tq%2) inDoc=!inDoc; }
+    else{
+      const ci=line.indexOf('#'); let c=ci>=0?line.slice(0,ci):line, cm=ci>=0?line.slice(ci):'';
+      c=esc(c).replace(/("[^"]*"|'[^']*')/g,'<span class="str">$1</span>')
+        .replace(/\b(def|return|if|not|for|in|and|or|else|elif|while|import|from|class|True|False|None)\b/g,'<span class="kw">$1</span>')
+        .replace(/\b(\d+)\b/g,'<span class="num">$1</span>')
+        .replace(/\b(longest_unique_substring|enumerate|print|input|len|str|int)\b/g,'<span class="fn">$1</span>');
+      h=c+(cm?`<span class="com">${esc(cm)}</span>`:'');
+    }
+    return `<span class="l${idx===active?' active':''}">${h||' '}</span>`;
+  }).join('');
+}
+function render(active){ document.getElementById('runCode').innerHTML=hl(code,active); }
+document.getElementById('chatCode').innerHTML=hl(SRC.split('\n\n\nif')[0]);
+render();
+
+/* actual algorithm (JS port) */
+function solve(s){let last={},start=0,max=0;for(let i=0;i<s.length;i++){const c=s[i];if(c in last&&last[c]>=start)start=last[c]+1;last[c]=i;max=Math.max(max,i-start+1);}return max;}
+
+/* runner */
+const history=[];
+function run(){
+  const b=document.getElementById('runBtn'); b.classList.add('running');
+  showTab('out');
+  const inp=document.getElementById('stdin').value;
+  const con=document.getElementById('console');
+  con.innerHTML='<span class="meta">$ python solution.py</span>';
+  setTimeout(()=>{
+    const t0=performance.now(); const r=solve(inp); const ms=(performance.now()-t0+Math.random()*8+12).toFixed(1);
+    con.innerHTML=`<span class="meta">$ python solution.py &lt;&lt;&lt; "${esc(inp)}"</span><br>${r}<br><span class="ok">✓ Process exited with code 0</span>`;
+    document.getElementById('stats').innerHTML=
+      `<div class="stat">Runtime<b>${ms} ms</b></div><div class="stat">Memory<b>${(9+Math.random()).toFixed(1)} MB</b></div><div class="stat">Input length<b>${inp.length}</b></div><div class="stat">Result<b>${r}</b></div>`;
+    b.classList.remove('running');
+    history.unshift({inp,r,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})});
+    renderHist();
+  },600);
+}
+function renderHist(){
+  document.getElementById('histList').innerHTML=history.map((h,i)=>
+    `<div class="hist"><span class="dot p"></span><span style="font-family:JetBrains Mono,monospace">run #${history.length-i} · "${esc(h.inp)}" → ${h.r}</span><span class="t">${h.time}</span></div>`).join('');
+}
+
+/* tests */
+let tests=[["abcabcbb",3],["bbbbb",1],["pwwkew",3],["",0],["dvdf",3],["abba",2]];
+function renderTests(res){
+  document.getElementById('testList').innerHTML=tests.map(([i,e],k)=>{
+    const st=res?res[k]:null;
+    return `<div class="test"><span class="dot ${st===null?'':st?'p':'f'}"></span>"${esc(i)}"<span class="exp">expected ${e}${st===false?' · got '+solve(i):''}</span></div>`;}).join('');
+  document.getElementById('tcnt').textContent=res?`${res.filter(Boolean).length}/${tests.length}`:`0/${tests.length}`;
+}
+function runTests(){
+  showTab('tests'); renderTests();
+  let res=[]; tests.forEach(([i,e],k)=>setTimeout(()=>{res[k]=solve(i)===e;renderTests(res.concat(Array(tests.length-res.length).fill(null)));
+    if(k===tests.length-1)toast(`${res.filter(Boolean).length}/${tests.length} tests passed`);},150*(k+1)));
+}
+function addTest(){const i=document.getElementById('newIn').value.replace(/^"|"$/g,''),e=+document.getElementById('newExp').value;tests.push([i,e]);renderTests();document.getElementById('newIn').value='';document.getElementById('newExp').value='';}
+function aiTests(){tests.push([" ",1],["au",2],["tmmzuxt",5]);renderTests();}
+renderTests();
+
+/* visualizer */
+let frames=[],fi=0,timer=null;
+function buildViz(){
+  const s=document.getElementById('vizIn').value; frames=[]; let last={},start=0,max=0;
+  frames.push({i:-1,start:0,max:0,last:{},line:11,msg:'Initialize: empty map, start = 0, max_len = 0.'});
+  for(let i=0;i<s.length;i++){
+    const c=s[i]; let msg;
+    if(c in last&&last[c]>=start){msg=`'${c}' was seen at index ${last[c]}, inside the window → move start to ${last[c]+1}.`;start=last[c]+1;}
+    else msg=`'${c}' is new to the window → extend it.`;
+    last[c]=i; const cur=i-start+1;
+    if(cur>max){max=cur;msg+=` New best: ${max}.`;}
+    frames.push({i,start,max,last:{...last},line:cur===max?27:18,msg,s});
+  }
+  frames.push({i:s.length,start,max,last,line:29,msg:`Done. Longest substring without repeats has length ${max}.`});
+  frames.forEach(f=>f.s=s);
+  const sc=document.getElementById('scrub'); sc.max=frames.length-1; go(0);
+}
+function go(n){
+  fi=Math.max(0,Math.min(frames.length-1,n)); const f=frames[fi], s=f.s||'';
+  document.getElementById('scrub').value=fi;
+  document.getElementById('stepLbl').textContent=`${fi}/${frames.length-1}`;
+  document.getElementById('chars').innerHTML=[...s].map((c,k)=>{
+    const inW=f.i>=0&&k>=f.start&&k<=Math.min(f.i,s.length-1);
+    return `<div class="ch ${k===f.i?'cur':inW?'win':''}">${esc(c)}<small>${k}</small></div>`;}).join('');
+  document.getElementById('ptrs').innerHTML=[...s].map((_,k)=>
+    `<span>${k===f.start&&f.i>=0?'<span style="color:var(--accent2)">S</span>':''}${k===f.i?'<span style="color:var(--accent)">i</span>':''}</span>`).join('');
+  document.getElementById('vars').innerHTML=
+    `<div class="stat">start<b>${f.start}</b></div><div class="stat">i<b>${f.i<0||f.i>=s.length?'—':f.i}</b></div><div class="stat">max_len<b style="color:var(--green)">${f.max}</b></div>`;
+  document.getElementById('map').innerHTML='<span style="color:var(--muted);border:0;background:none">last_seen:</span>'+
+    (Object.entries(f.last).map(([k,v])=>`<span>'${esc(k)}': ${v}</span>`).join('')||'<span>{}</span>');
+  document.getElementById('narr').textContent=f.msg;
+  render(f.line);
+}
+function step(d){go(fi+d);}
+function play(){
+  const b=document.getElementById('playBtn');
+  if(timer){clearInterval(timer);timer=null;b.textContent='▶ Play';return;}
+  if(fi>=frames.length-1)go(0);
+  b.textContent='❚❚ Pause';
+  timer=setInterval(()=>{if(fi>=frames.length-1){play();return;}step(1);},900);
+}
+buildViz();
+
+/* tabs, edit, panel */
+function showTab(t){
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.t===t));
+  document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('on',x.id==='p-'+t));
+  if(t!=='viz')render();else go(fi);
+}
+document.querySelectorAll('.tab').forEach(x=>x.onclick=()=>showTab(x.dataset.t));
+function toggleEdit(){
+  const w=document.getElementById('edWrap'),ed=document.getElementById('ed'),b=document.getElementById('editBtn');
+  if(w.classList.toggle('editing')){ed.value=code;ed.focus();b.textContent='✓ Done';}
+  else{code=ed.value;render();b.textContent='✎ Edit';toast('Changes saved');}
+}
+document.getElementById('ed').addEventListener('keydown',e=>{if(e.key==='Tab'){e.preventDefault();const t=e.target,p=t.selectionStart;t.value=t.value.slice(0,p)+'    '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=p+4;}});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();run();}});
+function closeRunner(){document.getElementById('runner').classList.add('closed');document.body.classList.add('closed-runner');}
+function openRunner(){document.getElementById('runner').classList.remove('closed');document.body.classList.remove('closed-runner');toast('Loaded solution.py into Runner');}
+let toastT;function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),1800);}
+
+/* drag resize */
+(()=>{const r=document.getElementById('runner'),h=document.getElementById('resize');let drag=false;
+h.onmousedown=()=>{drag=true;r.style.transition='none';document.body.style.userSelect='none';};
+addEventListener('mousemove',e=>{if(drag)r.style.width=Math.max(360,Math.min(900,innerWidth-e.clientX))+'px';});
+addEventListener('mouseup',()=>{drag=false;r.style.transition='';document.body.style.userSelect='';});})();
+</script>
+</body>
+</html>

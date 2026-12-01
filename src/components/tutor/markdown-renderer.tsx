@@ -1,9 +1,11 @@
 "use client";
 
 import { cloneElement, isValidElement, memo, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Play } from "lucide-react";
 import type { ExternalSource } from "@/types/research";
 import { parseChartSpec } from "@/lib/ai/chart-parser";
+import { languageLabel, resolveLanguage, splitTokensByLine, tokenize, TOKEN_COLORS } from "@/lib/highlight";
+import { RUNNER_SUPPORTED_LANGUAGES } from "@/components/code-runner/runner-store";
 import { ChartErrorBoundary, ChartPending, ChartUnavailable, ChatChart } from "./chat-chart";
 
 interface MarkdownRendererProps {
@@ -12,46 +14,164 @@ interface MarkdownRendererProps {
   sources?: ExternalSource[];
   /** Normal chat replies: compact plain text instead of study-style formatting. */
   compact?: boolean;
+  /** Supplied by the AI Tutor only: opens this code block in the Code Runner. */
+  onOpenRunner?: (code: string, language: string) => void;
 }
 
-const TOKEN_PATTERN = /(\/\/[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|if|else|for|while|class|import|from|export|async|await|def|print|public|static|void|int|String|true|false|null|None|self|new|throw|try|catch)\b|\b\d+(?:\.\d+)?\b)/g;
-
-function highlightCode(code: string) {
-  const parts = code.split(TOKEN_PATTERN);
-  return parts.map((part, index) => {
-    if (!part) return null;
-    const isComment = /^(\/\/|#|\/\*)/.test(part);
-    const isString = /^("|'|`)/.test(part);
-    const isKeyword = /^(const|let|var|function|return|if|else|for|while|class|import|from|export|async|await|def|print|public|static|void|int|String|true|false|null|None|self|new|throw|try|catch)$/.test(part);
-    const isNumber = /^\d/.test(part);
-    const color = isComment ? "text-[#8B8B91]" : isString ? "text-[#D4D4D8]" : isKeyword ? "text-[#F0F0F2] font-semibold" : isNumber ? "text-[#C4C4CA]" : "";
-    return color ? <span key={index} className={color}>{part}</span> : part;
-  });
+interface CodeBlockProps {
+  language: string;
+  code: string;
+  /** When true the block is still being streamed in — only the header is shown. */
+  isOpen?: boolean;
+  onOpenRunner?: (code: string, language: string) => void;
 }
 
-function CodeBlock({ language, code }: { language: string; code: string }) {
+// Threshold: show line numbers only when the block has enough lines to benefit.
+const LINE_NUMBER_THRESHOLD = 6;
+
+function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockProps) {
   const [copied, setCopied] = useState(false);
+  const resolved = useMemo(() => resolveLanguage(language, code), [language, code]);
+  const tokens = useMemo(() => tokenize(code, resolved), [code, resolved]);
+  const label = languageLabel(resolved);
+
+  // Split the raw source into lines so we can render gutter line numbers.
+  const lines = useMemo(() => code.split("\n"), [code]);
+  const showLineNumbers = lines.length >= LINE_NUMBER_THRESHOLD;
+  // Width of the gutter column, padded for the widest line number.
+  const gutterWidth = showLineNumbers ? String(lines.length).length * 9 + 20 : 0;
+
+  const tokenLines = useMemo(
+    () => (showLineNumbers ? splitTokensByLine(tokens) : []),
+    [tokens, showLineNumbers]
+  );
 
   const copyCode = async () => {
     try {
       await navigator.clipboard.writeText(code);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      window.setTimeout(() => setCopied(false), 1800);
     } catch {
       // Copy is a convenience; keep the code selectable if clipboard access is blocked.
     }
   };
 
   return (
-    <div className="my-4 overflow-hidden rounded-xl border border-white/10 bg-[#181818]">
-      <div className="flex h-9 items-center justify-between border-b border-white/[0.08] px-3 text-[11px] text-[#A1A1AA]">
-        <span className="font-mono lowercase">{language || "code"}</span>
-        <button type="button" onClick={copyCode} title="Copy code" aria-label="Copy code" className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-white/[0.07] hover:text-[#D4D4D8] transition-colors">
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          <span>{copied ? "Copied" : "Copy"}</span>
+    <div className="cm-code-block my-4 w-full max-w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#161618]">
+      {/* ── Header: language label + copy button ───────────────────────── */}
+      <div className="flex h-9 items-center justify-between gap-3 border-b border-white/[0.07] bg-[#111113] px-3.5">
+        <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-[#71717A] select-none">
+          {label}
+        </span>
+        <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={copyCode}
+          title={copied ? "Copied!" : "Copy code"}
+          aria-label={copied ? "Code copied to clipboard" : "Copy code to clipboard"}
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 select-none
+            ${copied
+              ? "bg-[#7FD1C8]/10 text-[#7FD1C8]"
+              : "text-[#71717A] hover:bg-white/[0.07] hover:text-[#D4D4D8] active:scale-[0.96]"
+            }`}
+        >
+          <span className="relative h-3.5 w-3.5 shrink-0">
+            <Check
+              className={`absolute inset-0 h-3.5 w-3.5 transition-all duration-200 ${copied ? "opacity-100 scale-100" : "opacity-0 scale-50"}`}
+              strokeWidth={2.5}
+            />
+            <Copy
+              className={`absolute inset-0 h-3.5 w-3.5 transition-all duration-200 ${copied ? "opacity-0 scale-50" : "opacity-100 scale-100"}`}
+              strokeWidth={1.8}
+            />
+          </span>
+          <span>{copied ? "Copied!" : "Copy"}</span>
         </button>
+        {onOpenRunner && !isOpen && RUNNER_SUPPORTED_LANGUAGES.has(resolved) && (
+          <button
+            type="button"
+            onClick={() => onOpenRunner(code, resolved)}
+            title="Open in Code Runner"
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#E4E4E7] transition-colors hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/25 active:scale-[0.96]"
+          >
+            <Play size={11} strokeWidth={2.2} fill="currentColor" />
+            <span>Open in Runner</span>
+          </button>
+        )}
+        </div>
       </div>
-      <pre className="overflow-x-auto p-4 text-[13px] leading-[1.65] text-[#D4D4D8]"><code className="font-mono whitespace-pre">{highlightCode(code)}</code></pre>
+
+      {/* ── Streaming skeleton: only the header while fence is still open ── */}
+      {isOpen ? (
+        <div className="flex items-center gap-2 px-4 py-3 text-[12px] text-[#52525B]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#52525B] animate-pulse" />
+          <span className="h-1.5 w-24 rounded-full bg-[#52525B]/60 animate-pulse" style={{ animationDelay: "120ms" }} />
+          <span className="h-1.5 w-16 rounded-full bg-[#52525B]/40 animate-pulse" style={{ animationDelay: "240ms" }} />
+        </div>
+      ) : showLineNumbers ? (
+        /* ── With line numbers: gutter + code side by side ─────────────── */
+        <div className="cm-code-scroll overflow-x-auto">
+          <div className="flex min-w-max" style={{ fontFamily: "var(--font-mono, 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, 'Courier New', monospace)" }}>
+            {/* Gutter */}
+            <div
+              aria-hidden="true"
+              className="select-none shrink-0 border-r border-white/[0.05] bg-white/[0.015] py-4 text-right"
+              style={{ width: gutterWidth, paddingRight: 12, paddingLeft: 12 }}
+            >
+              {lines.map((_, idx) => (
+                <div key={idx} className="text-[12px] leading-[1.7] text-[#3F3F46]">{idx + 1}</div>
+              ))}
+            </div>
+            {/* Code — each line is a display:block span, NOT a div.
+                 Divs inside <pre> break white-space:pre; spans preserve it. */}
+            <pre className="flex-1 overflow-visible py-4 pl-4 pr-6 text-[13px] leading-[1.7] text-[#D6D6DB] [tab-size:4] whitespace-pre">
+              <code className="font-mono whitespace-pre">
+                {tokenLines.map((lineTokens, lineIdx) => (
+                  <span key={lineIdx} className="cm-code-line" style={{ display: "block" }}>
+                    {lineTokens.length === 0
+                      ? "\u200B" // zero-width space keeps the line height for empty lines
+                      : lineTokens.map((tok, ti) =>
+                          tok.type === "plain" ? (
+                            tok.text
+                          ) : (
+                            <span
+                              key={ti}
+                              style={{ color: TOKEN_COLORS[tok.type as keyof typeof TOKEN_COLORS] }}
+                              className={tok.type === "comment" ? "italic" : undefined}
+                            >
+                              {tok.text}
+                            </span>
+                          )
+                        )}
+                  </span>
+                ))}
+              </code>
+            </pre>
+          </div>
+        </div>
+      ) : (
+        /* ── Short blocks: simple scrollable pre, no gutter ─────────────── */
+        <pre
+          className="cm-code-scroll overflow-x-auto px-4 py-4 text-[13px] leading-[1.7] text-[#D6D6DB] [tab-size:4] whitespace-pre"
+          style={{ scrollbarWidth: "thin", fontFamily: "var(--font-mono, 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, 'Courier New', monospace)" }}
+        >
+          <code className="block w-max min-w-full font-mono whitespace-pre">
+            {tokens.map((token, index) =>
+              token.type === "plain" ? (
+                token.text
+              ) : (
+                <span
+                  key={index}
+                  style={{ color: TOKEN_COLORS[token.type] }}
+                  className={token.type === "comment" ? "italic" : undefined}
+                >
+                  {token.text}
+                </span>
+              ),
+            )}
+          </code>
+        </pre>
+      )}
     </div>
   );
 }
@@ -101,10 +221,10 @@ function renderChartBlock(source: string, key: string): React.ReactNode {
   );
 }
 
-export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStreaming = false, sources = [], compact = false }: MarkdownRendererProps) {
+export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStreaming = false, sources = [], compact = false, onOpenRunner }: MarkdownRendererProps) {
   const elements = useMemo(() => {
     const inline = (text: string) => renderInline(text, sources, isStreaming);
-    const lines = content.split("\n");
+    const lines = content.replace(/\r\n/g, "\n").split("\n");
     const result: React.ReactNode[] = [];
     let tableRows: string[][] = [];
     let codeLines: string[] = [];
@@ -154,7 +274,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
             ? renderChartBlock(source, `chart-${index}`)
             : lowerLang === "mermaid"
               ? <MermaidFlow key={`diagram-${index}`} source={source} />
-              : <CodeBlock key={`code-${index}`} language={codeLanguage} code={source} />);
+              : <CodeBlock key={`code-${index}`} language={codeLanguage} code={source} onOpenRunner={onOpenRunner} />);
           codeLines = [];
           inCode = false;
           codeLanguage = "";
@@ -256,7 +376,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       } else {
         result.push(lowerLang === "mermaid"
           ? <MermaidFlow key="diagram-open" source={source} />
-          : <CodeBlock key="code-open" language={codeLanguage} code={source} />);
+          // During streaming the fence is still open: show a skeleton so the
+          // block doesn't flicker as lines arrive one by one.
+          : <CodeBlock key="code-open" language={codeLanguage} code={source} isOpen={isStreaming} onOpenRunner={onOpenRunner} />);
       }
     }
     if (inMath && mathLines.length) result.push(<div key="math-open" role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-[#D4D4D8]">{mathLines.join(" ")}</div>);
@@ -282,7 +404,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
     }
 
     return result;
-  }, [content, sources, compact, isStreaming]);
+  }, [content, sources, compact, isStreaming, onOpenRunner]);
 
   return (
     <div
@@ -357,8 +479,8 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
         </strong>
       );
     }
-    if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded bg-zinc-500/15 px-1 font-mono text-[13px] text-[#D4D4D8]">{part.slice(1, -1)}</code>;
-    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded bg-white/[0.07] px-1 font-mono text-[13px] text-[#D4D4D8]">{part.slice(1, -1)}</code>;
+    if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
     if (part.startsWith("~~") && part.endsWith("~~")) return <del key={index}>{part.slice(2, -2)}</del>;
     return animateWords ? renderWordSpans(part, `w${index}`) : part;
   });

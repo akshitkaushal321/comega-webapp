@@ -22,6 +22,9 @@ export interface SystemPromptContext {
 export function buildComegaSystemPrompt(context?: SystemPromptContext): string {
   const subject = context?.subjectTitle || "General Academics";
   const student = context?.studentName || "Student";
+  const now = new Date();
+  const runtimeDate = now.toISOString().slice(0, 10);
+  const runtimeYear = now.getUTCFullYear();
   // Build document context block — prefer full content over titles-only
   let docInfo: string;
   if (context?.documentContent) {
@@ -334,6 +337,7 @@ Follow these rules:
 ---
 
 ### CURRENT SESSION CONTEXT:
+- Current Runtime Date: ${runtimeDate} (Year: ${runtimeYear}). Never assume a 2024 cutoff or label headings "(≤ 2024)" / "(2024)" when live ${runtimeYear} web sources are provided.
 - Student Name: ${student}
 - Current Subject: ${subject}
 ${context?.subjectDescription ? `- Subject Focus: ${context.subjectDescription}` : ""}

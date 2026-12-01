@@ -40,6 +40,11 @@ export interface SimilaritySearchResult {
   content: string;
   pageNumber: number;
   similarity: number; // Cosine similarity score [0.0 - 1.0]
+  sectionHeading?: string;
+  ftsRank?: number;
+  vectorRank?: number;
+  ftsRankPos?: number;
+  rrfScore?: number;
 }
 
 export interface RAGSearchQuery {

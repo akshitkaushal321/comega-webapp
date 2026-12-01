@@ -1,5 +1,7 @@
 import type { ReasoningEffort } from "../lib/ai/effort.ts";
 
+export type AuthorityTier = 1 | 2 | 3;
+
 export interface ExternalSource {
   id: number;
   title: string;
@@ -9,6 +11,7 @@ export interface ExternalSource {
   favicon: string;
   publishedDate?: string;
   score: number;
+  authorityTier?: AuthorityTier;
 }
 
 export interface QueryAnalysis {

@@ -34,6 +34,39 @@ export type SISMIntent =
   | "causal"
   | "general";
 
+export type SISMRouteClass =
+  | "SIMPLE_EXPLAINER"
+  | "SYLLABUS_LOOKUP"
+  | "FACT_CHECK"
+  | "DEEP_COMPARATIVE_ANALYSIS";
+
+export interface SISMDecomposedSubQuery {
+  entity: string;
+  query: string;
+  anchorTerms: string[];
+}
+
+export type SISMRetrievalMode = "internal_hybrid" | "external_web" | "hybrid+web";
+
+export interface SISMTurnTelemetry {
+  requestId: string;
+  intent_route: SISMRouteClass;
+  sub_queries_count: number;
+  retrieval_mode: SISMRetrievalMode;
+  retry_triggered: boolean;
+  degraded_reasons: SISMDegradationReason[];
+  tier1_source_ratio: number;
+  unsupported_sentence_count: number;
+  retrieval_latency_ms: number;
+  llm_latency_ms: number;
+  total_latency_ms: number;
+  estimated_token_cost_usd: number;
+  allowExternalResearch: boolean;
+  externalSearchQueries: string[];
+  externalChunksCount: number;
+  topExternalSources: Array<{ url: string; snippet: string }>;
+}
+
 export type SISMRequestKind = "research" | "conversation";
 
 export type SISMDegradationReason =
@@ -47,6 +80,7 @@ export type SISMDegradationReason =
   | "provider_fallback"
   | "output_truncated"
   | "validation_stripped"
+  | "ungrounded_claim_stripped"
   | "ambiguous_reference";
 
 export type SISMViolationKind =
@@ -137,6 +171,8 @@ export interface SISMAnalysis {
   responseDepth?: QueryAnalysis["responseDepth"];
   ambiguity: boolean;
   confidence: number;
+  routeClass?: SISMRouteClass;
+  decomposedSubQueries?: SISMDecomposedSubQuery[];
   degraded?: SISMDegradationReason;
 }
 
@@ -203,6 +239,10 @@ export interface SISMEvidence {
 export interface SISMEvidenceBundle {
   evidence: SISMEvidence[];
   sources: ExternalSource[];
+  searchQueries?: string[];
+  retryTriggered?: boolean;
+  missingEntities?: string[];
+  tier1SourceRatio?: number;
   degraded?: SISMDegradationReason;
 }
 
@@ -304,6 +344,13 @@ export interface SISMStyleDirectives {
   restrictions: string[];
 }
 
+export interface SISMValidationGrounding {
+  confidence: "high" | "medium" | "low";
+  unsupportedCount: number;
+  unsupportedSentences: string[];
+  numericalClaimsFlagged: number;
+}
+
 /** Intelligence System output — the only object validated before display. */
 export interface SISMGenerationEnvelope {
   body: string;
@@ -312,6 +359,7 @@ export interface SISMGenerationEnvelope {
   sources?: ExternalSource[];
   compact?: boolean;
   finishReason: string | null;
+  grounding?: SISMValidationGrounding;
 }
 
 export interface SISMViolation {
@@ -325,6 +373,7 @@ export interface SISMValidationResult {
   ok: boolean;
   violations: SISMViolation[];
   sanitized?: SISMGenerationEnvelope;
+  grounding?: SISMValidationGrounding;
 }
 
 /* ─── Streaming and telemetry ───────────────────────────────────────────── */

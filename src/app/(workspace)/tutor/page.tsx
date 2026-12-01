@@ -33,6 +33,7 @@ import { STARTER_SUBJECT } from "@/lib/starter-data";
 import { Message, GeneratedResource, Subject } from "@/types";
 import type { ExternalSource, WebImage } from "@/types/research";
 import { ChatMessageItem } from "@/components/tutor/chat-message-item";
+import type { KnowledgeCard } from "@/lib/ai/knowledge-cards";
 import { ResourcePreviewModal } from "@/components/tutor/resource-preview-modal";
 import { SaveToLibraryModal, SaveTargetResource } from "@/components/tutor/save-to-library-modal";
 import { CameraCaptureModal } from "@/components/tutor/camera-capture-modal";
@@ -44,7 +45,7 @@ import { useVoiceInput } from "@/lib/voice/use-voice-input";
 import { ttsEngine } from "@/lib/voice/tts";
 import { useAuth } from "@/components/auth/auth-provider";
 import { rememberDetectedLanguage, usePreferences } from "@/lib/settings";
-import { detectLanguage } from "@/lib/ai/nlp";
+import { detectLanguage, analyseQuestion, classifyRequestKind } from "@/lib/ai/nlp";
 import { toast } from "sonner";
 import {
   generateChatTitle,
@@ -54,6 +55,7 @@ import {
   fetchConversationById,
 } from "@/lib/chat";
 import { PageTransition } from "@/components/layout/page-transition";
+import { CodeRunnerPanel, useRunnerStore } from "@/components/code-runner";
 import {
   useTutorChat,
   AttachedFile,
@@ -819,6 +821,7 @@ export default function TutorPage() {
   const params = useParams();
   const router = useRouter();
   const { user, session } = useAuth();
+  const { openRunner } = useRunnerStore();
   const routeConvId = params?.conversationId as string | undefined;
 
   // ── Shared in-memory Tutor chat context ──────────────────────────────
@@ -853,6 +856,10 @@ export default function TutorPage() {
   const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
   const [previewResource, setPreviewResource] = useState<GeneratedResource | null>(null);
   const [saveModalResource, setSaveModalResource] = useState<SaveTargetResource | null>(null);
+  // Contextual knowledge cards are generated once an answer settles. They are
+  // keyed by assistant message id and kept in client state only — the core
+  // response-generation pipeline and stored messages stay untouched.
+  const [cardsByMessage, setCardsByMessage] = useState<Record<string, KnowledgeCard[]>>({});
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(() => Boolean(routeConvId && routeConvId !== activeConvId));
   // Server and first client render must agree; pick the session greeting after mount.
@@ -1072,6 +1079,99 @@ export default function TutorPage() {
     return () => window.removeEventListener("comega:new-chat", handleNewChat);
   }, [router, stopSmoothFollow]);
 
+  /** Cards are a post-answer enhancement; failures never affect the answer. */
+  const requestKnowledgeCards = useCallback(
+    (
+      messageId: string,
+      question: string,
+      answer: string,
+      compact = false,
+      isCancelled?: () => boolean,
+      conversationHistory: Message[] = []
+    ) => {
+      // Casual conversation/note-free replies never get study follow-up cards.
+      if (!answer.trim() || compact) return;
+      const recentHistory = conversationHistory
+        .filter((entry) => (entry.role === "user" || entry.role === "assistant") && entry.body?.trim())
+        .slice(-8)
+        .map((entry) => ({
+          role: entry.role as "user" | "assistant",
+          content: entry.body.slice(0, 4000),
+        }));
+      const recentUserQuestions = recentHistory
+        .filter((entry) => entry.role === "user")
+        .map((entry) => entry.content);
+      // Only knowledge/study answers (and their follow-ups) get cards — never casual chat.
+      const questionAnalysis = analyseQuestion(
+        question,
+        isChatOnly ? "" : activeSubject.title,
+        recentUserQuestions,
+        recentHistory
+      );
+      const requestKind = classifyRequestKind(question, questionAnalysis);
+      const isFollowUpStudyTurn =
+        questionAnalysis.isFollowUp &&
+        recentUserQuestions.some((priorQuestion) => {
+          const priorAnalysis = analyseQuestion(priorQuestion);
+          return classifyRequestKind(priorQuestion, priorAnalysis) === "research";
+        });
+      if (requestKind !== "research" && !isFollowUpStudyTurn) return;
+      const language =
+        preferences.responseLanguage === "auto" ? detectLanguage(question) : preferences.responseLanguage;
+      void fetch("/api/knowledge-cards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          answer,
+          subjectTitle: isChatOnly ? undefined : activeSubject.title,
+          language,
+          history: recentHistory.length > 0 ? recentHistory : undefined,
+        }),
+      })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          const cards: KnowledgeCard[] = Array.isArray(data?.cards) ? data.cards : [];
+          if (cards.length === 0 || isCancelled?.()) return;
+          setCardsByMessage((prev) => ({ ...prev, [messageId]: cards }));
+        })
+        .catch(() => { /* optional enhancement — never fail the answer */ });
+    },
+    [activeSubject.title, isChatOnly, preferences.responseLanguage]
+  );
+
+  /**
+   * Cards are regenerated from stored study answers when a conversation is
+   * reloaded, so refreshing the page never makes them disappear.
+   */
+  const restoreCardsForConversation = useCallback(
+    (loaded: Message[], isCancelled: () => boolean) => {
+      const recent = loaded.slice(-8);
+      for (let index = 0; index < recent.length; index += 1) {
+        const msg = recent[index];
+        if (msg.role !== "assistant" || msg.compact || msg.error || !msg.body?.trim()) continue;
+        let priorIndex = -1;
+        for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+          if (recent[cursor].role === "user" && recent[cursor].body?.trim()) {
+            priorIndex = cursor;
+            break;
+          }
+        }
+        if (priorIndex >= 0) {
+          requestKnowledgeCards(
+            msg.id,
+            recent[priorIndex].body,
+            msg.body,
+            false,
+            isCancelled,
+            recent.slice(0, priorIndex)
+          );
+        }
+      }
+    },
+    [requestKnowledgeCards]
+  );
+
   // ── Load conversation when URL changes ────────────────────────────────
   // We use a callback-based approach so we never call setState at the top of
   // the effect body — all setStates happen inside async callbacks.
@@ -1097,6 +1197,9 @@ export default function TutorPage() {
             return;
           }
           loadConversation(routeConvId, conv?.title ?? "", loadedMsgs);
+          setCardsByMessage({});
+          // Rebuild cards for stored study answers so reloads keep them visible.
+          restoreCardsForConversation(loadedMsgs, () => isCancelled);
           // Keep the composer in sync with the conversation's subject, so a
           // Chat only chat never silently starts reading a subject's files
           // (and vice versa).
@@ -1127,7 +1230,7 @@ export default function TutorPage() {
 
     run();
     return () => { isCancelled = true; };
-  }, [routeConvId, user?.id, router, loadConversation, messages.length, setSelectedSubjectId]);
+  }, [routeConvId, user?.id, router, loadConversation, messages.length, setSelectedSubjectId, restoreCardsForConversation]);
 
   const handleSaveMessage = useCallback(
     (msg: Message) => {
@@ -1381,6 +1484,10 @@ export default function TutorPage() {
                       )
                     );
 
+                    // Cards are derived from the settled answer only — after the
+                    // response has fully generated, not while it streams.
+                    requestKnowledgeCards(assistantMessageId, text, finalBody, Boolean(event.compact), undefined, messages);
+
                     // Persist assistant message to database
                     void saveMessage({
                       conversationId: targetConvId,
@@ -1436,6 +1543,8 @@ export default function TutorPage() {
                 msg.id === assistantMessageId ? data.message : msg
               )
             );
+
+            requestKnowledgeCards(data.message.id || assistantMessageId, text, data.message.body || "", Boolean(data.message.compact), undefined, messages);
 
             void saveMessage({
               conversationId: targetConvId,
@@ -1494,7 +1603,7 @@ export default function TutorPage() {
         }
       }
     },
-    [activeSubject.id, activeSubject.title, isChatOnly, messages, reasoningLevel, preferences.responseLanguage, session, user, setIsTyping, setLastPrompt, setMessages]
+    [activeSubject.id, activeSubject.title, isChatOnly, messages, reasoningLevel, preferences.responseLanguage, requestKnowledgeCards, session, user, setIsTyping, setLastPrompt, setMessages]
   );
 
   const handleVoiceTranscript = useCallback((newText: string) => {
@@ -1620,6 +1729,15 @@ export default function TutorPage() {
       stopRecording,
       user,
     ]
+  );
+
+  // Clicking a card asks its topic as a normal follow-up, so the existing
+  // conversation history and subject context are preserved automatically.
+  const handleCardOpen = useCallback(
+    (query: string) => {
+      void sendMessage(query);
+    },
+    [sendMessage]
   );
 
   const handleFilePick = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1849,7 +1967,8 @@ export default function TutorPage() {
         </div>
       </div>
 
-      {/* ── Content ─────────────────────────────────────────────────────── */}
+      {/* ── Content + optional Code Runner (both reflow inside this row) ─── */}
+      <div className="cr-layout relative z-10">
       <div className={`tutor-readable-width relative z-10 flex-1 flex flex-col ${!hasMessages && !isLoadingHistory ? "justify-center tutor-welcome-centered" : "justify-between"}`}>
         {isLoadingHistory ? (
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex-1 flex flex-col items-center justify-center py-20 text-gray-400 gap-3 cm-reveal cm-skeleton">
@@ -1889,6 +2008,8 @@ export default function TutorPage() {
                   onSaveMessage={handleSaveMessage}
                   onPreviewResource={handlePreviewResource}
                   onSaveResource={handleSaveResource}
+                  knowledgeCards={cardsByMessage[msg.id]}
+                  onOpenKnowledgeCard={handleCardOpen}
                   onRegenerate={
                     idx === messages.length - 1 && msg.role === "assistant"
                       ? handleRegenerateLast
@@ -1897,6 +2018,7 @@ export default function TutorPage() {
                   onRetry={() => executeTutorGeneration(lastPrompt, activeConvIdRef.current || "conv-live")}
                   onCopyMessage={handleCopyUserMessage}
                   onEditMessage={handleEditUserMessage}
+                  onOpenRunner={openRunner}
                 />
               ))}
 
@@ -2388,6 +2510,8 @@ export default function TutorPage() {
           </div>
         )}
 
+      </div>
+      <CodeRunnerPanel />
       </div>
 
       {/* ── In-app Camera Capture Modal ────────────────────────────────────── */}
