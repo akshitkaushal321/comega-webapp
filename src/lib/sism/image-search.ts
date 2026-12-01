@@ -39,6 +39,10 @@ const STOCK_DOMAIN =
   /(dreamstime|depositphotos|shutterstock|getty|istock|pexels|unsplash|freepik|vectorstock|alamy|adobe stock|clipart)/i;
 const TRUSTED_DOMAIN =
   /(wikipedia|wikimedia|khanacademy|britannica|nationalgeographic|snexplores|ibm|coursera|tutorialspoint|byjus|study\.com|science\.org|\.edu|ac\.|researchgate|geeksforgeeks|investopedia|mathworks|university)/i;
+const OFFICIAL_IMAGE_DOMAIN =
+  /(pib\.gov\.in|meity\.gov\.in|indiaai\.gov\.in|ism\.gov\.in|cdac\.in|nasa\.gov|nist\.gov|nih\.gov|europa\.eu|nvidia\.com|openai\.com|anthropic\.com|deepmind\.google|ai\.google|research\.google|apple\.com|microsoft\.com|aws\.amazon\.com|tata\.com|tatagroup\.com|tataelectronics\.com|arxiv\.org|ieee\.org|nature\.com|science\.org)/i;
+const UNOFFICIAL_BLOG_DOMAIN =
+  /(medium\.com|substack\.com|blogspot\.com|wordpress\.com|pinterest\.|quora\.com|reddit\.com)/i;
 
 /** Short but meaningful subjects ("AI", "ML", "Space X") must survive tokenization. */
 const SHORT_TOPIC_TERMS = new Set(["x", "ai", "ml", "3d", "cv", "nlp"]);
@@ -162,19 +166,46 @@ export function relevanceScore(
   scoreParts.push(Math.min(3, fileMatch) * 4); // asset itself names the topic
   scoreParts.push(Math.min(2, titleMatch) * 2);
 
+  // Exact-subject boost: reward images whose title or filename matches the full subject phrase
+  const meaningfulTerms = terms.filter((t) => t.length >= 2);
+  if (meaningfulTerms.length >= 2) {
+    const exactPhrase = meaningfulTerms.slice(0, 3).join(" ");
+    const compactPhrase = meaningfulTerms.slice(0, 3).join("");
+    const titleAndFile = `${title} ${filename}`.replace(/[^a-z0-9]+/g, " ");
+    const compactTitleAndFile = titleAndFile.replace(/\s+/g, "");
+    const allTermsMatched = meaningfulTerms
+      .slice(0, 3)
+      .every((term) => fileTokens.has(term) || titleTokens.has(term));
+    if (
+      titleAndFile.includes(exactPhrase) ||
+      compactTitleAndFile.includes(compactPhrase) ||
+      allTermsMatched
+    ) {
+      scoreParts.push(8 + strictness * 2);
+    }
+  }
+
   const haystack = `${image.title} ${image.source} ${image.pageUrl} ${image.url}`.toLowerCase();
   if (VISUAL_INTENT.test(haystack) || VISUAL_INTENT.test(filename)) scoreParts.push(4);
   // Commons file names are written to describe the actual diagram.
   if (image.source.includes("wikimedia")) scoreParts.push(7);
   if (LOW_QUALITY.test(haystack) || BAD_FILENAME.test(filename)) scoreParts.push(-16);
   if (STOCK_DOMAIN.test(`${image.source} ${image.pageUrl} ${image.title}`)) scoreParts.push(-16);
+  if (UNOFFICIAL_BLOG_DOMAIN.test(`${image.source} ${image.pageUrl}`)) scoreParts.push(-8);
   // Tiny `-150x150.png` files are almost always author avatars or thumbnails.
   const tiny = image.url.match(/-(\d{2,4})x(\d{2,4})\.(?:png|jpe?g|webp)/i);
   if (tiny && Math.min(Number(tiny[1]), Number(tiny[2])) < 220) scoreParts.push(-12);
   if (TRUSTED_DOMAIN.test(`${image.source} ${image.pageUrl}`)) scoreParts.push(2 + strictness);
 
-  // Official/authoritative domains often name the subject itself.
+  // Official company, government, research, and documentation domains get highest priority
   const domainOnly = image.source.toLowerCase();
+  if (
+    OFFICIAL_IMAGE_DOMAIN.test(`${domainOnly} ${image.pageUrl}`) ||
+    /\.(gov|edu|gov\.[a-z]{2}|ac\.[a-z]{2})$/.test(domainOnly) ||
+    /^(docs|developer|developers|research)\./.test(domainOnly)
+  ) {
+    scoreParts.push(7 + strictness * 2);
+  }
   if (terms.some((term) => term.length >= 3 && domainOnly.includes(term))) {
     scoreParts.push(4 + strictness * 2);
   }

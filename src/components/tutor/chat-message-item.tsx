@@ -1,7 +1,7 @@
 "use client";
 
-import { memo, useState } from "react";
-import { Sparkles, FileText, AlertCircle, RotateCcw, Copy, Pencil } from "lucide-react";
+import { memo, useEffect, useRef, useState } from "react";
+import { Sparkles, FileText, AlertCircle, RotateCcw, Copy, Pencil, ChevronDown, ChevronUp } from "lucide-react";
 import { Message, GeneratedResource } from "@/types";
 import type { KnowledgeCard } from "@/lib/ai/knowledge-cards";
 import { MarkdownRenderer } from "./markdown-renderer";
@@ -30,6 +30,9 @@ interface ChatMessageItemProps {
   onOpenRunner?: (code: string, language: string) => void;
 }
 
+const USER_MSG_COLLAPSED_HEIGHT = 112;
+const USER_MSG_COLLAPSE_THRESHOLD = 124;
+
 export const ChatMessageItem = memo(function ChatMessageItem({
   msg,
   isSaved = false,
@@ -48,6 +51,27 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 }: ChatMessageItemProps) {
   const isUser = msg.role === "user";
   const [showUserActions, setShowUserActions] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [contentHeight, setContentHeight] = useState(0);
+  const userContentRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isUser) return;
+    const el = userContentRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      setContentHeight(el.scrollHeight);
+    };
+    measure();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isUser, msg.body, msg.attachments]);
+
+  const isCollapsible = isUser && contentHeight > USER_MSG_COLLAPSE_THRESHOLD;
 
   if (isUser) {
     return (
@@ -55,15 +79,32 @@ export const ChatMessageItem = memo(function ChatMessageItem({
         <div
           role="button"
           tabIndex={0}
-          aria-label="Message options"
-          onClick={() => setShowUserActions((value) => !value)}
+          aria-expanded={isCollapsible ? isExpanded : undefined}
+          aria-label={isCollapsible ? (isExpanded ? "User message, expanded" : "User message, collapsed. Click to show more") : "Message options"}
+          onClick={() => {
+            const hasSelection = Boolean(window.getSelection()?.toString().trim());
+            if (hasSelection) return;
+            if (isCollapsible) {
+              setIsExpanded((value) => {
+                const next = !value;
+                if (next) setShowUserActions(true);
+                return next;
+              });
+              return;
+            }
+            setShowUserActions((value) => !value);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
+              if (isCollapsible) {
+                setIsExpanded((value) => !value);
+                return;
+              }
               setShowUserActions((value) => !value);
             }
           }}
-          className="cursor-pointer p-3.5 sm:p-4 rounded-tl-[12px] rounded-tr-[12px] rounded-bl-[12px] rounded-br-[3px] text-[15px] sm:text-[16px] leading-[1.6] font-normal bg-[#262629] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
+          className="cursor-pointer touch-manipulation p-3.5 sm:p-4 rounded-tl-[12px] rounded-tr-[12px] rounded-bl-[12px] rounded-br-[3px] text-[15px] sm:text-[16px] leading-[1.6] font-normal bg-[#262629] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
         >
           {msg.attachments && msg.attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached files">
@@ -84,7 +125,51 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               ))}
             </div>
           )}
-          <div className="whitespace-pre-line break-words [overflow-wrap:anywhere]">{msg.body}</div>
+          <div className="relative">
+            <div
+              ref={userContentRef}
+              style={
+                isCollapsible
+                  ? {
+                      maxHeight: isExpanded ? `${contentHeight}px` : `${USER_MSG_COLLAPSED_HEIGHT}px`,
+                      transition: "max-height 160ms cubic-bezier(0.16, 1, 0.3, 1)",
+                    }
+                  : undefined
+              }
+              className={`whitespace-pre-line break-words [overflow-wrap:anywhere] ${
+                isCollapsible ? "overflow-hidden will-change-[max-height]" : ""
+              }`}
+            >
+              {msg.body}
+            </div>
+            {isCollapsible && (
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#262629] via-[#262629]/85 to-transparent transition-opacity duration-150 ${
+                  isExpanded ? "opacity-0" : "opacity-100"
+                }`}
+              />
+            )}
+          </div>
+          {isCollapsible && (
+            <div className="mt-1.5 flex justify-end">
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setIsExpanded((value) => !value);
+                }}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                <span>{isExpanded ? "Show less" : "Show more"}</span>
+                {isExpanded ? (
+                  <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          )}
         </div>
         {(onCopyMessage || onEditMessage) && (
           <div className={`mt-1 flex items-center gap-1 transition-opacity duration-150 ${showUserActions ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>

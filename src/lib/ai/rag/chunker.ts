@@ -87,12 +87,18 @@ function createChunk(
   const hasEquations = content.includes("$") || content.includes("\\");
   const hasCodeBlock = content.includes("```");
 
+  const trimmed = content.trim();
+  const contextualContent = sectionHeading
+    ? `[Section: ${sectionHeading}]\n${trimmed}`
+    : trimmed;
+
   return {
     id: `chk-${documentId}-${chunkIndex}`,
     documentId,
     subjectId,
     chunkIndex,
-    content: content.trim(),
+    content: trimmed,
+    contextualContent,
     pageNumber,
     tokenCount: Math.ceil(content.length / 4), // standard approximation
     metadata: {

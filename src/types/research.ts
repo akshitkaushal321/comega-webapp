@@ -2,6 +2,14 @@ import type { ReasoningEffort } from "../lib/ai/effort.ts";
 
 export type AuthorityTier = 1 | 2 | 3;
 
+export type SourceType =
+  | "primary_official"
+  | "academic_paper"
+  | "company_docs"
+  | "secondary_press"
+  | "opinion_blog"
+  | "promotional";
+
 export interface ExternalSource {
   id: number;
   title: string;
@@ -12,6 +20,7 @@ export interface ExternalSource {
   publishedDate?: string;
   score: number;
   authorityTier?: AuthorityTier;
+  sourceType?: SourceType;
 }
 
 export interface QueryAnalysis {
@@ -46,6 +55,8 @@ export interface QueryAnalysis {
   secondaryIntents?: QueryAnalysis["intent"][];
   /** Response depth target, derived from effort plus complexity. */
   responseDepth?: "brief" | "structured" | "comprehensive";
+  /** Deterministically extracted user constraints (mandatory vs. preferences). */
+  constraints?: { mandatory: string[]; preferences: string[] };
 }
 
 export interface ResearchResult {

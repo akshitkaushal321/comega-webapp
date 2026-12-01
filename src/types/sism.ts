@@ -171,6 +171,8 @@ export interface SISMAnalysis {
   responseDepth?: QueryAnalysis["responseDepth"];
   ambiguity: boolean;
   confidence: number;
+  /** Deterministically extracted user constraints (mandatory vs. preferences). */
+  constraints?: { mandatory: string[]; preferences: string[] };
   routeClass?: SISMRouteClass;
   decomposedSubQueries?: SISMDecomposedSubQuery[];
   degraded?: SISMDegradationReason;
@@ -235,6 +237,17 @@ export interface SISMEvidence {
   publishedDate?: string;
 }
 
+export interface SISMEvidenceConflict {
+  entity: string;
+  unit: string;
+  claims: Array<{
+    sourceId: number;
+    value: string;
+    publishedDate?: string;
+    authorityTier?: number;
+  }>;
+}
+
 /** Knowledge System output. */
 export interface SISMEvidenceBundle {
   evidence: SISMEvidence[];
@@ -243,6 +256,7 @@ export interface SISMEvidenceBundle {
   retryTriggered?: boolean;
   missingEntities?: string[];
   tier1SourceRatio?: number;
+  conflicts?: SISMEvidenceConflict[];
   degraded?: SISMDegradationReason;
 }
 

@@ -6,7 +6,13 @@
  * corrective external research fallback into one Evidence contract.
  */
 
-import type { KnowledgeSystem, SISMEvidence, SISMEvidenceBundle } from "@/types/sism";
+import type {
+  KnowledgeSystem,
+  SISMDecomposedSubQuery,
+  SISMEvidence,
+  SISMEvidenceBundle,
+  SISMEvidenceConflict,
+} from "@/types/sism";
 import type { QueryAnalysis, ExternalSource } from "@/types/research";
 import type { SimilaritySearchResult } from "../ai/rag/types.ts";
 import { chunkDocumentText } from "../ai/rag/chunker.ts";
@@ -173,23 +179,124 @@ export function gradeEvidenceSufficiency(params: {
   return { sufficient, missingEntities, lowTierOnly };
 }
 
-function mergeExternalSources(
+export function selectSubQuestionDiverseSources(
   primary: ExternalSource[],
   secondary: ExternalSource[],
+  subQueries: SISMDecomposedSubQuery[],
   maxCount: number
 ): ExternalSource[] {
   const seenUrls = new Set<string>();
-  const merged: ExternalSource[] = [];
+  const pool: ExternalSource[] = [];
   for (const src of [...primary, ...secondary]) {
     const key = src.url.split("?")[0].split("#")[0].replace(/\/+$/, "").toLowerCase();
     if (seenUrls.has(key)) continue;
     seenUrls.add(key);
-    merged.push(src);
+    pool.push(src);
   }
-  return merged
-    .sort((a, b) => b.score - a.score)
-    .slice(0, maxCount)
-    .map((s, idx) => ({ ...s, id: idx + 1 }));
+  pool.sort((a, b) => b.score - a.score);
+
+  if (subQueries.length < 2) {
+    return pool.slice(0, maxCount).map((s, idx) => ({ ...s, id: idx + 1 }));
+  }
+
+  const chosen: ExternalSource[] = [];
+  const chosenUrls = new Set<string>();
+  // First pass: guarantee best source per sub-question entity
+  for (const sq of subQueries) {
+    const terms = sq.anchorTerms.length
+      ? sq.anchorTerms
+      : sq.entity.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
+    const best = pool.find((src) => {
+      if (chosenUrls.has(src.url)) return false;
+      const hay = `${src.title} ${src.snippet}`.toLowerCase();
+      return terms.some((t) => hay.includes(t));
+    });
+    if (best) {
+      chosen.push(best);
+      chosenUrls.add(best.url);
+    }
+    if (chosen.length >= maxCount) break;
+  }
+
+  // Second pass: fill remaining slots by score
+  for (const src of pool) {
+    if (chosen.length >= maxCount) break;
+    if (chosenUrls.has(src.url)) continue;
+    chosen.push(src);
+    chosenUrls.add(src.url);
+  }
+
+  return chosen.map((s, idx) => ({ ...s, id: idx + 1 }));
+}
+
+const CONFLICT_FIGURE_RE =
+  /\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(gpus?|nm|%|crore|lakh|million|billion|trillion|gw|mw|tb|gb)\b/gi;
+
+/**
+ * Detects numerical contradictions across retrieved sources for the same entity & unit
+ * (e.g., Source 1 reporting 18,000 GPUs vs Source 2 reporting 38,313 GPUs).
+ */
+export function detectEvidenceConflicts(
+  sources: ExternalSource[],
+  subQueries: SISMDecomposedSubQuery[]
+): SISMEvidenceConflict[] {
+  if (sources.length < 2) return [];
+
+  const buckets = new Map<
+    string,
+    Array<{ sourceId: number; value: string; num: string; publishedDate?: string; authorityTier?: number }>
+  >();
+
+  const entities = subQueries.map((sq) => sq.entity).filter(Boolean);
+
+  for (const src of sources) {
+    const text = `${src.title} ${src.snippet}`;
+    const lower = text.toLowerCase();
+    const matchedEntity =
+      entities.find((ent) =>
+        ent
+          .toLowerCase()
+          .split(/\s+/)
+          .some((t) => t.length >= 3 && lower.includes(t))
+      ) || "General";
+
+    for (const match of text.matchAll(CONFLICT_FIGURE_RE)) {
+      const rawNum = match[1].replace(/,/g, "");
+      const unit = match[2].toLowerCase().replace(/s$/, "");
+      const bucketKey = `${matchedEntity}::${unit}`;
+      const list = buckets.get(bucketKey) ?? [];
+      if (!list.some((item) => item.sourceId === src.id && item.num === rawNum)) {
+        list.push({
+          sourceId: src.id,
+          value: match[0],
+          num: rawNum,
+          publishedDate: src.publishedDate,
+          authorityTier: src.authorityTier,
+        });
+      }
+      buckets.set(bucketKey, list);
+    }
+  }
+
+  const conflicts: SISMEvidenceConflict[] = [];
+  for (const [key, claims] of buckets.entries()) {
+    const distinctNums = new Set(claims.map((c) => c.num));
+    if (distinctNums.size >= 2) {
+      const [entity, unit] = key.split("::");
+      conflicts.push({
+        entity,
+        unit,
+        claims: claims.map(({ sourceId, value, publishedDate, authorityTier }) => ({
+          sourceId,
+          value,
+          publishedDate,
+          authorityTier,
+        })),
+      });
+    }
+  }
+
+  return conflicts.slice(0, 5);
 }
 
 function computeTier1Ratio(sources: ExternalSource[]): number {
@@ -409,17 +516,23 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
           }
         }
 
-        // 4b. Targeted web retry ONLY for missing entities (when web is allowed)
-        if (allowWeb && sufficiency.missingEntities.length > 0) {
+        // 4b. Targeted web retry for missing entities or primary-source verification
+        if (allowWeb && (sufficiency.missingEntities.length > 0 || sufficiency.lowTierOnly)) {
           retried = true;
           const year = String(new Date().getUTCFullYear());
-          const retryQueries = sufficiency.missingEntities
-            .slice(0, 3)
-            .map((entity) => `${entity} official figures ${year}`);
+          const retryQueries =
+            sufficiency.missingEntities.length > 0
+              ? sufficiency.missingEntities
+                  .slice(0, 3)
+                  .map((entity) => `${entity} official figures ${year}`)
+              : [`${analysis.resolvedQuestion.slice(0, 90)} official documentation specification ${year}`];
           bundle.searchQueries = [...new Set([...(bundle.searchQueries ?? []), ...retryQueries])];
           try {
             const retryResult = await searchExternalFn({
-              question: sufficiency.missingEntities.join(" "),
+              question:
+                sufficiency.missingEntities.length > 0
+                  ? sufficiency.missingEntities.join(" ")
+                  : analysis.resolvedQuestion,
               subjectTitle: subjectContext?.subjectTitle || "",
               subjectId,
               effort,
@@ -436,7 +549,12 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
             });
             if (retryResult.sources.length > 0) {
               const limit = effort === "low" ? 3 : effort === "medium" ? 6 : 8;
-              bundle.sources = mergeExternalSources(bundle.sources, retryResult.sources, limit);
+              bundle.sources = selectSubQuestionDiverseSources(
+                bundle.sources,
+                retryResult.sources,
+                analysis.decomposedSubQueries ?? [],
+                limit
+              );
               const nonWeb = bundle.evidence.filter((e) => e.kind !== "web");
               bundle.evidence = [
                 ...nonWeb,
@@ -473,6 +591,10 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       }
 
       bundle.tier1SourceRatio = computeTier1Ratio(bundle.sources);
+      bundle.conflicts = detectEvidenceConflicts(
+        bundle.sources,
+        analysis.decomposedSubQueries ?? []
+      );
       return bundle;
     },
   };

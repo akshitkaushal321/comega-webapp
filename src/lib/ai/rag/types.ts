@@ -23,6 +23,7 @@ export interface DocumentChunk {
   subjectId: string;
   chunkIndex: number;
   content: string;
+  contextualContent?: string;
   pageNumber: number;
   tokenCount?: number;
   embedding?: number[];

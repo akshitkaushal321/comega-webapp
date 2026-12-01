@@ -498,6 +498,90 @@ export function detectSecondaryIntents(
   return [...found].slice(0, limit);
 }
 
+const MANDATORY_CONSTRAINT_PATTERNS: RegExp[] = [
+  /\bmust(?:\s+not)?\b/i,
+  /\bhave to\b/i,
+  /\bneed to\b/i,
+  /\brequired\b/i,
+  /\bmandatory\b/i,
+  /\bcannot\b|\bcan't\b/i,
+  /\bdon't\b|\bdo not\b/i,
+  /\bnever\b/i,
+  /\bavoid\b/i,
+  /\bwithout\b/i,
+  /\bexclude\b/i,
+  /\bforbidden\b/i,
+  /\bnot allowed\b/i,
+  /\bno more than\b/i,
+  /\bat most\b/i,
+  /\bmaximum\b|\bmax(?:imum)?\b/i,
+  /\bunder\s+[$]?\d/i,
+  /\bbelow\s+[$]?\d/i,
+  /\bless than\s+[$]?\d/i,
+  /\bup to\s+[$]?\d/i,
+  /\bat least\s+[$]?\d/i,
+  /\bminimum\b|\bmin(?:imum)?\b/i,
+  /\bmore than\s+[$]?\d/i,
+  /\bover\s+[$]?\d/i,
+  /\babove\s+[$]?\d/i,
+  /\bgreater than\s+[$]?\d/i,
+  /\bexactly\s+[$]?\d/i,
+  /\blimit(?:\s+of)?\s+[$]?\d/i,
+  /\bcap(?:\s+of)?\s+[$]?\d/i,
+  /\bbudget(?:\s+of)?\s+[$]?\d/i,
+  /\bwithin\s+\d/i,
+  /\bdeadline\b/i,
+  /\bby\s+(?:\d|monday|tuesday|wednesday|thursday|friday|saturday|sunday|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i,
+  /\bonly\s+\d/i,
+  /\bno\s+\w+\s+(?:allowed|permitted)\b/i,
+];
+
+const PREFERENCE_CONSTRAINT_PATTERNS: RegExp[] = [
+  /\bprefer(?:ably|red)?\b/i,
+  /\bideally\b/i,
+  /\bwould (?:like|love|prefer)\b/i,
+  /\bif possible\b/i,
+  /\bnice to have\b/i,
+  /\boptional(?:ly)?\b/i,
+  /\btry to\b/i,
+  /\baim (?:for|to)\b/i,
+  /\bwould be (?:good|great|nice)\b/i,
+];
+
+/**
+ * Deterministically extract user constraints from a message and classify them
+ * as mandatory (must be respected) vs. preferences (soft goals). No LLM call.
+ * Used to keep the model from silently violating explicit requirements.
+ */
+export function extractConstraints(text: string): { mandatory: string[]; preferences: string[] } {
+  const mandatory: string[] = [];
+  const preferences: string[] = [];
+  const seen = new Set<string>();
+
+  const clauses = text
+    .split(/[\n.!?;]+|\s+(?:but|however|although|while)\s+/i)
+    .flatMap((clause) => clause.split(/\s+(?:and|with|without)\s+/i))
+    .map((clause) => clause.trim())
+    .filter((clause) => clause.length >= 4);
+
+  for (const clause of clauses) {
+    const lower = clause.toLowerCase().replace(/\s+/g, " ");
+    const isMandatory = MANDATORY_CONSTRAINT_PATTERNS.some((pattern) => pattern.test(lower));
+    const isPreference = PREFERENCE_CONSTRAINT_PATTERNS.some((pattern) => pattern.test(lower));
+    if (!isMandatory && !isPreference) continue;
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    const cleaned = clause.replace(/\s+/g, " ").slice(0, 140);
+    if (isMandatory) mandatory.push(cleaned);
+    else preferences.push(cleaned);
+  }
+
+  return {
+    mandatory: mandatory.slice(0, 8),
+    preferences: preferences.slice(0, 8),
+  };
+}
+
 export function analyseQuestion(
   question: string,
   subjectTitle = "",
@@ -547,6 +631,16 @@ export function analyseQuestion(
         : complexity === "simple"
           ? "brief"
           : "structured";
+
+  // Constraint awareness: deterministically extract mandatory vs. preference
+  // constraints so downstream systems never silently violate them.
+  const constraints = extractConstraints(question);
+  // A constraint-heavy request is at least moderate complexity.
+  const adjustedComplexity =
+    constraints.mandatory.length >= 2 && complexity === "simple"
+      ? "moderate"
+      : complexity;
+
   return {
     intent,
     keyphrases,
@@ -563,9 +657,10 @@ export function analyseQuestion(
     resolvedQuestion,
     queries,
     effort,
-    complexity,
+    complexity: adjustedComplexity,
     secondaryIntents,
     responseDepth,
+    constraints,
   };
 }
 

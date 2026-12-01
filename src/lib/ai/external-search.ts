@@ -1,6 +1,6 @@
 import { analyseQuestion, summarizeSnippet } from "../ai/nlp.ts";
 import { getGeminiClient, SUPPORTED_MODELS } from "../ai/gemini.ts";
-import type { AuthorityTier, ExternalSource, QueryAnalysis, ResearchResult } from "@/types/research";
+import type { AuthorityTier, ExternalSource, QueryAnalysis, ResearchResult, SourceType } from "@/types/research";
 
 type Provider = "tavily" | "brave" | "serper" | "gemini";
 
@@ -16,28 +16,34 @@ interface RawResult {
 const TIER1_DOMAINS = [
   "pib.gov.in", "meity.gov.in", "indiaai.gov.in", "ism.gov.in", "cdac.in",
   "hai.stanford.edu", "oecd.org", "arxiv.org", "mit.edu", "stanford.edu",
-  "springer.com", "sciencedirect.com", "docs.nvidia.com", "docs.python.org",
-  "developer.mozilla.org", "khanacademy.org", "wikipedia.org", "nist.gov",
+  "springer.com", "sciencedirect.com", "ieee.org", "nature.com", "science.org",
+  "acm.org", "pubmed.ncbi.nlm.nih.gov", "semanticscholar.org", "nasa.gov", "europa.eu",
+  "docs.nvidia.com", "docs.python.org", "developer.mozilla.org", "learn.microsoft.com",
+  "docs.aws.amazon.com", "developer.apple.com", "pytorch.org", "tensorflow.org",
+  "huggingface.co", "rfc-editor.org", "w3.org", "khanacademy.org", "wikipedia.org",
+  "nist.gov", "nvidia.com", "openai.com", "anthropic.com", "deepmind.google",
+  "ai.google", "research.google", "tata.com", "tatagroup.com", "tataelectronics.com",
 ];
 
 const TIER2_DOMAINS = [
-  "reuters.com", "bloomberg.com", "ft.com", "economist.com", "techcrunch.com",
-  "arstechnica.com", "thehindu.com", "indianexpress.com", "livemint.com",
-  "economictimes.indiatimes.com", "business-standard.com", "ieee.org",
-  "nature.com", "science.org", "tomshardware.com", "anandtech.com",
-  "geeksforgeeks.org", "nvidia.com", "tata.com", "tatagroup.com",
+  "reuters.com", "apnews.com", "bloomberg.com", "ft.com", "economist.com",
+  "wsj.com", "techcrunch.com", "arstechnica.com", "theverge.com", "wired.com",
+  "thehindu.com", "indianexpress.com", "livemint.com", "economictimes.indiatimes.com",
+  "business-standard.com", "tomshardware.com", "anandtech.com", "semianalysis.com",
+  "geeksforgeeks.org", "github.com", "stackoverflow.com",
 ];
 
 /**
  * Classifies a domain into authority tiers:
- * - Tier 1: Official gov / academic / primary filings
- * - Tier 2: Reputable tech / business / research press
+ * - Tier 1: Official gov / academic / research papers / official company & technical docs
+ * - Tier 2: Credible industry, tech, & financial publications
  * - Tier 3: Blogs / unverified sources
  */
 export function classifyAuthorityTier(domain: string): AuthorityTier {
   const lower = domain.toLowerCase();
   if (
     TIER1_DOMAINS.some((d) => lower === d || lower.endsWith(`.${d}`)) ||
+    /^(docs|developer|developers|research|spec|specs)\./.test(lower) ||
     /\.(gov|edu|gov\.[a-z]{2}|ac\.[a-z]{2})$/.test(lower)
   ) {
     return 1;
@@ -378,10 +384,117 @@ async function searchProvider(
   return [];
 }
 
-function trustBoost(tier: AuthorityTier): number {
-  if (tier === 1) return 0.32;
-  if (tier === 2) return 0.18;
-  return 0;
+function trustBoost(tier: AuthorityTier, sourceType: SourceType): number {
+  const tierScore = tier === 1 ? 0.34 : tier === 2 ? 0.18 : 0;
+  switch (sourceType) {
+    case "primary_official":
+      return tierScore + 0.08;
+    case "academic_paper":
+      return tierScore + 0.06;
+    case "company_docs":
+      return tierScore + 0.04;
+    case "promotional":
+      return -0.35;
+    case "opinion_blog":
+      return -0.18;
+    default:
+      return tierScore;
+  }
+}
+
+const PROMOTIONAL_PATTERN =
+  /\b(buy now|limited[- ]time offer|pricing plan|sign up free|book a demo|sponsored|partner content|affiliate)\b/i;
+const PROMOTIONAL_DOMAINS = ["prnewswire.com", "businesswire.com", "globenewswire.com"];
+const OPINION_DOMAINS = ["medium.com", "substack.com", "dev.to", "wordpress.com", "blogspot.com", "quora.com"];
+const ACADEMIC_DOMAINS = [
+  "arxiv.org", "springer.com", "sciencedirect.com", "ieee.org", "nature.com",
+  "science.org", "acm.org", "pubmed.ncbi.nlm.nih.gov", "semanticscholar.org",
+  "hai.stanford.edu", "mit.edu", "stanford.edu",
+];
+const OFFICIAL_COMPANY_DOCS_DOMAINS = [
+  "cdac.in", "developer.mozilla.org", "khanacademy.org", "nvidia.com",
+  "tata.com", "tatagroup.com", "tataelectronics.com", "openai.com",
+  "anthropic.com", "deepmind.google", "ai.google", "research.google",
+  "learn.microsoft.com", "docs.aws.amazon.com", "developer.apple.com",
+  "pytorch.org", "tensorflow.org", "huggingface.co", "rfc-editor.org", "w3.org",
+];
+
+export function classifySourceType(
+  domain: string,
+  url: string,
+  title: string,
+  snippet: string
+): SourceType {
+  const lowerDomain = domain.toLowerCase();
+  const lowerUrl = url.toLowerCase();
+  const text = `${title} ${snippet}`;
+
+  if (
+    PROMOTIONAL_DOMAINS.some((d) => lowerDomain.endsWith(d)) ||
+    /\/(sponsored|promo|partner-content)\b/.test(lowerUrl) ||
+    PROMOTIONAL_PATTERN.test(text)
+  ) {
+    return "promotional";
+  }
+
+  if (
+    /\.(gov|gov\.[a-z]{2})$/.test(lowerDomain) ||
+    ["pib.gov.in", "meity.gov.in", "indiaai.gov.in", "ism.gov.in", "oecd.org", "nist.gov"].some(
+      (d) => lowerDomain === d || lowerDomain.endsWith(`.${d}`)
+    )
+  ) {
+    return "primary_official";
+  }
+
+  if (
+    ACADEMIC_DOMAINS.some((d) => lowerDomain === d || lowerDomain.endsWith(`.${d}`)) ||
+    /\.(edu|ac\.[a-z]{2})$/.test(lowerDomain) ||
+    /\/(papers?|doi|pdf|preprint)\b/.test(lowerUrl)
+  ) {
+    return "academic_paper";
+  }
+
+  if (
+    /^(docs|developer|developers|spec|specs)\./.test(lowerDomain) ||
+    OFFICIAL_COMPANY_DOCS_DOMAINS.some(
+      (d) => lowerDomain === d || lowerDomain.endsWith(`.${d}`)
+    ) ||
+    /\/(docs|documentation|reference|specification|whitepaper|press-release|newsroom)\b/.test(lowerUrl)
+  ) {
+    return "company_docs";
+  }
+
+  if (
+    OPINION_DOMAINS.some((d) => lowerDomain === d || lowerDomain.endsWith(`.${d}`)) ||
+    /\/(opinion|blog|editorial)\b/.test(lowerUrl)
+  ) {
+    return "opinion_blog";
+  }
+
+  return "secondary_press";
+}
+
+function snippetTokenSet(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length >= 4)
+  );
+}
+
+/** Jaccard similarity between two snippets to detect syndicated duplicates across domains. */
+export function snippetJaccard(a: string, b: string): number {
+  const setA = snippetTokenSet(a);
+  const setB = snippetTokenSet(b);
+  if (setA.size === 0 || setB.size === 0) return 0;
+  let intersection = 0;
+  for (const token of setA) {
+    if (setB.has(token)) intersection += 1;
+  }
+  const union = setA.size + setB.size - intersection;
+  return union > 0 ? intersection / union : 0;
 }
 
 function canonicalUrlKey(url: string): string {
@@ -404,6 +517,29 @@ function recencyBoost(date: string | undefined, timeSensitive: boolean, now: Dat
   if (timeSensitive && years >= 3) return -0.25;
   if (years >= 7) return -0.15;
   return 0;
+}
+
+const VERIFIABLE_CLAIM_SIGNAL =
+  /\b(\d+(?:,\d{3})*(?:\.\d+)?\s*(?:%|nm|mm|gb|tb|mw|gw|gpus?|crore|lakh|million|billion|trillion|wspm|ms|hz|ghz)|according to|published|specification|release notes|v\d+\.\d+|doi:|arxiv:|table\s+\d+)\b/i;
+const SPECULATIVE_CLAIM_SIGNAL =
+  /\b(rumor|rumored|allegedly|unconfirmed|leak|leaked|click here|top \d+ best|everything you need to know)\b/i;
+
+/**
+ * Claim-level reliability boost: rewards snippets anchored in concrete,
+ * verifiable figures/specifications and penalizes speculative or SEO filler.
+ */
+export function claimReliabilityBoost(
+  title: string,
+  snippet: string,
+  sourceType: SourceType
+): number {
+  const combined = `${title} ${snippet}`;
+  let boost = 0;
+  if (VERIFIABLE_CLAIM_SIGNAL.test(combined)) boost += 0.08;
+  if (SPECULATIVE_CLAIM_SIGNAL.test(combined)) boost -= 0.14;
+  if (snippet.trim().length < 50) boost -= 0.06;
+  if (sourceType === "promotional") boost -= 0.1;
+  return boost;
 }
 
 function relevance(text: string, keyphrases: string[]): number {
@@ -443,16 +579,18 @@ export function normalizeWebResults(
       const deepText = item.rawContent
         ? extractDeepExcerpt(item.rawContent, analysis.keyphrases, 900)
         : summarizeSnippet(item.snippet, 900);
+      const sourceType = classifySourceType(domain, url, item.title, deepText);
       const text = `${item.title} ${deepText}`;
       const rel = relevance(text, analysis.keyphrases);
       // Drop results with zero topical overlap when we have keyphrases — this
       // removes false positives like "ATP rankings" for a mitochondria question.
       if (analysis.keyphrases.length > 0 && rel === 0) return null;
       const score =
-        rel * 0.52 +
-        trustBoost(authorityTier) +
+        rel * 0.45 +
+        trustBoost(authorityTier, sourceType) +
         recencyBoost(item.publishedDate, timeSensitive, now) +
-        Math.min(Math.max(item.providerScore || 0, 0), 1) * 0.18;
+        claimReliabilityBoost(item.title, deepText, sourceType) +
+        Math.min(Math.max(item.providerScore || 0, 0), 1) * 0.16;
       if (score <= 0) return null;
       return {
         id: 0,
@@ -464,12 +602,29 @@ export function normalizeWebResults(
         publishedDate: item.publishedDate,
         score: Math.round(score * 100) / 100,
         authorityTier,
+        sourceType,
       } as ExternalSource;
     })
     .filter((item): item is ExternalSource => item !== null)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
-  return scored.map((source, index) => ({ ...source, id: index + 1 }));
+    .sort((a, b) => b.score - a.score);
+
+  // Enforce single-domain diversity cap and drop syndicated near-duplicates
+  const maxPerDomain = limit <= 3 ? 1 : 2;
+  const domainCounts = new Map<string, number>();
+  const diverse: ExternalSource[] = [];
+  for (const candidate of scored) {
+    const count = domainCounts.get(candidate.domain) ?? 0;
+    if (count >= maxPerDomain) continue;
+    const isSyndicated = diverse.some(
+      (kept) => snippetJaccard(kept.snippet, candidate.snippet) >= 0.72
+    );
+    if (isSyndicated) continue;
+    domainCounts.set(candidate.domain, count + 1);
+    diverse.push(candidate);
+    if (diverse.length >= limit) break;
+  }
+
+  return diverse.map((source, index) => ({ ...source, id: index + 1 }));
 }
 
 async function enrichTopSourceExcerpts(
