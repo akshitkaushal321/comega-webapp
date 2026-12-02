@@ -1583,21 +1583,14 @@ button:disabled {
 /* The composer dock is a flex sibling of the feed, never part of its flow. */
 .tutor-composer-dock {
   flex-shrink: 0;
-  /* Soft top-only shadow at ~30% opacity — fades back out so the area above
-     the composer reads as a gentle separator, not a solid black band. */
-  background: linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0) 0px,
-    rgba(0, 0, 0, 0.3) 10px,
-    rgba(0, 0, 0, 0) 100%
-  );
+  background: linear-gradient(to bottom, rgba(12, 12, 12, 0) 0px, #0c0c0c 14px);
 }
 
-/* Nudge the composer a little lower in conversation mode by trimming the
-   desktop workspace bottom gutter; the welcome screen is unaffected. */
+/* Nudge the composer lower in conversation mode by trimming the desktop
+   workspace bottom gutter; the welcome screen is unaffected. */
 @media (min-width: 1024px) {
   .workspace-root:has(.tutor-stage-chat) .workspace-main {
-    padding-bottom: 24px;
+    padding-bottom: 4px;
   }
 }
 
