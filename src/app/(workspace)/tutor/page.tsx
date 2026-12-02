@@ -46,7 +46,6 @@ import { ttsEngine } from "@/lib/voice/tts";
 import { useAuth } from "@/components/auth/auth-provider";
 import { rememberDetectedLanguage, usePreferences } from "@/lib/settings";
 import { detectLanguage, analyseQuestion, classifyRequestKind } from "@/lib/ai/nlp";
-import { deriveEvidenceStatus } from "@/lib/sism/evidence-status";
 import type { SISMResearchStage } from "@/types/sism";
 import { toast } from "sonner";
 import {
@@ -1475,7 +1474,6 @@ export default function TutorPage() {
                     setIsTyping(false);
                     generationActiveRef.current = false;
                     const finalBody = event.cleanText || accumulatedText;
-                    const evidenceStatus = deriveEvidenceStatus({ grounding: event.grounding });
                     setMessages((prev) =>
                       prev.map((msg) =>
                         msg.id === assistantMessageId
@@ -1487,7 +1485,6 @@ export default function TutorPage() {
                               sources: Array.isArray(event.sources) ? event.sources : researchSources,
                               images: responseImages,
                               compact: Boolean(event.compact),
-                              evidenceStatus: evidenceStatus === "unchecked" ? undefined : evidenceStatus,
                             }
                           : msg
                       )

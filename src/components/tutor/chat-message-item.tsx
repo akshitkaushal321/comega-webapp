@@ -13,7 +13,6 @@ import { SourceBar } from "./source-bar";
 import { SourceReferences } from "./source-references";
 import { WebImageGallery } from "./web-image-gallery";
 import { ThinkingIndicator } from "./thinking-indicator";
-import { EvidenceStatus } from "./evidence-status";
 import type { SISMResearchStage } from "@/types/sism";
 
 interface ChatMessageItemProps {
@@ -257,12 +256,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <div className="animate-fade-in">
                 <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} onOpenRunner={onOpenRunner} />
               </div>
-            )}
-
-            {/* Deterministic post-generation evidence verification status, driven
-                strictly from validator results — sits directly beneath the answer. */}
-            {!isStreaming && msg.evidenceStatus && msg.evidenceStatus !== "unchecked" && (
-              <EvidenceStatus status={msg.evidenceStatus} />
             )}
 
             {/* ChatGPT-style source disclosure — kept below the generated answer. */}

@@ -438,19 +438,10 @@ function renderWordSpans(text: string, keyPrefix: string): React.ReactNode[] {
     ));
 }
 
-function formatSourcePublicationDate(publishedDate?: string): string | null {
-  if (!publishedDate) return null;
-  const parsed = new Date(publishedDate);
-  const formatted = Number.isNaN(parsed.getTime())
-    ? publishedDate
-    : parsed.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  return formatted;
-}
-
 /**
  * Compact numbered citation badge. Clicking (or focusing) the badge opens a
- * minimal source preview — title, publisher and publication date — without ever
- * exposing the raw source URL.
+ * minimal source preview — title and publisher — without ever exposing the
+ * raw source URL.
  */
 function CitationBadge({ source, marker, index, alignRight }: { source: ExternalSource; marker: string; index: number; alignRight?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -476,7 +467,6 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
     };
   }, [open]);
 
-  const publicationDate = formatSourcePublicationDate(source.publishedDate);
   const publisher = source.domain || source.title;
 
   return (
@@ -511,9 +501,6 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
           </span>
           {publisher ? (
             <span className="mt-1 block truncate text-[10px] text-[#8FC0FF]">{publisher}</span>
-          ) : null}
-          {publicationDate ? (
-            <span className="mt-1 block truncate text-[10px] text-[#6B7280]">{publicationDate}</span>
           ) : null}
           {source.url ? (
             <a
