@@ -210,7 +210,7 @@ test("Pillar 4 & 5: orchestrator injects 4-stage strategic synthesis and emits s
 
   assert.match(capturedSystem, /STRATEGIC SYNTHESIS PROTOCOL/);
   assert.match(capturedSystem, /Announced vs\. Deployed Skepticism/);
-  assert.match(capturedSystem, /Epistemic Clarity/);
+  assert.match(capturedSystem, /\[Verified Fact\]/);
   assert.ok(capturedTelemetry);
   assert.equal(capturedTelemetry.intent_route, "DEEP_COMPARATIVE_ANALYSIS");
   assert.ok(capturedTelemetry.sub_queries_count >= 2);
