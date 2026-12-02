@@ -873,7 +873,6 @@ export default function TutorPage() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const [reasoningMenuOpen, setReasoningMenuOpen] = useState(false);
   const [activeModelId, setActiveModelId] = useState<string>(MODEL_OPTIONS[0].id);
   const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>("medium");
   // Backend-driven research activity stage, surfaced over the tutor SSE stream.
@@ -931,7 +930,9 @@ export default function TutorPage() {
   useLayoutEffect(() => {
     const element = inputRef.current;
     if (!element) return;
-    const minHeight = selectedSubjectId === CHAT_ONLY_SUBJECT_ID ? 28 : 44;
+    // A single-line row is 40px tall; the textarea grows with its content up
+    // to 200px while the surrounding row stays anchored.
+    const minHeight = 40;
     element.style.height = "auto";
     const next = Math.max(minHeight, Math.min(element.scrollHeight, 200));
     element.style.height = `${next}px`;
@@ -2081,8 +2082,8 @@ export default function TutorPage() {
                 }
               }, 0);
             }}
-            className={`tutor-composer-surface p-2.5 sm:p-3 rounded-[28px] bg-[#1c1c1c]
-              border border-white/[0.08] shadow-xl flex flex-col gap-1
+            className={`tutor-composer-surface p-2 sm:p-2.5 rounded-[28px] bg-[#1c1c1c]
+              border border-white/[0.08] shadow-xl flex flex-col gap-1.5
               focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
               ${composerCollapsed ? "tutor-composer-collapsed" : ""}`}
           >
@@ -2124,251 +2125,48 @@ export default function TutorPage() {
               </div>
             )}
 
-            {/* Subject context selector — the tutor reads only these files */}
-            {subjects.length > 0 && (
-              <div className="flex items-center justify-between gap-2 pb-0.5">
-                <ComposerMenuButton
-                  label={activeSubject.title}
-                  roomy
-                  open={subjectMenuOpen}
-                  onToggle={() => {
-                    setSubjectMenuOpen((open) => !open);
-                    setModelMenuOpen(false);
-                    setReasoningMenuOpen(false);
-                  }}
-                  menuLabel="Select subject context"
-                  menuWidthClassName="min-w-[224px] max-w-[280px]"
-                  icon={
-                    <BookOpen
-                      className="h-3.5 w-3.5 shrink-0"
-                      strokeWidth={1.8}
-                      style={{
-                        color: isChatOnly
-                          ? "#9CA3AF"
-                          : resolveSubjectColor(activeSubject.id, activeSubject.title),
-                      }}
-                    />
-                  }
-                  title={
-                    isChatOnly
-                      ? "Chat only: no subject files are read"
-                      : "Choose which subject's files the tutor can read"
-                  }
-                  tone={isChatOnly ? "chatOnly" : "default"}
-                >
-                  {/* Chat only is not a real subject: it attaches no files at all. */}
-                  <ComposerMenuItem
-                    label="Chat only"
-                    hint="Ask anything"
-                    blue
-                    active={isChatOnly}
-                    onSelect={() => {
-                      setSelectedSubjectId(CHAT_ONLY_SUBJECT_ID);
-                      setSubjectMenuOpen(false);
-                    }}
-                  />
-                  <ComposerMenuHeading>Subject context</ComposerMenuHeading>
-                  {subjects.map((subject) => (
-                    <ComposerMenuItem
-                      key={subject.id}
-                      label={subject.title}
-                      active={!isChatOnly && subject.id === activeSubject.id}
-                      onSelect={() => {
-                        setSelectedSubjectId(subject.id);
-                        setSubjectMenuOpen(false);
-                      }}
-                    />
-                  ))}
-                  <div className="px-2.5 pb-1 pt-2 text-[10.5px] leading-snug text-[#71717A]">
-                    Only the selected subject&apos;s files are read. Chat only reads
-                    none.
-                  </div>
-                </ComposerMenuButton>
+            {/* Hidden file inputs — owned by the single unified composer */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={ACCEPTED_DOC_TYPES}
+              onChange={handleFilePick}
+              className="hidden"
+              aria-hidden="true"
+            />
+            <input
+              ref={photoInputRef}
+              type="file"
+              multiple
+              accept={ACCEPTED_IMAGE_TYPES}
+              onChange={handleFilePick}
+              className="hidden"
+              aria-hidden="true"
+            />
 
-                <span
-                  className={`shrink-0 truncate text-[10.5px] font-normal ${
-                    isChatOnly
-                      ? "text-[#579BFF]"
-                      : subjectDocStatus.unreadable > 0
-                        ? "text-[#E8C65A]"
-                        : "text-[#71717A]"
-                  }`}
-                  title={
-                    isChatOnly
-                      ? "No subject is selected, so no library files are sent"
-                      : subjectDocStatus.unreadable > 0
-                        ? `Not readable:\n${subjectDocStatus.unreadableDetails
-                            .map((detail) => `${detail.name} — ${detail.reason}`)
-                            .join("\n")}`
-                        : subjectDocStatus.total > 0
-                          ? "These files are analysed on every question"
-                          : "Upload files in the Subject Library to give the tutor context"
-                  }
-                >
-                  {isChatOnly
-                    ? "No subject attached"
-                    : subjectDocStatus.total === 0
-                      ? "No files in this subject"
-                      : subjectDocStatus.readable === 0
-                        ? `${subjectDocStatus.total} file${subjectDocStatus.total === 1 ? "" : "s"} can't be read`
-                        : subjectDocStatus.unreadable === 0
-                          ? `${subjectDocStatus.readable} file${subjectDocStatus.readable === 1 ? "" : "s"} in context`
-                          : `${subjectDocStatus.readable} in context · ${subjectDocStatus.unreadable} unreadable`}
-                </span>
-              </div>
-            )}
-
-            {/* Input row with colored prompt chip and auto-growing typing area */}
-            <div className="relative flex items-start flex-wrap gap-2 w-full min-h-8">
-              {selectedChip && (
-                <PromptChip
-                  chip={selectedChip}
-                  onRemove={() => {
-                    setSelectedChip(null);
-                    inputRef.current?.focus();
-                  }}
-                />
-              )}
-
-              <div className="relative flex-1 min-w-[120px] flex items-start">
-                <textarea
-                  ref={inputRef}
-                  rows={1}
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  className="tutor-composer-input block w-full resize-none bg-transparent py-0.5 text-[15px] sm:text-[16px] font-normal text-[#F3F4F6] focus:outline-none placeholder:text-transparent leading-normal min-h-[28px] max-h-[200px]"
-                  placeholder=" "
-                  spellCheck
-                  aria-label="Ask Comega AI Tutor"
-                />
-
-                <TypewriterPlaceholder active={isInputEmpty && !selectedChip && !hasMessages && attachments.length === 0} />
-
-                {isInputEmpty && (hasMessages || selectedChip) && attachments.length === 0 && (
-                  <span
-                    className="absolute left-0 top-0.5 text-[15px] font-normal text-[#9CA3AF] pointer-events-none select-none"
-                    aria-hidden="true"
-                  >
-                    {selectedChip ? "Type your topic..." : "Ask anything..."}
-                  </span>
-                )}
-              </div>
-
-            </div>
-
-            {/* Live Voice Recording Status */}
-            {isRecording && (
-              <div className="flex items-center gap-1.5 text-[10px] text-rose-400 font-light select-none pb-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
-                <span>Listening in Hindi, English, or Hinglish... Speak now</span>
-              </div>
-            )}
-            {isTranscribing && (
-              <div className="flex items-center gap-1.5 text-[10px] text-[#D4D4D8] font-light select-none pb-0.5">
-                <Sparkles className="w-3 h-3 text-[#D4D4D8] animate-spin" />
-                <span>Transcribing speech...</span>
-              </div>
-            )}
-            {voiceError && (
-              <div className="text-[10px] text-rose-400 font-light select-none pb-0.5">
-                {voiceError}
-              </div>
-            )}
-
-            {/* Controls row */}
-            <div className="flex items-center justify-between">
-              {/* Hidden file inputs */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ACCEPTED_DOC_TYPES}
-                onChange={handleFilePick}
-                className="hidden"
-                aria-hidden="true"
-              />
-              <input
-                ref={photoInputRef}
-                type="file"
-                multiple
-                accept={ACCEPTED_IMAGE_TYPES}
-                onChange={handleFilePick}
-                className="hidden"
-                aria-hidden="true"
-              />
-
-              {/* Plus button with popup menu */}
-              <div className="relative flex items-center gap-2">
+            {/* One row: attach (+) on the left, input in the centre, context /
+                model / voice / send on the right. */}
+            <div className="flex items-center gap-1 sm:gap-1.5 w-full min-h-[40px]">
+              {/* Attachment */}
+              <div className="relative flex items-center shrink-0">
                 <button
                   ref={attachBtnRef}
                   type="button"
                   onClick={() => setAttachMenuOpen((v) => !v)}
                   disabled={attachments.length >= 5}
-                  className={`w-9 h-9 flex items-center justify-center rounded-full transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
                     attachMenuOpen
-                      ? "text-white rotate-45"
-                      : "text-[#9CA3AF] hover:text-white"
+                      ? "text-white rotate-45 bg-white/[0.06]"
+                      : "text-[#9CA3AF] hover:text-white hover:bg-white/[0.06]"
                   }`}
                   aria-label="Attach file or photo"
                   aria-expanded={attachMenuOpen}
                   title={attachments.length >= 5 ? "Max 5 attachments" : "Attach"}
                 >
-                  <Plus className="relative z-10 w-4 h-4 stroke-[1.8] transition-transform duration-200" />
+                  <Plus className="relative z-10 w-[18px] h-[18px] stroke-[1.8] transition-transform duration-200" />
                 </button>
 
-                {/* Model + reasoning controls — plain text, no pill */}
-                <ComposerMenuButton
-                  label={activeModelLabel}
-                  open={modelMenuOpen}
-                  onToggle={() => {
-                    setModelMenuOpen((open) => !open);
-                    setReasoningMenuOpen(false);
-                  }}
-                  menuLabel="Select model"
-                >
-                  <ComposerMenuHeading>Model</ComposerMenuHeading>
-                  {MODEL_OPTIONS.map((option) => (
-                    <ComposerMenuItem
-                      key={option.id}
-                      label={option.label}
-                      active={option.id === activeModelId}
-                      onSelect={() => {
-                        setActiveModelId(option.id);
-                        setModelMenuOpen(false);
-                      }}
-                    />
-                  ))}
-                  <div className="px-2.5 pb-1 pt-2 text-[10.5px] leading-snug text-[#71717A]">
-                    More models coming soon
-                  </div>
-                </ComposerMenuButton>
-
-                <ComposerMenuButton
-                  label={reasoningLabel}
-                  open={reasoningMenuOpen}
-                  onToggle={() => {
-                    setReasoningMenuOpen((open) => !open);
-                    setModelMenuOpen(false);
-                  }}
-                  menuLabel="Select reasoning effort"
-                  menuWidthClassName="min-w-[136px]"
-                >
-                  <ComposerMenuHeading>Reasoning</ComposerMenuHeading>
-                  {REASONING_OPTIONS.map((option) => (
-                    <ComposerMenuItem
-                      key={option.id}
-                      label={option.label}
-                      active={option.id === reasoningLevel}
-                      onSelect={() => {
-                        setReasoningLevel(option.id);
-                        setReasoningMenuOpen(false);
-                      }}
-                    />
-                  ))}
-                </ComposerMenuButton>
-
-                {/* Popup — opens upward, closes on outside click */}
                 {attachMenuOpen && (
                   <>
                     <div
@@ -2418,7 +2216,148 @@ export default function TutorPage() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2.5">
+              {/* Input */}
+              <div className="relative flex-1 min-w-0 flex items-center">
+                {selectedChip && (
+                  <PromptChip
+                    chip={selectedChip}
+                    onRemove={() => {
+                      setSelectedChip(null);
+                      inputRef.current?.focus();
+                    }}
+                  />
+                )}
+                <div className="relative flex-1 min-w-0 flex items-center">
+                  <textarea
+                    ref={inputRef}
+                    rows={1}
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    className="tutor-composer-input block w-full resize-none bg-transparent py-2 text-[15px] sm:text-[16px] font-normal text-[#F3F4F6] focus:outline-none placeholder:text-transparent leading-6 min-h-[40px] max-h-[200px]"
+                    placeholder=" "
+                    spellCheck
+                    aria-label="Ask Comega AI Tutor"
+                  />
+                  <TypewriterPlaceholder active={isInputEmpty && !selectedChip && !hasMessages && attachments.length === 0} />
+                  {isInputEmpty && (hasMessages || selectedChip) && attachments.length === 0 && (
+                    <span
+                      className="absolute left-0 top-1/2 -translate-y-1/2 text-[15px] sm:text-[16px] font-normal text-[#9CA3AF] pointer-events-none select-none leading-6"
+                      aria-hidden="true"
+                    >
+                      {selectedChip ? "Type your topic..." : "Ask anything..."}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Right controls */}
+              <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+                {subjects.length > 0 && (
+                  <ComposerMenuButton
+                    label={isChatOnly ? "Chat only" : activeSubject.title}
+                    open={subjectMenuOpen}
+                    onToggle={() => {
+                      setSubjectMenuOpen((open) => !open);
+                      setModelMenuOpen(false);
+                    }}
+                    menuLabel="Select subject context"
+                    menuWidthClassName="min-w-[200px] max-w-[260px]"
+                    icon={
+                      <BookOpen
+                        className="h-3.5 w-3.5 shrink-0"
+                        strokeWidth={1.8}
+                        style={{
+                          color: isChatOnly
+                            ? "#9CA3AF"
+                            : resolveSubjectColor(activeSubject.id, activeSubject.title),
+                        }}
+                      />
+                    }
+                    title={
+                      isChatOnly
+                        ? "Chat only: no subject files are read"
+                        : subjectDocStatus.unreadable > 0
+                          ? `Not readable:\n${subjectDocStatus.unreadableDetails
+                              .map((detail) => `${detail.name} — ${detail.reason}`)
+                              .join("\n")}`
+                          : subjectDocStatus.total > 0
+                            ? "These files are analysed on every question"
+                            : "Upload files in the Subject Library to give the tutor context"
+                    }
+                  >
+                    <ComposerMenuItem
+                      label="Chat only"
+                      hint="Ask anything"
+                      blue
+                      active={isChatOnly}
+                      onSelect={() => {
+                        setSelectedSubjectId(CHAT_ONLY_SUBJECT_ID);
+                        setSubjectMenuOpen(false);
+                      }}
+                    />
+                    <ComposerMenuHeading>Subject context</ComposerMenuHeading>
+                    {subjects.map((subject) => (
+                      <ComposerMenuItem
+                        key={subject.id}
+                        label={subject.title}
+                        active={!isChatOnly && subject.id === activeSubject.id}
+                        onSelect={() => {
+                          setSelectedSubjectId(subject.id);
+                          setSubjectMenuOpen(false);
+                        }}
+                      />
+                    ))}
+                    <div className="px-2.5 pb-1 pt-2 text-[10.5px] leading-snug text-[#71717A]">
+                      Only the selected subject&apos;s files are read. Chat only reads
+                      none.
+                    </div>
+                  </ComposerMenuButton>
+                )}
+
+                {/* Model + reasoning share one compact trigger; both menus stay
+                    available inside it. */}
+                <ComposerMenuButton
+                  label={`${activeModelLabel} · ${reasoningLabel}`}
+                  open={modelMenuOpen}
+                  onToggle={() => {
+                    setModelMenuOpen((open) => !open);
+                    setSubjectMenuOpen(false);
+                  }}
+                  menuLabel="Select model and reasoning"
+                  menuWidthClassName="min-w-[190px]"
+                >
+                  <ComposerMenuHeading>Model</ComposerMenuHeading>
+                  {MODEL_OPTIONS.map((option) => (
+                    <ComposerMenuItem
+                      key={option.id}
+                      label={option.label}
+                      active={option.id === activeModelId}
+                      onSelect={() => {
+                        setActiveModelId(option.id);
+                        setModelMenuOpen(false);
+                      }}
+                    />
+                  ))}
+                  <div className="px-2.5 pb-1 pt-2 text-[10.5px] leading-snug text-[#71717A]">
+                    More models coming soon
+                  </div>
+                  <div className="h-px bg-white/[0.06] mx-2" />
+                  <ComposerMenuHeading>Reasoning</ComposerMenuHeading>
+                  {REASONING_OPTIONS.map((option) => (
+                    <ComposerMenuItem
+                      key={option.id}
+                      label={option.label}
+                      active={option.id === reasoningLevel}
+                      onSelect={() => {
+                        setReasoningLevel(option.id);
+                        setModelMenuOpen(false);
+                      }}
+                    />
+                  ))}
+                </ComposerMenuButton>
+
+                {/* Voice */}
                 <button
                   ref={micButtonRef}
                   type="button"
@@ -2426,12 +2365,12 @@ export default function TutorPage() {
                     stopRecording();
                     setVoiceModeOpen(true);
                   }}
-                  className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.94] hover:scale-[1.04] before:content-[''] before:absolute before:w-7 before:h-7 before:rounded-full before:transition-colors ${
+                  className={`relative w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.94] hover:scale-[1.04] ${
                     isRecording
-                      ? "text-[#D4D4D8] before:bg-white/[0.08] before:border before:border-white/[0.16]"
+                      ? "text-[#D4D4D8] bg-white/[0.08] border border-white/[0.16]"
                       : isTranscribing
-                      ? "text-[#D4D4D8] before:bg-zinc-500/20 before:border before:border-zinc-400/30 animate-pulse"
-                      : "text-[#9CA3AF] hover:text-white before:bg-transparent hover:before:bg-white/[0.04]"
+                        ? "text-[#D4D4D8] bg-zinc-500/20 border border-zinc-400/30 animate-pulse"
+                        : "text-[#9CA3AF] hover:text-white hover:bg-white/[0.06]"
                   }`}
                   title="Open voice mode"
                   aria-label="Open voice mode"
@@ -2444,7 +2383,7 @@ export default function TutorPage() {
                   ) : (
                     <>
                       <Mic
-                        className={`absolute z-10 w-3.5 h-3.5 stroke-[1.8] transition-all duration-200 ease-out ${
+                        className={`absolute z-10 w-[17px] h-[17px] stroke-[1.8] transition-all duration-200 ease-out ${
                           isRecording ? "scale-75 opacity-0" : "scale-100 opacity-100"
                         }`}
                       />
@@ -2466,13 +2405,12 @@ export default function TutorPage() {
                   )}
                 </button>
 
-                {/* Smooth Stop/Generate Button Transition */}
+                {/* Send / stop */}
                 {isTyping ? (
                   <button
                     type="button"
                     onClick={handleStopGeneration}
-                    className="relative w-10 h-10 rounded-full text-white flex items-center justify-center
-                      transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] shadow-sm before:content-[''] before:absolute before:w-7 before:h-7 before:rounded-full before:bg-white/[0.12] hover:before:bg-white/[0.22] before:border before:border-white/20"
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full text-white flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] bg-white/[0.12] hover:bg-white/[0.22] border border-white/20"
                     title="Stop generation"
                     aria-label="Stop generation"
                   >
@@ -2483,8 +2421,7 @@ export default function TutorPage() {
                     type="button"
                     onClick={handleSubmit}
                     disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
-                    className="w-10 h-10 sm:w-[34px] sm:h-[34px] rounded-full flex items-center justify-center text-[#121212]
-                      border border-transparent bg-white transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] hover:bg-white disabled:opacity-40 disabled:hover:scale-100 cm-glow cm-sheen"
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[#121212] bg-white transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] hover:bg-white disabled:opacity-40 disabled:hover:scale-100 cm-glow cm-sheen"
                     aria-label="Send"
                   >
                     <ArrowRight className="relative z-10 w-3.5 h-3.5 stroke-[2.2] animate-fade-in" />
@@ -2492,6 +2429,25 @@ export default function TutorPage() {
                 )}
               </div>
             </div>
+
+            {/* Live Voice Recording Status */}
+            {isRecording && (
+              <div className="flex items-center gap-1.5 text-[10px] text-rose-400 font-light select-none pb-0.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
+                <span>Listening in Hindi, English, or Hinglish... Speak now</span>
+              </div>
+            )}
+            {isTranscribing && (
+              <div className="flex items-center gap-1.5 text-[10px] text-[#D4D4D8] font-light select-none pb-0.5">
+                <Sparkles className="w-3 h-3 text-[#D4D4D8] animate-spin" />
+                <span>Transcribing speech...</span>
+              </div>
+            )}
+            {voiceError && (
+              <div className="text-[10px] text-rose-400 font-light select-none pb-0.5">
+                {voiceError}
+              </div>
+            )}
             </>
             )}
           </div>
