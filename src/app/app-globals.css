@@ -1565,6 +1565,29 @@ button:disabled {
 .tutor-chat-scroll { scrollbar-width: none; -ms-overflow-style: none; }
 .tutor-chat-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
+/* Conversation mode — once the first message exists the workspace is bounded
+   to the viewport, so the message list is the ONLY scroll container and the
+   composer stays anchored at the bottom. The welcome screen is untouched. */
+.workspace-root:has(.tutor-stage-chat) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace-root:has(.tutor-stage-chat) .workspace-content-shell,
+.workspace-root:has(.tutor-stage-chat) .workspace-main,
+.workspace-root:has(.tutor-stage-chat) .tutor-stage,
+.workspace-root:has(.tutor-stage-chat) .tutor-readable-width {
+  min-height: 0;
+}
+
+/* The composer dock is a flex sibling of the feed, never part of its flow. */
+.tutor-composer-dock {
+  flex-shrink: 0;
+  /* Soft shadow above the composer — tops out at ~30% opacity so it separates
+     messages from the input without reading as a solid black band. */
+  background: linear-gradient(to bottom, rgba(12, 12, 12, 0) 0px, rgba(12, 12, 12, 0.3) 14px);
+}
+
 /* Welcome state: keep the heading, glow, composer and suggestions as one
    visually centred group. */
 .tutor-welcome-centered { transform: translateY(0); }

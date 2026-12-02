@@ -231,12 +231,13 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         ) : (
           <>
-            {/* Thinking state collapses smoothly as the first tokens arrive. */}
+            {/* Thinking state collapses smoothly as the first tokens arrive and
+                is gone entirely once streaming settles (success or failure). */}
             <div
               className={`grid transition-all duration-300 ease-out ${
-                msg.body ? "max-h-0 opacity-0" : "max-h-14 opacity-100"
+                msg.body || !isStreaming ? "max-h-0 opacity-0" : "max-h-14 opacity-100"
               }`}
-              aria-hidden={Boolean(msg.body)}
+              aria-hidden={Boolean(msg.body) || !isStreaming}
             >
               <ThinkingIndicator stage={researchStage} />
             </div>

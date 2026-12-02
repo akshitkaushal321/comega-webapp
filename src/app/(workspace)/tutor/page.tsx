@@ -1900,7 +1900,9 @@ export default function TutorPage() {
 
   return (
     <PageTransition>
-    <div className="tutor-stage flex-1 flex flex-col justify-between min-h-full relative">
+    <div className={`tutor-stage flex-1 flex flex-col relative ${
+      hasMessages && !isLoadingHistory ? "tutor-stage-chat min-h-0" : "justify-between min-h-full"
+    }`}>
       {/* ── Animated Eclipse Gradient — Three-Color Atmospheric Blend ───── */}
       <div
         className="tutor-glow-layer pointer-events-none fixed inset-0 z-0 overflow-hidden"
@@ -1975,7 +1977,11 @@ export default function TutorPage() {
 
       {/* ── Content + optional Code Runner (both reflow inside this row) ─── */}
       <div className="cr-layout relative z-10">
-      <div className={`tutor-readable-width relative z-10 flex-1 flex flex-col ${!hasMessages && !isLoadingHistory ? "justify-center tutor-welcome-centered" : "justify-between"}`}>
+      <div className={`tutor-readable-width relative z-10 flex-1 flex flex-col ${
+        !hasMessages && !isLoadingHistory
+          ? "justify-center tutor-welcome-centered"
+          : "justify-between min-h-0"
+      }`}>
         {isLoadingHistory ? (
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex-1 flex flex-col items-center justify-center py-20 text-gray-400 gap-3 cm-reveal cm-skeleton">
             <Loader2 className="w-5 h-5 animate-spin text-[#D4D4D8]" />
@@ -1995,14 +2001,14 @@ export default function TutorPage() {
           </div>
         ) : (
           /* Active Chat Feed */
-          <div className="flex-1 flex flex-col py-3">
+          <div className="flex-1 flex flex-col min-h-0 py-3">
             <div
               ref={chatContainerRef}
               onScroll={handleScroll}
               onWheel={handleUserScrollIntent}
               onTouchStart={handleUserScrollIntent}
               onPointerDown={handleUserScrollIntent}
-              className="tutor-chat-scroll flex-1 overflow-y-auto space-y-3.5 pr-0.5 mx-auto w-full max-w-[768px]"
+              className="tutor-chat-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-0.5 pb-4 mx-auto w-full max-w-[768px]"
             >
               {messages.map((msg, idx) => (
                 <ChatMessageItem
@@ -2046,13 +2052,17 @@ export default function TutorPage() {
         )}
 
         {/* ── Chat Composer ──────────────────────────────────────────────── */}
-        {/* A plain sticky element, not a layout-animated one: during streaming
-            the feed re-renders on every word, and Framer's layout measuring on
-            a sticky bar is what made the input box visibly jitter. The reveal
-            animation is CSS-only and runs once on mount. */}
+        {/* In conversation mode this is a non-sticky flex sibling of the feed,
+            pinned at the bottom of the bounded chat column so scrolling the
+            messages can never move it. The welcome screen keeps its original
+            sticky presentation. CSS-only reveal runs once on mount. */}
         <div
           style={{ "--i": 2 } as React.CSSProperties}
-          className="cm-reveal sticky bottom-0 z-20 pt-1 pb-1 mx-auto w-full max-w-[640px] px-1"
+          className={`cm-reveal z-20 mx-auto w-full px-1 ${
+            hasMessages && !isLoadingHistory
+              ? "tutor-composer-dock max-w-[768px] pt-2 pb-2"
+              : "sticky bottom-0 max-w-[640px] pt-1 pb-1"
+          }`}
         >
           <div
             ref={composerSurfaceRef}
