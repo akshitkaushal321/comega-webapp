@@ -5,7 +5,7 @@ import { Check, Copy, Play } from "lucide-react";
 import type { ExternalSource } from "@/types/research";
 import { parseChartSpec } from "@/lib/ai/chart-parser";
 import { languageLabel, resolveLanguage, splitTokensByLine, tokenize, TOKEN_COLORS } from "@/lib/highlight";
-import { RUNNER_SUPPORTED_LANGUAGES } from "@/components/code-runner/runner-store";
+import { normalizeRunnerLanguage } from "@/lib/code-runner/languages";
 import { ChartErrorBoundary, ChartPending, ChartUnavailable, ChatChart } from "./chat-chart";
 
 interface MarkdownRendererProps {
@@ -32,6 +32,10 @@ const LINE_NUMBER_THRESHOLD = 6;
 function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockProps) {
   const [copied, setCopied] = useState(false);
   const resolved = useMemo(() => resolveLanguage(language, code), [language, code]);
+  const runnerLang = useMemo(
+    () => normalizeRunnerLanguage(language) ?? normalizeRunnerLanguage(resolved),
+    [language, resolved]
+  );
   const tokens = useMemo(() => tokenize(code, resolved), [code, resolved]);
   const label = languageLabel(resolved);
 
@@ -87,10 +91,10 @@ function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockPr
           </span>
           <span>{copied ? "Copied!" : "Copy"}</span>
         </button>
-        {onOpenRunner && !isOpen && RUNNER_SUPPORTED_LANGUAGES.has(resolved) && (
+        {onOpenRunner && !isOpen && runnerLang && (
           <button
             type="button"
-            onClick={() => onOpenRunner(code, resolved)}
+            onClick={() => onOpenRunner(code, runnerLang)}
             title="Open in Code Runner"
             className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#E4E4E7] transition-colors hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/25 active:scale-[0.96]"
           >
@@ -237,11 +241,11 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       if (!tableRows.length) return;
       const [header, ...rows] = tableRows;
       result.push(
-        <div key={`table-${key}`} className="my-5 overflow-x-auto rounded-[12px] border border-white/[0.08] bg-white/[0.015]">
-          <table className="w-full min-w-[440px] border-collapse text-left text-[14px] sm:text-[15px]">
+        <div key={`table-${key}`} className="my-4 overflow-x-auto rounded-[12px] border border-white/[0.08] bg-white/[0.015]">
+          <table className="w-full min-w-[440px] border-collapse text-left text-[13px] sm:text-[14px]">
             <thead className="border-b border-white/[0.09] bg-white/[0.04]">
               <tr>{header.map((cell, index) => (
-                <th key={index} className="whitespace-nowrap px-3 py-2.5 text-[12px] font-semibold uppercase tracking-wide text-[#A1A1AA] sm:px-3.5 sm:text-[13px]">
+                <th key={index} className="whitespace-nowrap px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#A1A1AA] sm:px-3.5 sm:text-[12px]">
                   {inline(cell.trim())}
                 </th>
               ))}</tr>
@@ -318,7 +322,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
             ? "text-[22px] sm:text-[27px]"
             : level === 2
               ? "text-[21px] sm:text-[26px]"
-              : "text-[18px] sm:text-[22px]";
+              : level === 3
+                ? "text-[18px] sm:text-[22px]"
+                : "text-[16px] sm:text-[20px]";
         result.push(
           <Tag key={index} className={`mb-2 mt-6 font-semibold leading-snug text-[#F4F4F5] first:mt-0 ${size}`}>
             {inline(heading[2])}
@@ -363,7 +369,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.95] text-[#D4D4D8] first:mt-0">{inline(line)}</p>);
+      result.push(<p key={index} className="my-2 leading-[1.85] text-[#D4D4D8] first:mt-0">{inline(line)}</p>);
     }
 
     if (inCode) {
@@ -439,37 +445,21 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     const citation = part.match(/^\[(\d+)\]$/);
     if (citation) {
       const source = sources[Number(citation[1]) - 1];
-      if (source) {
-        return (
-          <span key={index} className="citation-ref group relative mx-0.5 inline-flex align-middle">
-            <a
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`${source.title} — ${source.domain}`}
-              className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-[#579BFF]/25 bg-[#579BFF]/15 px-1 text-[10px] font-bold leading-none text-[#8FC0FF] transition-colors group-hover:border-[#579BFF]/50 group-hover:bg-[#579BFF]/25 group-hover:text-white"
-            >
+      const badgeClassName =
+        "inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-[#579BFF]/25 bg-[#579BFF]/15 px-1 text-[10px] font-bold leading-none text-[#8FC0FF] transition-colors group-hover:border-[#579BFF]/50 group-hover:bg-[#579BFF]/25 group-hover:text-white";
+      return (
+        <span key={index} className="citation-ref mx-0.5 inline-flex align-middle">
+          {source ? (
+            <a href={source.url} target="_blank" rel="noopener noreferrer" className={badgeClassName}>
               {citation[1]}
             </a>
-            {/* Hover preview — title, domain and a short excerpt */}
-            <span className={`citation-popover pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 w-60 max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-[10px] border border-white/[0.12] bg-[#1c1c20] p-2.5 text-left opacity-0 shadow-2xl shadow-black/50 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100${Number(citation[1]) % 2 === 0 ? " align-right" : ""}`}>
-              <span className="flex items-center gap-1.5">
-                <img
-                  src={source.favicon}
-                  alt=""
-                  aria-hidden="true"
-                  className="h-3.5 w-3.5 shrink-0 rounded-[3px]"
-                  onError={(event) => { event.currentTarget.style.display = "none"; }}
-                />
-                <span className="truncate text-[11px] font-semibold text-[#E5E7EB]">{source.title}</span>
-              </span>
-              <span className="mt-1 block truncate text-[10px] text-[#8FC0FF]">{source.domain}</span>
-              <span className="mt-1.5 line-clamp-3 block text-[10px] leading-snug text-[#9CA3AF]">{source.snippet}</span>
+          ) : (
+            <span className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-white/[0.12] bg-white/[0.06] px-1 text-[10px] font-bold leading-none text-[#8E8E9E]">
+              {citation[1]}
             </span>
-          </span>
-        );
-      }
-      return <span key={index} className="text-[10px] text-[#8E8E9E]">{part}</span>;
+          )}
+        </span>
+      );
     }
     if (part.startsWith("**") && part.endsWith("**")) {
       const inner = part.slice(2, -2);
@@ -482,6 +472,10 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
     if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
     if (part.startsWith("~~") && part.endsWith("~~")) return <del key={index}>{part.slice(2, -2)}</del>;
-    return animateWords ? renderWordSpans(part, `w${index}`) : part;
+    // Presentation rule: strip raw URLs and markdown links so the answer body
+    // renders only clean prose — citation badges are the only link affordance.
+    const cleanPart = part.replace(/\[[^\]]*\]\([^)]*\)/g, "").replace(/https?:\/\/\S+/gi, "").replace(/www\.\S+/gi, "").trim();
+    if (!cleanPart) return "";
+    return animateWords ? renderWordSpans(cleanPart, `w${index}`) : cleanPart;
   });
 }
