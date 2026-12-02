@@ -114,6 +114,35 @@ test("rerank rejects chunks with no topical overlap", () => {
   assert.ok(keywordOverlap("photosynthesis", "the mitochondria produces energy") < 0.5);
 });
 
+test("keyword fallback ignores weak sources below the topical overlap floor", () => {
+  const chunks = [
+    {
+      chunkId: "weak",
+      documentId: "doc-1",
+      documentTitle: "Biology Notes",
+      content: "Plant cells perform photosynthesis.",
+      pageNumber: 1,
+      similarity: 0.05,
+    },
+    {
+      chunkId: "good",
+      documentId: "doc-1",
+      documentTitle: "Biology Notes",
+      content: "Photosynthesis solar energy teaching basics.",
+      pageNumber: 2,
+      similarity: 0.05,
+    },
+  ];
+  const kept = rerankChunks(
+    chunks,
+    "photosynthesis solar energy storage chloroplast conversion teaching",
+    4,
+    0.5
+  );
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].chunkId, "good");
+});
+
 /* ─── Multi-step reasoning · planner sub-questions ───────────────────────── */
 
 test("planner derives sub-questions for complex questions only", () => {

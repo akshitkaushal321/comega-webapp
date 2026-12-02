@@ -1,6 +1,19 @@
 import type { RAGContext, RAGSearchQuery, SimilaritySearchResult } from "./types.ts";
 import { generateTextEmbedding } from "./embeddings.ts";
 
+/**
+ * Canonical retrieval acceptance threshold. Single source of truth shared by
+ * the retriever default and the Knowledge System (SISM) call sites.
+ */
+export const DEFAULT_SIMILARITY_THRESHOLD = 0.45;
+
+/**
+ * Minimum keyword-overlap floor for keyword-only fallback acceptance. The
+ * fallback is a last resort after threshold rejection, so it must not admit
+ * weakly topical chunks through.
+ */
+const FALLBACK_MIN_OVERLAP = 0.2;
+
 export interface HybridRRFOptions {
   k?: number;
   semanticWeight?: number;
@@ -78,11 +91,16 @@ export function computeReciprocalRankFusion(
 
 /**
  * Deterministic multi-signal post-reranking for hybrid search results:
- * - RRF base score (or normalized cosine similarity)
+ * - Normalized relevance (RRF rank-normalized or cosine similarity)
+ * - Keyword-overlap relevance boost
  * - Exact uppercase acronym & entity match boost
  * - Section-heading overlap boost
+ * - Source-authority (document metadata) boost
  * - Recency decay when a stale year (< currentYear - 5) is dominant
  * - Content prefix deduplication
+ *
+ * All signals are combined through a single normalized final score so RRF-derived
+ * and bonus-derived values never mix incompatible scales.
  */
 export function postRerankHybridChunks(
   chunks: SimilaritySearchResult[],
@@ -94,34 +112,46 @@ export function postRerankHybridChunks(
   const entities = options.entities ?? [];
   const currentYear = (options.now ?? new Date()).getUTCFullYear();
   const seenContent = new Set<string>();
+  const maxRrf = chunks.reduce((max, chunk) => Math.max(max, chunk.rrfScore ?? 0), 0);
 
   const scored = chunks
     .map((chunk) => {
-      const base = chunk.rrfScore ?? chunk.similarity * 0.03;
+      // Normalize every signal onto a comparable [0, 1] relevance axis before
+      // combining, so RRF-derived and bonus-derived scores never mix scales.
+      const normalizedRelevance =
+        chunk.rrfScore && maxRrf > 0 ? Math.min(1, (chunk.rrfScore ?? 0) / maxRrf) : Math.min(1, chunk.similarity);
       const overlap = keywordOverlap(query, chunk.content);
       const headingBonus =
-        chunk.sectionHeading && keywordOverlap(query, chunk.sectionHeading) > 0 ? 0.004 : 0;
-      const acronymBonus = acronyms.some((acr) => chunk.content.includes(acr)) ? 0.005 : 0;
+        chunk.sectionHeading && keywordOverlap(query, chunk.sectionHeading) > 0 ? 0.05 : 0;
+      const acronymBonus = acronyms.some((acr) => chunk.content.includes(acr)) ? 0.05 : 0;
       const entityBonus =
         entities.length > 0
           ? (entities.filter((ent) => chunk.content.toLowerCase().includes(ent.toLowerCase())).length /
               entities.length) *
-            0.006
+            0.05
           : 0;
       const authorityBonus =
         /\b(official|syllabus|lecture|specification|chapter|module)\b/i.test(chunk.documentTitle)
-          ? 0.002
+          ? 0.1
           : 0;
 
       // Mild recency decay only if the chunk explicitly anchors an old year without recent years
       const years = (chunk.content.match(/\b(19\d{2}|20\d{2})\b/g) ?? []).map(Number);
       const maxYear = years.length ? Math.max(...years) : currentYear;
-      const recencyDecay = maxYear < currentYear - 5 ? -0.002 : 0;
+      const recencyDecay = maxYear < currentYear - 5 ? -0.02 : 0;
+
+      const finalScore =
+        normalizedRelevance +
+        overlap * 0.15 +
+        headingBonus +
+        acronymBonus +
+        entityBonus +
+        authorityBonus +
+        recencyDecay;
 
       return {
         chunk,
-        finalScore:
-          base + overlap * 0.01 + headingBonus + acronymBonus + entityBonus + authorityBonus + recencyDecay,
+        finalScore,
       };
     })
     .sort((a, b) => b.finalScore - a.finalScore);
@@ -144,7 +174,9 @@ export function postRerankHybridChunks(
  * deterministic, provider-free rerank over the candidates the vector store
  * returned — no extra LLM call is involved. When the hybrid score rejects every
  * candidate (sparse vector store, mistuned threshold), fall back to the
- * keyword-overlap ranking so retrieval stays useful.
+ * keyword-overlap ranking so retrieval stays useful. The fallback only accepts
+ * chunks that clear a minimum topical-overlap floor so weak sources cannot
+ * bypass the relevance filtering.
  */
 export function rerankChunks(
   chunks: SimilaritySearchResult[],
@@ -166,7 +198,7 @@ export function rerankChunks(
 
   const keywordRanked = chunks
     .map((chunk) => ({ chunk, overlap: keywordOverlap(query, chunk.content) }))
-    .filter((entry) => entry.overlap > 0)
+    .filter((entry) => entry.overlap >= FALLBACK_MIN_OVERLAP)
     .sort((a, b) => b.overlap - a.overlap)
     .slice(0, limit);
 
@@ -183,7 +215,7 @@ export function rerankChunks(
 export async function retrieveRelevantChunks(
   params: RAGSearchQuery
 ): Promise<RAGContext> {
-  const { query, limit = 6, similarityThreshold = 0.65 } = params;
+  const { query, limit = 6, similarityThreshold = DEFAULT_SIMILARITY_THRESHOLD } = params;
   const candidateLimit = Math.max(limit * 3, 20);
 
   // 1. Generate query embedding (may be null if GEMINI_API_KEY is unset; FTS still works)

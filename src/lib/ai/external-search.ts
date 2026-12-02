@@ -384,22 +384,127 @@ async function searchProvider(
   return [];
 }
 
-function trustBoost(tier: AuthorityTier, sourceType: SourceType): number {
-  const tierScore = tier === 1 ? 0.34 : tier === 2 ? 0.18 : 0;
-  switch (sourceType) {
-    case "primary_official":
-      return tierScore + 0.08;
-    case "academic_paper":
-      return tierScore + 0.06;
-    case "company_docs":
-      return tierScore + 0.04;
-    case "promotional":
-      return -0.35;
-    case "opinion_blog":
-      return -0.18;
-    default:
-      return tierScore;
-  }
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+/** Normalized source-quality weights across the four evidence axes. */
+const SOURCE_QUALITY_WEIGHTS = {
+  authority: 0.3,
+  reliability: 0.25,
+  relevance: 0.3,
+  recency: 0.15,
+} as const;
+
+/**
+ * Normalized authority score (0..1; higher means more authoritative).
+ * Tier 1 (official / government / academic / technical documentation) maps to 1,
+ * Tier 2 to 2/3 and Tier 3 to 1/3, adjusted by source type so official
+ * publications, academic papers and technical docs rank above ordinary coverage.
+ */
+export function normalizeAuthorityScore(tier: AuthorityTier, sourceType: SourceType): number {
+  const tierScore = tier === 1 ? 1 : tier === 2 ? 2 / 3 : 1 / 3;
+  let score = tierScore;
+  if (sourceType === "academic_paper") score = Math.min(1, score + 0.1);
+  else if (sourceType === "primary_official") score = Math.min(1, score + 0.08);
+  else if (sourceType === "company_docs") score = Math.min(1, score + 0.04);
+  if (sourceType === "promotional") return 0;
+  if (sourceType === "opinion_blog") return score * 0.6;
+  return score;
+}
+
+/** Base credibility per source type before claim-level adjustments. */
+const SOURCE_RELIABILITY_BASE: Record<SourceType, number> = {
+  primary_official: 1,
+  academic_paper: 0.9,
+  company_docs: 0.85,
+  secondary_press: 0.6,
+  opinion_blog: 0.35,
+  promotional: 0,
+};
+
+/** Normalized reliability score (0..1): source-type credibility plus claim signals. */
+export function normalizeReliabilityScore(sourceType: SourceType, title: string, snippet: string): number {
+  return clamp01(SOURCE_RELIABILITY_BASE[sourceType] + claimReliabilityBoost(title, snippet, sourceType));
+}
+
+/**
+ * Normalized recency score (0..1, higher = fresher). Missing/unparseable dates
+ * degrade to a neutral value instead of being treated as authoritative.
+ */
+export function normalizeRecencyScore(
+  publishedDate: string | undefined,
+  timeSensitive: boolean,
+  now: Date = new Date()
+): number {
+  if (!publishedDate) return 0.5;
+  const parsed = new Date(publishedDate);
+  if (Number.isNaN(parsed.getTime())) return 0.5;
+  const years = (now.getTime() - parsed.getTime()) / (365 * 24 * 60 * 60 * 1000);
+  if (years < 1) return timeSensitive ? 0.75 : 1;
+  if (years < 3) return 0.65;
+  if (years < 7) return 0.35;
+  // Staleness penalty modeled after sism/image-search.ts
+  return timeSensitive ? 0.05 : 0.12;
+}
+
+/** Normalized per-source quality vector across authority, relevance, reliability and recency. */
+export interface SourceQualityVector {
+  authority: number;
+  relevance: number;
+  reliability: number;
+  recency: number;
+  qualityScore: number;
+}
+
+/**
+ * Evaluates a candidate source into a normalized quality vector. Each axis is
+ * scored in [0, 1] so source-quality dimensions can be combined without mixing
+ * incompatible scoring scales; the weighted composite is the final source score.
+ */
+export function evaluateSourceQuality(params: {
+  authorityTier: AuthorityTier;
+  sourceType: SourceType;
+  title: string;
+  snippet: string;
+  publishedDate?: string;
+  keyphrases?: string[];
+  providerScore?: number;
+  timeSensitive?: boolean;
+  now?: Date;
+}): SourceQualityVector {
+  const {
+    authorityTier,
+    sourceType,
+    title,
+    snippet,
+    publishedDate,
+    keyphrases = [],
+    providerScore,
+    timeSensitive = false,
+    now = new Date(),
+  } = params;
+
+  const authority = normalizeAuthorityScore(authorityTier, sourceType);
+  const reliability = normalizeReliabilityScore(sourceType, title, snippet);
+  const recency = normalizeRecencyScore(publishedDate, timeSensitive, now);
+  const providerNorm = clamp01(providerScore ?? 1);
+  const relevanceScore = keyphrases.length > 0 ? clamp01(relevance(`${title} ${snippet}`, keyphrases) * providerNorm) : 0.5;
+
+  const qualityScore =
+    SOURCE_QUALITY_WEIGHTS.authority * authority +
+    SOURCE_QUALITY_WEIGHTS.reliability * reliability +
+    SOURCE_QUALITY_WEIGHTS.relevance * relevanceScore +
+    SOURCE_QUALITY_WEIGHTS.recency * recency;
+
+  return {
+    authority,
+    relevance: relevanceScore,
+    reliability,
+    recency,
+    qualityScore: Math.round(qualityScore * 100) / 100,
+  };
 }
 
 const PROMOTIONAL_PATTERN =
@@ -506,19 +611,6 @@ function canonicalUrlKey(url: string): string {
   }
 }
 
-function recencyBoost(date: string | undefined, timeSensitive: boolean, now: Date = new Date()): number {
-  if (!date) return 0;
-  const parsed = new Date(date);
-  if (Number.isNaN(parsed.getTime())) return 0;
-  const years = (now.getTime() - parsed.getTime()) / (365 * 24 * 60 * 60 * 1000);
-  if (years < 1) return timeSensitive ? 0.3 : 0.2;
-  if (years < 3) return 0.1;
-  // Staleness penalty modeled after sism/image-search.ts
-  if (timeSensitive && years >= 3) return -0.25;
-  if (years >= 7) return -0.15;
-  return 0;
-}
-
 const VERIFIABLE_CLAIM_SIGNAL =
   /\b(\d+(?:,\d{3})*(?:\.\d+)?\s*(?:%|nm|mm|gb|tb|mw|gw|gpus?|crore|lakh|million|billion|trillion|wspm|ms|hz|ghz)|according to|published|specification|release notes|v\d+\.\d+|doi:|arxiv:|table\s+\d+)\b/i;
 const SPECULATIVE_CLAIM_SIGNAL =
@@ -585,13 +677,19 @@ export function normalizeWebResults(
       // Drop results with zero topical overlap when we have keyphrases — this
       // removes false positives like "ATP rankings" for a mitochondria question.
       if (analysis.keyphrases.length > 0 && rel === 0) return null;
-      const score =
-        rel * 0.45 +
-        trustBoost(authorityTier, sourceType) +
-        recencyBoost(item.publishedDate, timeSensitive, now) +
-        claimReliabilityBoost(item.title, deepText, sourceType) +
-        Math.min(Math.max(item.providerScore || 0, 0), 1) * 0.16;
-      if (score <= 0) return null;
+      const quality = evaluateSourceQuality({
+        authorityTier,
+        sourceType,
+        title: item.title,
+        snippet: deepText,
+        publishedDate: item.publishedDate,
+        keyphrases: analysis.keyphrases,
+        providerScore: item.providerScore,
+        timeSensitive,
+        now,
+      });
+      // Promotional content carries no usable educational evidence.
+      if (sourceType === "promotional" || quality.qualityScore <= 0) return null;
       return {
         id: 0,
         title: item.title.slice(0, 180),
@@ -600,7 +698,7 @@ export function normalizeWebResults(
         snippet: deepText,
         favicon: faviconFor(domain),
         publishedDate: item.publishedDate,
-        score: Math.round(score * 100) / 100,
+        score: quality.qualityScore,
         authorityTier,
         sourceType,
       } as ExternalSource;

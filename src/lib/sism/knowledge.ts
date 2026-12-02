@@ -21,6 +21,7 @@ import {
   keywordOverlap,
   postRerankHybridChunks,
   retrieveRelevantChunks,
+  DEFAULT_SIMILARITY_THRESHOLD,
 } from "../ai/rag/retriever.ts";
 import { researchExternal } from "../ai/external-search.ts";
 
@@ -332,7 +333,7 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
             query: analysis.resolvedQuestion,
             subjectId,
             limit: chunkLimit,
-            similarityThreshold: 0.45,
+            similarityThreshold: DEFAULT_SIMILARITY_THRESHOLD,
           });
           rankedChunks.push(...rag.matchedChunks);
         } catch (error) {

@@ -5,6 +5,8 @@ import {
   claimReliabilityBoost,
   classifyAuthorityTier,
   classifySourceType,
+  evaluateSourceQuality,
+  normalizeRecencyScore,
   normalizeWebResults,
   snippetJaccard,
 } from "../src/lib/ai/external-search.ts";
@@ -116,6 +118,89 @@ test("source selection classifies source types, penalizes promotional content, d
   assert.ok(normalized.filter((s) => s.domain === "pib.gov.in").length <= 2);
   // Primary official PIB release should outrank promotional content
   assert.equal(normalized[0]?.sourceType, "primary_official");
+});
+
+test("source quality axes are normalized onto comparable scales before composite scoring", () => {
+  const official = evaluateSourceQuality({
+    authorityTier: 1,
+    sourceType: "primary_official",
+    title: "PIB Official Release",
+    snippet: "Official release confirms 38,313 GPUs onboarded under the IndiaAI Mission.",
+    publishedDate: "2026-08-15",
+    keyphrases: ["IndiaAI", "GPUs"],
+    timeSensitive: true,
+    now: new Date("2026-12-02T00:00:00Z"),
+  });
+  const blog = evaluateSourceQuality({
+    authorityTier: 3,
+    sourceType: "opinion_blog",
+    title: "GPU Thoughts Blog",
+    snippet: "Some thoughts about graphics cards, frames and rendering quality.",
+    keyphrases: ["GPU", "frames"],
+    now: new Date("2026-12-02T00:00:00Z"),
+  });
+
+  // Every axis is normalized into [0, 1] before the composite is computed.
+  assert.ok(official.authority >= 0 && official.authority <= 1);
+  assert.ok(official.reliability >= 0 && official.reliability <= 1);
+  assert.ok(official.relevance >= 0 && official.relevance <= 1);
+  assert.ok(official.recency >= 0 && official.recency <= 1);
+  assert.ok(official.qualityScore >= 0 && official.qualityScore <= 1);
+  assert.ok(official.authority > blog.authority);
+  assert.ok(official.reliability > blog.reliability);
+  assert.ok(official.qualityScore > blog.qualityScore);
+
+  // Missing publication metadata degrades to a neutral recency instead of failing.
+  const noDate = evaluateSourceQuality({
+    authorityTier: 2,
+    sourceType: "secondary_press",
+    title: "Press Report",
+    snippet: "Report on the national GPU program.",
+    keyphrases: [],
+  });
+  assert.equal(noDate.recency, 0.5);
+  assert.equal(normalizeRecencyScore(undefined, false), 0.5);
+});
+
+test("source selection ranks authoritative evidence-backed sources above weakly credible ones and rejects promotional content", () => {
+  const ranked = normalizeWebResults(
+    [
+      {
+        title: "GPU Enthusiast Blog",
+        url: "https://random-blog.example/gpu",
+        snippet: "Graphics frames look nice on the GPU.",
+        publishedDate: "2026-01-10",
+      },
+      {
+        title: "Official GPU Specification",
+        url: "https://docs.example-org.com/gpu/specification",
+        snippet: "Official specification published by the standards body: GPU throughput baseline is 10 TFLOPS.",
+        publishedDate: "2026-09-20",
+      },
+    ],
+    makeAnalysis("GPU specification throughput baseline"),
+    4
+  );
+
+  // Authoritative official documentation outranks the weakly credible blog,
+  // and the composite is driven by normalized quality axes.
+  assert.equal(ranked.length, 2);
+  assert.equal(ranked[0]?.authorityTier, 1);
+  assert.equal(ranked[0]?.sourceType, "company_docs");
+  assert.ok(ranked[0]?.score > ranked[1]?.score);
+
+  const promotional = normalizeWebResults(
+    [
+      {
+        title: "GPU Deal Newsletter",
+        url: "https://promo.example/gpu-deal",
+        snippet: "Buy now: cheap GPUs with a limited time offer for students.",
+      },
+    ],
+    makeAnalysis("GPU deals"),
+    4
+  );
+  assert.deepEqual(promotional, []);
 });
 
 test("chunker preserves contextual section heading and knowledge selects sub-question-diverse sources & detects numerical conflicts", () => {

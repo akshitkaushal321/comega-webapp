@@ -85,6 +85,34 @@ test("Phase 2: RRF fuses exact-acronym FTS and semantic pgvector rankings with d
   assert.equal(reranked.filter((c) => c.content.startsWith("CUDA is NVIDIA")).length, 1);
 });
 
+test("post-rerank normalizes scores onto one axis and applies meaningful authority boost", () => {
+  const chunks = [
+    {
+      chunkId: "plain",
+      documentId: "d1",
+      documentTitle: "Biology Notes",
+      content: "The cell membrane transports ions across the membrane.",
+      pageNumber: 3,
+      similarity: 0.8,
+      rrfScore: 0.016,
+    },
+    {
+      chunkId: "official",
+      documentId: "d2",
+      documentTitle: "Official Cell Biology Specification",
+      content: "The cell membrane transports ions across the membrane via protein pumps.",
+      pageNumber: 3,
+      similarity: 0.8,
+      rrfScore: 0.016,
+    },
+  ];
+
+  const reranked = postRerankHybridChunks(chunks, "cell membrane transport specification", 2);
+  assert.equal(reranked.length, 2);
+  // Equal relevance, but the authoritative document title outranks the plain notes chunk.
+  assert.equal(reranked[0].chunkId, "official");
+});
+
 test("Phase 3a: static syllabus query stays on internal hybrid RAG without web search", () => {
   const trigger = shouldTriggerExternalResearch({
     useExternalResearch: true,
