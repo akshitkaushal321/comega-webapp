@@ -15,63 +15,51 @@ import {
   type ReactNode,
 } from "react";
 import { resolveLanguage } from "@/lib/highlight";
+import {
+  codeNeedsInput,
+  getRunnerLanguageSpec,
+  normalizeRunnerLanguage,
+  RUNNER_LANGUAGES,
+  RUNNER_SUPPORTED_LANGUAGES,
+  type RunnerLanguage,
+} from "@/lib/code-runner/languages";
+import { cancelActiveExecution } from "./workers";
 
-export type RunnerLanguage = "python" | "javascript" | "typescript" | "java" | "cpp" | "go";
+export { RUNNER_SUPPORTED_LANGUAGES, codeNeedsInput, type RunnerLanguage };
 
-export const RUNNER_SUPPORTED_LANGUAGES = new Set<string>([
-  "python",
-  "javascript",
-  "typescript",
-  "java",
-  "cpp",
-  "go",
-]);
-
-export const LANGUAGES: Array<{ id: RunnerLanguage; label: string; ext: string }> = [
-  { id: "python", label: "Python", ext: "py" },
-  { id: "javascript", label: "JavaScript", ext: "js" },
-  { id: "typescript", label: "TypeScript", ext: "ts" },
-  { id: "java", label: "Java", ext: "java" },
-  { id: "cpp", label: "C++", ext: "cpp" },
-  { id: "go", label: "Go", ext: "go" },
-];
+export const LANGUAGES = RUNNER_LANGUAGES;
 
 export interface RunnerOutput {
   stdout: string;
   stderr: string;
+  compileOutput?: string;
   ok: boolean;
   runtimeMs?: number;
+  memoryKb?: number | null;
   error?: string;
 }
 
-export function languageLabelForRunner(language: RunnerLanguage): string {
-  return LANGUAGES.find((item) => item.id === language)?.label ?? language;
+export function languageLabelForRunner(language: RunnerLanguage | string): string {
+  return getRunnerLanguageSpec(language)?.label ?? language;
 }
 
-export function runnerLanguage(label: string, code: string): RunnerLanguage {
+export function runnerLanguage(label: string, code: string): RunnerLanguage | null {
+  const direct = normalizeRunnerLanguage(label);
+  if (direct) return direct;
   const resolved = resolveLanguage(label, code);
-  if (
-    resolved === "python" ||
-    resolved === "javascript" ||
-    resolved === "typescript" ||
-    resolved === "java" ||
-    resolved === "cpp" ||
-    resolved === "go"
-  ) {
-    return resolved;
-  }
+  const fromResolved = normalizeRunnerLanguage(resolved);
+  if (fromResolved) return fromResolved;
+  if (label.trim()) return null;
   if (/\b(def|import|from)\s/.test(code)) return "python";
   return "javascript";
-}
-
-export function codeNeedsInput(code: string): boolean {
-  return /\b(input|readline|prompt)\s*\(/.test(code);
 }
 
 interface RunnerStore {
   open: boolean;
   code: string;
   language: RunnerLanguage;
+  languageSupported: boolean;
+  rawLanguage: string;
   stdin: string;
   inputOpen: boolean;
   output: RunnerOutput | null;
@@ -104,6 +92,8 @@ export function CodeRunnerProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [language, setLanguage] = useState<RunnerLanguage>("python");
+  const [languageSupported, setLanguageSupported] = useState(true);
+  const [rawLanguage, setRawLanguage] = useState("python");
   const [stdin, setStdin] = useState("");
   const [inputOpen, setInputOpen] = useState(false);
   const [output, setOutput] = useState<RunnerOutput | null>(null);
@@ -111,8 +101,19 @@ export function CodeRunnerProvider({ children }: { children: ReactNode }) {
   const [width, setWidthState] = useState(500);
 
   const openRunner = useCallback((nextCode: string, label?: string) => {
+    cancelActiveExecution();
+    setRunning(false);
     setCode(nextCode);
-    if (label) setLanguage(runnerLanguage(label, nextCode));
+    const detected = runnerLanguage(label ?? "", nextCode);
+    if (detected) {
+      setLanguage(detected);
+      setLanguageSupported(true);
+      setRawLanguage(detected);
+    } else {
+      setLanguage("python");
+      setLanguageSupported(false);
+      setRawLanguage(label?.trim() || "text");
+    }
     setStdin("");
     setInputOpen(codeNeedsInput(nextCode));
     setOutput(null);
@@ -120,7 +121,12 @@ export function CodeRunnerProvider({ children }: { children: ReactNode }) {
     setWidthState(readWidth());
   }, []);
 
-  const closeRunner = useCallback(() => setOpen(false), []);
+  const closeRunner = useCallback(() => {
+    cancelActiveExecution();
+    setRunning(false);
+    setOpen(false);
+  }, []);
+
   const clearOutput = useCallback(() => setOutput(null), []);
 
   const setWidth = useCallback((value: number) => {
@@ -138,6 +144,8 @@ export function CodeRunnerProvider({ children }: { children: ReactNode }) {
       open,
       code,
       language,
+      languageSupported,
+      rawLanguage,
       stdin,
       inputOpen,
       output,
@@ -157,6 +165,8 @@ export function CodeRunnerProvider({ children }: { children: ReactNode }) {
       open,
       code,
       language,
+      languageSupported,
+      rawLanguage,
       stdin,
       inputOpen,
       output,

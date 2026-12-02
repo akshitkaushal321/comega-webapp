@@ -1,7 +1,9 @@
-/* JavaScript worker for Comega Code Runner. Console output and
- * readline() / input() / prompt() are captured; the main thread enforces 5s timeout. */
+/* JavaScript worker for Comega Code Runner.
+ * Reused across runs; console output and readline() / input() / prompt() are
+ * captured using stdin from the Input box. The main thread enforces a 5s timeout
+ * by terminating and recreating this worker. */
 const WAITING_FOR_INPUT_MSG =
-  "Program is waiting for more input. Add it in the Input box and run again.";
+  "This program is waiting for input. Add it in the Input box and run again.";
 
 function format(value) {
   if (typeof value === "string") return value;
@@ -13,8 +15,17 @@ function format(value) {
   }
 }
 
-self.onmessage = (event) => {
+function cleanJsError(error) {
+  if (!error) return "Runtime error";
+  const name = error.name || "Error";
+  const message = error.message || String(error);
+  return `${name}: ${message}`;
+}
+
+self.onmessage = async (event) => {
   const { id, code, stdin } = event.data || {};
+  self.postMessage({ id, type: "ready" });
+
   const lines = [];
   const errors = [];
   const capture = (sink) => (...args) => sink.push(args.map(format).join(" "));
@@ -34,10 +45,14 @@ self.onmessage = (event) => {
     }
     return queue[cursor++];
   };
+
   const started = performance.now();
   try {
     const run = new Function("console", "readline", "input", "prompt", String(code || ""));
-    const result = run(consoleShim, readNext, readNext, readNext);
+    let result = run(consoleShim, readNext, readNext, readNext);
+    if (result && typeof result.then === "function") {
+      result = await result;
+    }
     if (result !== undefined && result !== null) lines.push(format(result));
     self.postMessage({
       id,
@@ -55,7 +70,7 @@ self.onmessage = (event) => {
       type: "error",
       stdout: lines.join("\n"),
       stderr: waiting ? "" : errors.join("\n"),
-      error: waiting ? WAITING_FOR_INPUT_MSG : (error && error.stack ? error.stack : msg),
+      error: waiting ? WAITING_FOR_INPUT_MSG : cleanJsError(error),
       execMs: performance.now() - started,
     });
   }

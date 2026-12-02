@@ -2,8 +2,19 @@
 
 import { useRunnerStore } from "./runner-store";
 
+function formatMemory(memoryKb?: number | null): string | null {
+  if (typeof memoryKb !== "number" || !Number.isFinite(memoryKb) || memoryKb <= 0) {
+    return null;
+  }
+  if (memoryKb >= 1024) {
+    return `${(memoryKb / 1024).toFixed(1)} MB`;
+  }
+  return `${Math.round(memoryKb)} KB`;
+}
+
 export function OutputTab() {
   const { output, running, clearOutput } = useRunnerStore();
+  const memText = formatMemory(output?.memoryKb);
 
   return (
     <div className="flex h-full flex-col bg-[#0c0c0e]">
@@ -11,7 +22,9 @@ export function OutputTab() {
         <div className="flex items-center gap-2 text-[11px] font-medium text-[#9CA3AF]">
           <span>Output</span>
           {output?.runtimeMs !== undefined && (
-            <span className="text-[#71717A]">· Ran in {output.runtimeMs.toFixed(1)} ms</span>
+            <span className="text-[#71717A]">
+              · Ran in {Math.round(output.runtimeMs)} ms{memText ? ` · ${memText}` : ""}
+            </span>
           )}
         </div>
         {output && (
@@ -35,6 +48,11 @@ export function OutputTab() {
           <span className="text-[#71717A]">Press Run or Ctrl+Enter to execute.</span>
         ) : (
           <div className="space-y-2">
+            {output.compileOutput && (
+              <pre className="m-0 whitespace-pre-wrap break-words text-rose-400">
+                {output.compileOutput}
+              </pre>
+            )}
             {output.stdout && (
               <pre className="m-0 whitespace-pre-wrap break-words text-[#E4E4E7]">
                 {output.stdout}
@@ -50,7 +68,7 @@ export function OutputTab() {
                 {output.error}
               </pre>
             )}
-            {!output.stdout && !output.stderr && !output.error && (
+            {!output.compileOutput && !output.stdout && !output.stderr && !output.error && (
               <span className="text-[#71717A]">(no output)</span>
             )}
           </div>

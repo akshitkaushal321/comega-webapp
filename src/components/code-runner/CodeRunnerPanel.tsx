@@ -5,7 +5,7 @@ import { Check, ChevronDown, ChevronRight, Copy, Loader2, Play, X } from "lucide
 import { Button } from "@/components/ui/button";
 import { CodeEditor } from "./CodeEditor";
 import { OutputTab } from "./OutputTab";
-import { executeCode } from "./workers";
+import { cancelActiveExecution, executeCode } from "./workers";
 import { languageLabelForRunner, useRunnerStore } from "./runner-store";
 
 export function CodeRunnerPanel() {
@@ -14,6 +14,8 @@ export function CodeRunnerPanel() {
     open,
     code,
     language,
+    languageSupported,
+    rawLanguage,
     stdin,
     inputOpen,
     running,
@@ -31,23 +33,33 @@ export function CodeRunnerPanel() {
   const panelRef = useRef<HTMLElement | null>(null);
   const draggingWidth = useRef(false);
   const draggingSplit = useRef(false);
+  const runSeqRef = useRef(0);
 
   const run = useCallback(async () => {
-    if (running) return;
+    if (!languageSupported) return;
+    if (running) {
+      cancelActiveExecution();
+    }
+    const seq = ++runSeqRef.current;
     setRunning(true);
     setOutput(null);
     try {
       const result = await executeCode(language, code, stdin);
-      const ok = !result.error && !result.stderr;
+      if (runSeqRef.current !== seq) return;
+      const ok = !result.error && !result.stderr && !result.compileOutput;
       setOutput({
         stdout: result.stdout,
         stderr: result.stderr,
+        compileOutput: result.compileOutput,
         ok,
         runtimeMs: result.runtimeMs,
+        memoryKb: result.memoryKb,
         error: result.error,
       });
     } catch (error) {
+      if (runSeqRef.current !== seq) return;
       const message = error instanceof Error ? error.message : String(error);
+      if (message === "Execution cancelled") return;
       setOutput({
         stdout: "",
         stderr: "",
@@ -55,9 +67,11 @@ export function CodeRunnerPanel() {
         error: message,
       });
     } finally {
-      setRunning(false);
+      if (runSeqRef.current === seq) {
+        setRunning(false);
+      }
     }
-  }, [running, language, code, stdin, setRunning, setOutput]);
+  }, [running, languageSupported, language, code, stdin, setRunning, setOutput]);
 
   useEffect(() => {
     if (!open) return;
@@ -134,7 +148,7 @@ export function CodeRunnerPanel() {
             Code Runner
           </span>
           <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-[#A1A1AA]">
-            {languageLabelForRunner(language)}
+            {languageSupported ? languageLabelForRunner(language) : rawLanguage}
           </span>
         </div>
 
@@ -171,23 +185,27 @@ export function CodeRunnerPanel() {
       {/* 3. Toolbar row: [Run] ... [Input toggle] */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.07] bg-[#141416] px-3.5 py-2">
         <div className="flex items-center gap-2.5">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => void run()}
-            disabled={running}
-            className="h-8 rounded-lg bg-white px-3 text-[12px] font-semibold text-[#121212] hover:bg-white/90 disabled:opacity-50"
-          >
-            {running ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Play className="h-3.5 w-3.5 fill-current" />
-            )}
-            <span>{running ? "Running" : "Run"}</span>
-          </Button>
-          <span className="hidden sm:inline-block rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A]">
-            Ctrl ↵
-          </span>
+          {languageSupported && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => void run()}
+                disabled={running}
+                className="h-8 rounded-lg bg-white px-3 text-[12px] font-semibold text-[#121212] hover:bg-white/90 disabled:opacity-50"
+              >
+                {running ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                )}
+                <span>{running ? "Running" : "Run"}</span>
+              </Button>
+              <span className="hidden sm:inline-block rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A]">
+                Ctrl ↵
+              </span>
+            </>
+          )}
         </div>
 
         <button
