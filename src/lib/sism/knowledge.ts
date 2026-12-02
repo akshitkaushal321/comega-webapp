@@ -583,12 +583,14 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
         });
         bundle.retryTriggered = retried;
         bundle.missingEntities = postRetry.missingEntities;
+        bundle.sufficient = postRetry.sufficient;
         if (!postRetry.sufficient && !bundle.degraded) {
           bundle.degraded = "knowledge_unavailable";
         }
       } else {
         bundle.retryTriggered = false;
         bundle.missingEntities = sufficiency.missingEntities;
+        bundle.sufficient = sufficiency.sufficient;
       }
 
       bundle.tier1SourceRatio = computeTier1Ratio(bundle.sources);

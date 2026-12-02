@@ -161,7 +161,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
               "4. Epistemic Tagging: Label key claims inline as [Verified Fact], [Estimate], or [Strategic Judgment], cite retrieved sources with [n], and include explicit counterarguments.",
             ].join("\n")
           : "",
-        evidence.missingEntities?.length || evidence.degraded
+        (evidence.sufficient === false || evidence.missingEntities?.length || evidence.degraded)
           ? `EVIDENCE GAPS (${evidence.degraded ?? "partial_coverage"}${evidence.missingEntities?.length ? `; missing: ${evidence.missingEntities.join(", ")}` : ""}): Never invent illustrative or placeholder numbers. Include a concise "What we know vs. What we don't know" block for any unverified sub-query.`
           : "",
         plan.formatFlags.images

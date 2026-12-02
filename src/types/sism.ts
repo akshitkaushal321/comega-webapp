@@ -255,6 +255,8 @@ export interface SISMEvidenceBundle {
   searchQueries?: string[];
   retryTriggered?: boolean;
   missingEntities?: string[];
+  /** Deterministic sufficiency verdict from the knowledge grader. */
+  sufficient?: boolean;
   tier1SourceRatio?: number;
   conflicts?: SISMEvidenceConflict[];
   degraded?: SISMDegradationReason;
