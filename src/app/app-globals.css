@@ -1580,16 +1580,47 @@ button:disabled {
   min-height: 0;
 }
 
-/* The composer dock is a flex sibling of the feed, never part of its flow. */
+/* The composer dock is a flex sibling of the feed, never part of its flow.
+   Its translucent scrim plus backdrop blur softens the tail of the message
+   list that scrolls just underneath the composer. */
 .tutor-composer-dock {
   flex-shrink: 0;
-  background: linear-gradient(to bottom, rgba(12, 12, 12, 0) 0px, #0c0c0c 14px);
+  position: relative;
+  background: linear-gradient(
+    to bottom,
+    rgba(12, 12, 12, 0) 0px,
+    rgba(12, 12, 12, 0.72) 14px,
+    rgba(12, 12, 12, 0.82) 100%
+  );
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
 }
 
-/* Trim the dark surface behind the input in conversation mode only. */
+/* Frosted strip that sits just above the composer over the feed's tail, so
+   messages scrolling underneath are softly blurred without shifting the
+   composer or intercepting pointer events. */
+.tutor-composer-dock::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -26px;
+  height: 26px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(12, 12, 12, 0) 0%, rgba(12, 12, 12, 0.5) 60%, rgba(12, 12, 12, 0.72) 100%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* Frosted surface — blur sits on the background layer only, never on the
+   text or controls inside it. Slightly translucent so the glass reads, but
+   opaque enough that typed text keeps strong contrast. */
 .tutor-composer-dock .tutor-composer-surface {
   padding-top: 6px;
   padding-bottom: 6px;
+  background-color: rgba(28, 28, 28, 0.9);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 /* Nudge the composer lower in conversation mode by trimming the desktop

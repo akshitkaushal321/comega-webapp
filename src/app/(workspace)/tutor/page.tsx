@@ -808,7 +808,7 @@ const TypewriterPlaceholder = memo(function TypewriterPlaceholder({
 
   return (
     <span
-      className="absolute left-0 top-0.5 text-[13px] font-light text-[#6B7280] pointer-events-none select-none flex items-center"
+      className="absolute left-0 top-0.5 text-[13px] font-light text-[#9CA3AF] pointer-events-none select-none flex items-center"
       aria-hidden="true"
     >
       <span>{displayed}</span>
@@ -2247,7 +2247,7 @@ export default function TutorPage() {
 
                 {isInputEmpty && (hasMessages || selectedChip) && attachments.length === 0 && (
                   <span
-                    className="absolute left-0 top-0.5 text-[15px] font-normal text-[#6B7280] pointer-events-none select-none"
+                    className="absolute left-0 top-0.5 text-[15px] font-normal text-[#9CA3AF] pointer-events-none select-none"
                     aria-hidden="true"
                   >
                     {selectedChip ? "Type your topic..." : "Ask anything..."}
