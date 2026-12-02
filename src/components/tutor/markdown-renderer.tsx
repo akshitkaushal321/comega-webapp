@@ -5,6 +5,7 @@ import { Check, Copy, Globe2, ExternalLink, Play } from "lucide-react";
 import type { ExternalSource } from "@/types/research";
 import { parseChartSpec } from "@/lib/ai/chart-parser";
 import { resolveCitationSource } from "@/lib/ai/citations";
+import { sanitizeResponseForDisplay } from "@/lib/ai/display-sanitizer";
 import { languageLabel, resolveLanguage, splitTokensByLine, tokenize, TOKEN_COLORS } from "@/lib/highlight";
 import { normalizeRunnerLanguage } from "@/lib/code-runner/languages";
 import { ChartErrorBoundary, ChartPending, ChartUnavailable, ChatChart } from "./chat-chart";
@@ -229,7 +230,7 @@ function renderChartBlock(source: string, key: string): React.ReactNode {
 export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStreaming = false, sources = [], compact = false, onOpenRunner }: MarkdownRendererProps) {
   const elements = useMemo(() => {
     const inline = (text: string) => renderInline(text, sources, isStreaming);
-    const lines = content.replace(/\r\n/g, "\n").split("\n");
+    const lines = sanitizeResponseForDisplay(content).replace(/\r\n/g, "\n").split("\n");
     const result: React.ReactNode[] = [];
     let tableRows: string[][] = [];
     let codeLines: string[] = [];

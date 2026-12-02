@@ -79,7 +79,7 @@ function evidenceBlock(
 - Link every important factual or numerical claim to the exact [n] source that supports that specific claim.
 - Prioritize Tier 1/2 primary official, academic, and company docs over secondary press or opinion blogs.
 - Connect evidence across sources rather than summarizing one source per paragraph.
-- Separate verified facts ([Verified Fact]), estimates/projections ([Estimate]), and unverified/missing claims ([Unverified]). Never invent numbers, URLs, or dates.`
+- Clearly distinguish established facts from estimates and from claims the sources do not support. Never invent numbers, URLs, or dates.`
     : "";
 
   return [localText, webText, conflictText, synthesisRules].filter(Boolean).join("\n\n");
@@ -158,7 +158,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
               "1. Baseline Decomposition: Compare all entities across identical dimensions in a structured Markdown table.",
               "2. Announced vs. Deployed Skepticism: Explicitly separate headline budgets, targets, and announcements from verified operational reality.",
               "3. Root-Cause Bottleneck Analysis: Identify structural constraints rather than listing surface symptoms.",
-              "4. Epistemic Tagging: Label key claims inline as [Verified Fact], [Estimate], or [Strategic Judgment], cite retrieved sources with [n], and include explicit counterarguments.",
+              "4. Epistemic Clarity: Clearly distinguish confirmed data from estimates and unsupported claims, cite retrieved sources with [n], and include explicit counterarguments.",
             ].join("\n")
           : "",
         (evidence.sufficient === false || evidence.missingEntities?.length || evidence.degraded)
