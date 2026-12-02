@@ -1,9 +1,10 @@
 "use client";
 
-import { cloneElement, isValidElement, memo, useMemo, useState, type ReactElement, type ReactNode } from "react";
-import { Check, Copy, Play } from "lucide-react";
+import { cloneElement, isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Check, Copy, Globe2, ExternalLink, Play } from "lucide-react";
 import type { ExternalSource } from "@/types/research";
 import { parseChartSpec } from "@/lib/ai/chart-parser";
+import { resolveCitationSource } from "@/lib/ai/citations";
 import { languageLabel, resolveLanguage, splitTokensByLine, tokenize, TOKEN_COLORS } from "@/lib/highlight";
 import { normalizeRunnerLanguage } from "@/lib/code-runner/languages";
 import { ChartErrorBoundary, ChartPending, ChartUnavailable, ChatChart } from "./chat-chart";
@@ -241,11 +242,11 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       if (!tableRows.length) return;
       const [header, ...rows] = tableRows;
       result.push(
-        <div key={`table-${key}`} className="my-4 overflow-x-auto rounded-[12px] border border-white/[0.08] bg-white/[0.015]">
-          <table className="w-full min-w-[440px] border-collapse text-left text-[13px] sm:text-[14px]">
+        <div key={`table-${key}`} className="my-5 overflow-x-auto rounded-[12px] border border-white/[0.08] bg-white/[0.015]">
+          <table className="w-full min-w-[440px] border-collapse text-left text-[14px] sm:text-[15px]">
             <thead className="border-b border-white/[0.09] bg-white/[0.04]">
               <tr>{header.map((cell, index) => (
-                <th key={index} className="whitespace-nowrap px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-[#A1A1AA] sm:px-3.5 sm:text-[12px]">
+                <th key={index} className="whitespace-nowrap px-3 py-2.5 text-[12px] font-semibold uppercase tracking-wide text-[#A1A1AA] sm:px-3.5 sm:text-[13px]">
                   {inline(cell.trim())}
                 </th>
               ))}</tr>
@@ -322,9 +323,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
             ? "text-[22px] sm:text-[27px]"
             : level === 2
               ? "text-[21px] sm:text-[26px]"
-              : level === 3
-                ? "text-[18px] sm:text-[22px]"
-                : "text-[16px] sm:text-[20px]";
+              : "text-[18px] sm:text-[22px]";
         result.push(
           <Tag key={index} className={`mb-2 mt-6 font-semibold leading-snug text-[#F4F4F5] first:mt-0 ${size}`}>
             {inline(heading[2])}
@@ -369,7 +368,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         );
         continue;
       }
-      result.push(<p key={index} className="my-2 leading-[1.85] text-[#D4D4D8] first:mt-0">{inline(line)}</p>);
+      result.push(<p key={index} className="my-3 leading-[1.95] text-[#D4D4D8] first:mt-0">{inline(line)}</p>);
     }
 
     if (inCode) {
@@ -439,27 +438,120 @@ function renderWordSpans(text: string, keyPrefix: string): React.ReactNode[] {
     ));
 }
 
+function formatSourcePublicationDate(publishedDate?: string): string | null {
+  if (!publishedDate) return null;
+  const parsed = new Date(publishedDate);
+  const formatted = Number.isNaN(parsed.getTime())
+    ? publishedDate
+    : parsed.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return formatted;
+}
+
+/**
+ * Compact numbered citation badge. Clicking (or focusing) the badge opens a
+ * minimal source preview — title, publisher and publication date — without ever
+ * exposing the raw source URL.
+ */
+function CitationBadge({ source, marker, index, alignRight }: { source: ExternalSource; marker: string; index: number; alignRight?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsideInteraction = (event: MouseEvent | TouchEvent) => {
+      const target = event.target;
+      if (containerRef.current && target instanceof Node && containerRef.current.contains(target)) return;
+      setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideInteraction);
+    document.addEventListener("touchstart", closeOnOutsideInteraction);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideInteraction);
+      document.removeEventListener("touchstart", closeOnOutsideInteraction);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+
+  const publicationDate = formatSourcePublicationDate(source.publishedDate);
+  const publisher = source.domain || source.title;
+
+  return (
+    <span key={index} ref={containerRef} className="citation-ref group relative mx-0.5 inline-flex align-middle">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        onFocus={() => setOpen(true)}
+        aria-label={`Source ${source.id}: ${source.title}. Open source preview.`}
+        aria-expanded={open}
+        className="citation-badge group inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-[#579BFF]/25 bg-[#579BFF]/15 px-1 font-[inherit] text-[10px] font-bold leading-none text-[#8FC0FF] transition-colors group-hover:border-[#579BFF]/50 group-hover:bg-[#579BFF]/25 group-hover:text-white focus:outline-none focus-visible:border-[#579BFF]/60 focus-visible:ring-2 focus-visible:ring-[#579BFF]/30"
+      >
+        {marker.replace(/^\[|\]$/g, "")}
+      </button>
+      {open && (
+        <span
+          className={`citation-popover pointer-events-auto absolute bottom-full left-1/2 z-30 mb-2 w-60 max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-[10px] border border-white/[0.12] bg-[#1c1c20] p-2.5 text-left opacity-100 shadow-2xl shadow-black/50${alignRight ? " align-right" : ""}`}
+        >
+          <span className="flex items-center gap-1.5">
+            {source.favicon ? (
+              <img
+                src={source.favicon}
+                alt=""
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 rounded-[3px]"
+                onError={(event) => { event.currentTarget.style.display = "none"; }}
+              />
+            ) : (
+              <Globe2 className="h-3.5 w-3.5 shrink-0 text-[#8E8E9E]" aria-hidden="true" />
+            )}
+            <span className="truncate text-[11px] font-semibold text-[#E5E7EB]">{source.title}</span>
+          </span>
+          {publisher ? (
+            <span className="mt-1 block truncate text-[10px] text-[#8FC0FF]">{publisher}</span>
+          ) : null}
+          {publicationDate ? (
+            <span className="mt-1 block truncate text-[10px] text-[#6B7280]">{publicationDate}</span>
+          ) : null}
+          {source.url ? (
+            <a
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open source: ${source.title}`}
+              onClick={(event) => event.stopPropagation()}
+              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-[#8FC0FF] transition-colors hover:text-[#A5C8FF]"
+            >
+              <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+              <span>Open source</span>
+            </a>
+          ) : null}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function renderInline(text: string, sources: ExternalSource[] = [], animateWords = false): React.ReactNode {
   const parts = text.split(/(\*\*.*?\*\*|\$[^$]+\$|`[^`]+`|~~.*?~~|\[\d+\])/g);
   return parts.map((part, index) => {
     const citation = part.match(/^\[(\d+)\]$/);
     if (citation) {
-      const source = sources[Number(citation[1]) - 1];
-      const badgeClassName =
-        "inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-[#579BFF]/25 bg-[#579BFF]/15 px-1 text-[10px] font-bold leading-none text-[#8FC0FF] transition-colors group-hover:border-[#579BFF]/50 group-hover:bg-[#579BFF]/25 group-hover:text-white";
-      return (
-        <span key={index} className="citation-ref mx-0.5 inline-flex align-middle">
-          {source ? (
-            <a href={source.url} target="_blank" rel="noopener noreferrer" className={badgeClassName}>
-              {citation[1]}
-            </a>
-          ) : (
-            <span className="inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-white/[0.12] bg-white/[0.06] px-1 text-[10px] font-bold leading-none text-[#8E8E9E]">
-              {citation[1]}
-            </span>
-          )}
-        </span>
-      );
+      const source = resolveCitationSource(sources, part);
+      if (source) {
+        return (
+          <CitationBadge
+            key={index}
+            source={source}
+            marker={part}
+            index={index}
+            alignRight={Number(citation[1]) % 2 === 0}
+          />
+        );
+      }
+      return <span key={index} className="text-[10px] text-[#8E8E9E]">{part}</span>;
     }
     if (part.startsWith("**") && part.endsWith("**")) {
       const inner = part.slice(2, -2);
@@ -472,10 +564,6 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
     if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
     if (part.startsWith("~~") && part.endsWith("~~")) return <del key={index}>{part.slice(2, -2)}</del>;
-    // Presentation rule: strip raw URLs and markdown links so the answer body
-    // renders only clean prose — citation badges are the only link affordance.
-    const cleanPart = part.replace(/\[[^\]]*\]\([^)]*\)/g, "").replace(/https?:\/\/\S+/gi, "").replace(/www\.\S+/gi, "").trim();
-    if (!cleanPart) return "";
-    return animateWords ? renderWordSpans(cleanPart, `w${index}`) : cleanPart;
+    return animateWords ? renderWordSpans(part, `w${index}`) : part;
   });
 }

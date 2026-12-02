@@ -103,6 +103,18 @@ export type SISMStage =
   | "validate_output"
   | "persist";
 
+/**
+ * User-facing research progress stages. Emitted by the orchestrator as `stage`
+ * events on the tutor SSE stream so the UI can render an accurate activity
+ * indicator instead of a static label.
+ */
+export type SISMResearchStage =
+  | "understanding"
+  | "retrieval"
+  | "evaluating"
+  | "verifying"
+  | "preparing";
+
 /* ─── Request / history ─────────────────────────────────────────────────── */
 
 export interface SISMHistoryEntry {
@@ -399,6 +411,7 @@ export type SISMEvent =
   | { type: "images"; images: WebImage[] }
   | { type: "token"; text: string }
   | { type: "restart"; reason: SISMDegradationReason }
+  | { type: "stage"; stage: SISMResearchStage }
   | { type: "done"; envelope: SISMGenerationEnvelope }
   | { type: "error"; error: string; partialText?: string; retryable: boolean };
 

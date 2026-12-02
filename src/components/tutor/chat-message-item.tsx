@@ -13,6 +13,8 @@ import { SourceBar } from "./source-bar";
 import { SourceReferences } from "./source-references";
 import { WebImageGallery } from "./web-image-gallery";
 import { ThinkingIndicator } from "./thinking-indicator";
+import { EvidenceStatus } from "./evidence-status";
+import type { SISMResearchStage } from "@/types/sism";
 
 interface ChatMessageItemProps {
   msg: Message;
@@ -29,6 +31,8 @@ interface ChatMessageItemProps {
   onEditMessage?: (msg: Message) => void;
   isStreaming?: boolean;
   onOpenRunner?: (code: string, language: string) => void;
+  /** Backend-driven research activity stage, while the indicator is visible. */
+  researchStage?: SISMResearchStage | null;
 }
 
 const USER_MSG_COLLAPSED_HEIGHT = 112;
@@ -49,6 +53,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   onEditMessage,
   isStreaming = false,
   onOpenRunner,
+  researchStage = null,
 }: ChatMessageItemProps) {
   const isUser = msg.role === "user";
   const [showUserActions, setShowUserActions] = useState(false);
@@ -234,7 +239,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               }`}
               aria-hidden={Boolean(msg.body)}
             >
-              <ThinkingIndicator />
+              <ThinkingIndicator stage={researchStage} />
             </div>
 
             {/* Real web images come first after the thinking state. */}
@@ -252,6 +257,12 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <div className="animate-fade-in">
                 <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} onOpenRunner={onOpenRunner} />
               </div>
+            )}
+
+            {/* Deterministic post-generation evidence verification status, driven
+                strictly from validator results — sits directly beneath the answer. */}
+            {!isStreaming && msg.evidenceStatus && msg.evidenceStatus !== "unchecked" && (
+              <EvidenceStatus status={msg.evidenceStatus} />
             )}
 
             {/* ChatGPT-style source disclosure — kept below the generated answer. */}

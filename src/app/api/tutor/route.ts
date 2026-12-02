@@ -502,7 +502,9 @@ ${generationEffort.promptGuidance}`;
               if (signal.aborted) break;
               armStallWatchdog();
 
-              if (event.type === "sources") {
+              if (event.type === "stage") {
+                controller.enqueue(encoder.encode(eventFrame({ type: "stage", stage: event.stage })));
+              } else if (event.type === "sources") {
                 controller.enqueue(encoder.encode(eventFrame({ type: "sources", sources: event.sources })));
               } else if (event.type === "images") {
                 controller.enqueue(encoder.encode(eventFrame({ type: "images", images: event.images })));
@@ -520,6 +522,7 @@ ${generationEffort.promptGuidance}`;
                   citations: envelope.citations,
                   sources: envelope.sources ?? sources,
                   compact: envelope.compact,
+                  grounding: envelope.grounding,
                 })));
                 // Persistence stays client-side, exactly as in the legacy path.
               } else if (event.type === "error") {

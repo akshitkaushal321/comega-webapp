@@ -63,6 +63,8 @@ export interface Message {
   images?: WebImage[];
   /** Normal chat replies render in compact, plain text (no study formatting). */
   compact?: boolean;
+  /** Deterministic post-generation verification verdict from the SISM validator. */
+  evidenceStatus?: "verified" | "partial" | "insufficient" | "unchecked";
   resources?: GeneratedResource[];
   feedback?: MessageFeedback;
   isSavedAsOutput?: boolean;

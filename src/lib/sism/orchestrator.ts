@@ -149,6 +149,11 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
       const runStartedAt = performance.now();
       const { requestId } = request;
 
+      // 0 · Research activity stages — the UI renders the latest stage until the
+      // next one arrives, so a stage is never shown as completed before its
+      // operation finished.
+      yield { type: "stage", stage: "understanding" };
+
       // 0 · Fair-use gate. Cheap, early, and never counts a rejected request.
       if (request.userId) {
         const estimatedTokens = Math.ceil(
@@ -192,6 +197,7 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
         analysis = fallbackAnalysis(request);
       }
       trace("nlp", nlpStartedAt, requestId, { confidence: analysis.confidence });
+      yield { type: "stage", stage: "retrieval" };
 
       // 2 · Independent stages run in parallel and degrade independently.
       const historyBudget =
@@ -274,6 +280,9 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
         yield { type: "images", images: images.images };
       }
 
+      // Retrieval has finished — the retrieved sources entered evaluation.
+      yield { type: "stage", stage: "evaluating" };
+
       // 3 · Deterministic planning and style mapping.
       const plan = planner.plan({
         analysis,
@@ -289,7 +298,8 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
       trace("plan", runStartedAt, requestId, { sections: plan.sections.length });
       trace("personality", runStartedAt, requestId, { tone: style.tone });
 
-      // 4 · Exactly one generation call through the injected gateway.
+      // 4 · Exactly one generation call through the injected gateway. The
+      // response preparation stage begins with the first streamed token.
       const validationContext =
         workingContext.degraded || !evidence.degraded
           ? workingContext
@@ -299,6 +309,7 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
       let ungroundedClaimStripped = false;
       let outputChars = 0;
       const generateStartedAt = performance.now();
+      yield { type: "stage", stage: "preparing" };
       try {
         const stream = intelligence.generate({
           request,
@@ -318,6 +329,10 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
             yield event;
           } else if (event.type === "done") {
             receivedDone = true;
+            // The deterministic validator just ran on the generated response —
+            // surface the post-generation verification stage before handing the
+            // (possibly sanitized) envelope back.
+            yield { type: "stage", stage: "verifying" };
             outputChars = Math.max(outputChars, event.envelope.body.length);
             const validation = validator.validate(event.envelope, validationContext);
             unsupportedSentenceCount = validation.grounding?.unsupportedCount ?? 0;

@@ -46,6 +46,8 @@ import { ttsEngine } from "@/lib/voice/tts";
 import { useAuth } from "@/components/auth/auth-provider";
 import { rememberDetectedLanguage, usePreferences } from "@/lib/settings";
 import { detectLanguage, analyseQuestion, classifyRequestKind } from "@/lib/ai/nlp";
+import { deriveEvidenceStatus } from "@/lib/sism/evidence-status";
+import type { SISMResearchStage } from "@/types/sism";
 import { toast } from "sonner";
 import {
   generateChatTitle,
@@ -875,6 +877,8 @@ export default function TutorPage() {
   const [reasoningMenuOpen, setReasoningMenuOpen] = useState(false);
   const [activeModelId, setActiveModelId] = useState<string>(MODEL_OPTIONS[0].id);
   const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>("medium");
+  // Backend-driven research activity stage, surfaced over the tutor SSE stream.
+  const [researchStage, setResearchStage] = useState<SISMResearchStage>("understanding");
 
   // Gemini-style compact composer: starts as a slim pill on an empty chat and
   // expands into the full composer as soon as the student engages with it.
@@ -1299,6 +1303,7 @@ export default function TutorPage() {
 
       setIsTyping(true);
       setLastPrompt(text.trim());
+      setResearchStage("understanding");
 
       const assistantMessageId = `msg-assistant-${Date.now()}`;
 
@@ -1429,7 +1434,9 @@ export default function TutorPage() {
                 try {
                   const event = JSON.parse(jsonStr);
 
-                  if (event.type === "sources") {
+                  if (event.type === "stage") {
+                    setResearchStage(event.stage);
+                  } else if (event.type === "sources") {
                     researchSources = Array.isArray(event.sources) ? event.sources : [];
                   } else if (event.type === "images") {
                     responseImages = Array.isArray(event.images) ? event.images : [];
@@ -1468,6 +1475,7 @@ export default function TutorPage() {
                     setIsTyping(false);
                     generationActiveRef.current = false;
                     const finalBody = event.cleanText || accumulatedText;
+                    const evidenceStatus = deriveEvidenceStatus({ grounding: event.grounding });
                     setMessages((prev) =>
                       prev.map((msg) =>
                         msg.id === assistantMessageId
@@ -1479,6 +1487,7 @@ export default function TutorPage() {
                               sources: Array.isArray(event.sources) ? event.sources : researchSources,
                               images: responseImages,
                               compact: Boolean(event.compact),
+                              evidenceStatus: evidenceStatus === "unchecked" ? undefined : evidenceStatus,
                             }
                           : msg
                       )
@@ -2003,6 +2012,11 @@ export default function TutorPage() {
                   key={msg.id}
                   msg={msg}
                   isStreaming={isTyping && idx === messages.length - 1 && msg.role === "assistant"}
+                  researchStage={
+                    isTyping && idx === messages.length - 1 && msg.role === "assistant"
+                      ? researchStage
+                      : undefined
+                  }
                   isSaved={savedMessages[msg.id] || isResourceSaved(`note-${msg.id}`)}
                   savedResources={savedResources}
                   onSaveMessage={handleSaveMessage}
