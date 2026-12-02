@@ -9,6 +9,7 @@ import { ResourceCard } from "./resource-card";
 import { KnowledgeCardsPanel } from "./knowledge-cards-panel";
 import { MessageActions } from "./message-actions";
 import { isResourceSaved } from "@/lib/library-service";
+import { SourceBar } from "./source-bar";
 import { SourceReferences } from "./source-references";
 import { WebImageGallery } from "./web-image-gallery";
 import { ThinkingIndicator } from "./thinking-indicator";
@@ -241,9 +242,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <WebImageGallery images={msg.images} />
             )}
 
-            {/* ChatGPT-style source disclosure */}
+            {/* Compact sources bar at the top of the response, directly above the answer. */}
             {!isStreaming && msg.sources && msg.sources.length > 0 && (
-              <SourceReferences sources={msg.sources} />
+              <SourceBar sources={msg.sources} />
             )}
 
             {/* Rich formatted response, fading in as the indicator fades out. */}
@@ -251,6 +252,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <div className="animate-fade-in">
                 <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} onOpenRunner={onOpenRunner} />
               </div>
+            )}
+
+            {/* ChatGPT-style source disclosure — kept below the generated answer. */}
+            {!isStreaming && msg.sources && msg.sources.length > 0 && (
+              <SourceReferences sources={msg.sources} />
             )}
 
             {/* Document Source Citations */}
