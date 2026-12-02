@@ -74,6 +74,44 @@ test("validator downgrades fabricated numbers with [Verified Fact] and [n] citat
   assert.match(body, /\[Unverified\] Tata Advanced Systems announced a 3nm node in Dholera/);
 });
 
+test("validator verifies local numerical claims against retrieved local evidence instead of bypassing", () => {
+  const validator = createValidatorSystem();
+  const context: SISMWorkingContext = {
+    messages: [],
+    subjectExcerpt: "The programme budgeted ₹10,372 crore for compute.",
+    studentSnapshot: "",
+    references: [],
+    charBudgetUsed: 0,
+    traceReason: "relevant_history",
+  };
+
+  const supported = validator.validate(
+    {
+      body: "[Verified Fact] The programme budgeted ₹10,372 crore for compute.",
+      citations: [],
+      sources: [],
+      finishReason: "stop",
+    },
+    context
+  );
+
+  assert.equal(supported.ok, true);
+  assert.equal(supported.sanitized, undefined);
+
+  const unsupported = validator.validate(
+    {
+      body: "[Verified Fact] The programme budgeted ₹99,999 crore for compute.",
+      citations: [],
+      sources: [],
+      finishReason: "stop",
+    },
+    context
+  );
+
+  assert.equal(unsupported.ok, false);
+  assert.match(unsupported.sanitized?.body || "", /\[Unverified\]/);
+});
+
 test("sism_trace emits allowExternalResearch, externalSearchQueries, externalChunksCount, topExternalSources, and ungrounded_claim_stripped", async () => {
   let telemetry: SISMTurnTelemetry | undefined;
 

@@ -23,18 +23,31 @@ const SPECIFIC_FIGURE_EXTRACT =
 function extractNumericalClaimsWithoutEvidence(
   body: string,
   sourcesCount: number,
-  hasLocalEvidence: boolean
+  hasLocalEvidence: boolean,
+  evidenceCorpus: string
 ): string[] {
+  const numericalSentences = body
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length > 30 && NUMERICAL_CLAIM_PATTERN.test(sentence));
+
   if (sourcesCount > 0) {
     return getUnsupportedSentences(body, sourcesCount).filter((sentence) =>
       NUMERICAL_CLAIM_PATTERN.test(sentence)
     );
   }
-  if (hasLocalEvidence) return [];
-  return body
-    .split(/(?<=[.!?])\s+/)
-    .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.length > 30 && NUMERICAL_CLAIM_PATTERN.test(sentence));
+
+  // Local-only evidence: uploaded documents are valid evidence, so verify the
+  // numerical claims against the retrieved local chunks instead of bypassing.
+  if (hasLocalEvidence) {
+    const unsupported = numericalSentences.filter((sentence) => {
+      const figures = sentence.match(SPECIFIC_FIGURE_EXTRACT) ?? [];
+      return figures.length > 0 && figures.some((fig) => !figureExistsInText(fig, evidenceCorpus));
+    });
+    return unsupported;
+  }
+
+  return numericalSentences;
 }
 
 function buildEvidenceCorpus(
@@ -284,12 +297,13 @@ export function createValidatorSystem(): ValidatorSystem {
       });
 
       const unsupportedSentences = getUnsupportedSentences(body, sourceCount);
+      const evidenceCorpus = buildEvidenceCorpus(envelope, context);
       const unsupportedNumerical = extractNumericalClaimsWithoutEvidence(
         body,
         sourceCount,
-        hasLocalEvidence
+        hasLocalEvidence,
+        evidenceCorpus
       );
-      const evidenceCorpus = buildEvidenceCorpus(envelope, context);
       const perCitationCheck = verifyPerCitationSupport(
         body,
         envelope.sources ?? [],
@@ -297,7 +311,9 @@ export function createValidatorSystem(): ValidatorSystem {
         sourceCount > 0 || hasLocalEvidence
       );
       body = perCitationCheck.body;
-      const ungroundedTagged = perCitationCheck.ungroundedTagged;
+      const ungroundedTagged = sourceCount > 0
+        ? perCitationCheck.ungroundedTagged
+        : [...new Set([...perCitationCheck.ungroundedTagged, ...unsupportedNumerical])];
 
       if (perCitationCheck.reanchored.length > 0) {
         violations.push({
@@ -331,7 +347,7 @@ export function createValidatorSystem(): ValidatorSystem {
         sourceCount > 0 &&
         (envelope.sources ?? []).every((s) => (s.authorityTier ?? 3) === 3);
 
-      if (unsupportedNumerical.length > 0 && (sourceCount > 0 || context.degraded)) {
+      if (unsupportedNumerical.length > 0 && (sourceCount > 0 || context.degraded || hasLocalEvidence)) {
         violations.push({
           kind: "citation",
           detail: `Flagged ${unsupportedNumerical.length} unsupported numerical claim(s) lacking citation`,
