@@ -1586,6 +1586,12 @@ button:disabled {
   background: linear-gradient(to bottom, rgba(12, 12, 12, 0) 0px, #0c0c0c 14px);
 }
 
+/* Trim the dark surface behind the input in conversation mode only. */
+.tutor-composer-dock .tutor-composer-surface {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
 /* Nudge the composer lower in conversation mode by trimming the desktop
    workspace bottom gutter; the welcome screen is unaffected. */
 @media (min-width: 1024px) {
