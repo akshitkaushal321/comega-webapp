@@ -103,13 +103,13 @@ export function createIntelligenceSystem(): IntelligenceSystem {
       const subjectTitle = request.subjectContext?.subjectTitle;
       const documentTitles = request.subjectContext?.files.map((file) => file.name);
       const hasLocalEvidence = evidence.evidence.some((item) => item.kind === "local");
-      const codingQuery = analysis.requestKind !== "conversation" && isCodingQuery(analysis.resolvedQuestion);
       // Casual delivery on a real study question must not downgrade the answer to
       // compact chat formatting; only genuinely conversational turns do.
       const conversationalTurn = isCasualConversation({
         requestKind: analysis.requestKind,
         intent: analysis.intent,
       });
+      const codingQuery = !conversationalTurn && isCodingQuery(analysis.resolvedQuestion);
       const now = new Date();
       const runtimeDate = now.toISOString().slice(0, 10);
       const runtimeYear = now.getUTCFullYear();

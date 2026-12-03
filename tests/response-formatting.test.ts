@@ -4,6 +4,7 @@ import { EFFORT_PROFILES } from "../src/lib/ai/effort.ts";
 import { buildComegaSystemPrompt } from "../src/lib/ai/system-prompt.ts";
 import { createPersonalityAdaptationSystem } from "../src/lib/sism/personality.ts";
 import { isCasualConversation } from "../src/lib/sism/conversation-mode.ts";
+import { createResponseArchitectureSystem } from "../src/lib/sism/planner.ts";
 import { analyseQuestion } from "../src/lib/ai/nlp.ts";
 import type { SISMAnalysis, SISMResponsePlan } from "../src/types/sism.ts";
 
@@ -51,15 +52,21 @@ test("every effort level asks for a structured, scannable answer with citations"
 test("a study question phrased casually keeps full structured formatting", () => {
   // Classifier may label casual wording as conversation; the answer style must
   // still be a structured study answer, not one compact chat paragraph.
-  const style = adapt(
-    analysisFor("okk yaar yeh machine learning kya hota hai?", {
-      requestKind: "conversation",
-      intent: "definition",
-    })
-  );
+  const analysis = analysisFor("okk yaar yeh machine learning kya hota hai?", {
+    requestKind: "conversation",
+    intent: "definition",
+  });
+  const style = adapt(analysis);
   assert.equal(style.formatting, "structured");
   assert.match(style.restrictions.join(" "), /scannable|dense paragraph/i);
   assert.doesNotMatch(style.restrictions.join(" "), /No headings, tables/);
+
+  const planResult = createResponseArchitectureSystem().plan({
+    analysis,
+    evidence: { evidence: [], sources: [] },
+    effort: "medium",
+  });
+  assert.deepEqual(planResult.sections, ["direct_answer", "reasoning", "example", "summary"]);
 });
 
 test("genuine conversation stays compact", () => {

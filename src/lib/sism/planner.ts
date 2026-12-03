@@ -7,6 +7,7 @@
 
 import type { ReasoningEffort } from "../ai/effort";
 import { EFFORT_PROFILES } from "../ai/effort.ts";
+import { isCasualConversation } from "./conversation-mode.ts";
 import { isVisuallyRelevant } from "./visual-relevance.ts";
 import type {
   ResponseArchitectureSystem,
@@ -41,12 +42,15 @@ export function isCodingQuery(question: string): boolean {
 export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
   return {
     plan({ analysis, evidence, effort, imagePermission }) {
-      const coding = analysis.requestKind !== "conversation" && isCodingQuery(analysis.resolvedQuestion);
+      // A casually phrased study question still deserves a study plan, not the
+      // minimal chat shape.
+      const conversational = isCasualConversation(analysis);
+      const coding = !conversational && isCodingQuery(analysis.resolvedQuestion);
       const isDeepAnalysis =
         analysis.routeClass === "DEEP_COMPARATIVE_ANALYSIS" ||
         analysis.routeClass === "FACT_CHECK";
       const sections: SISMPlanSection[] =
-        analysis.requestKind === "conversation"
+        conversational
           ? ["direct_answer", "summary"]
           : isDeepAnalysis
             ? ["direct_answer", "comparison", "reasoning", "mistakes", "summary"]
