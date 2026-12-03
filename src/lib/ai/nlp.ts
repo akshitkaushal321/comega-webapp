@@ -1,4 +1,4 @@
-import type { QueryAnalysis } from "@/types/research";
+import type { EmotionalSignal, EmotionalState, QueryAnalysis } from "@/types/research";
 import { EFFORT_PROFILES, type ReasoningEffort } from "./effort.ts";
 
 const STOPWORDS = new Set([
@@ -205,23 +205,98 @@ export function detectTone(text: string): QueryAnalysis["tone"] {
   return "neutral";
 }
 
-const NEGATIVE_EMOTION_RE =
-  /\b(lonely|sad|depressed|anxious|anxiety|stressed|tired|exhausted|worried|upset|frustrated|alone|scared|afraid|failure|failed|tension|thaka|thak|bored)\b/i;
-const POSITIVE_EMOTION_RE =
-  /\b(happy|excited|proud|grateful|thankful|delighted|good news|great news|accha lag|khush)\b/i;
-const CONFUSION_EMOTION_RE =
-  /\b(confus|confusing|confused|didn'?t (?:quite )?understand|did not understand|don'?t understand|don'?t get|samajh nahi|nakal|bewildered|lost me|doesn'?t (?:make|fit)|not clear)\b/i;
-const FEELING_RE = /\b(i feel|i'm feeling|i am feeling|feeling|मुझे .* लग|महसूस)\b/i;
+const EMOTION_PATTERNS: Array<{ state: EmotionalState; re: RegExp }> = [
+  { state: "confusion", re: /\b(confus\w*|don't understand|do not understand|don't get it|lost me|not clear|doesn't make sense|samajh nahi|over my head)\b/i },
+  { state: "anxiety", re: /\b(anxious|anxiety|nervous|worried|scared|afraid|panic\w*|dreading|on edge|can't sleep|what if i fail|stressed)\b/i },
+  { state: "frustration", re: /\b(frustrat\w*|annoyed|fed up|stuck|nothing works|not working|keep failing|can't get this|this is ridiculous|another error)\b/i },
+  { state: "anger", re: /\b(angry|furious|pissed|rage\w*|mad at|hate this)\b/i },
+  { state: "sadness", re: /\b(sad|lonely|depress\w*|heartbroken|hopeless|exhausted|drained|feel awful|down today|miss them|a failure|such a failure|worthless|not good enough|can't do anything right|can't do anything well|i ruin everything|i'm useless)\b/i },
+  { state: "disappointment", re: /\b(disappoint\w*|let down|expected better|didn't work out|did not work out|failed again|i failed|didn't pass|did not pass|got rejected|such a setback|messed up|made a mistake)\b/i },
+  { state: "excitement", re: /\b(excited|can't wait|cannot wait|so pumped|thrilled|looking forward|this is amazing)\b/i },
+  { state: "confidence", re: /\b(i've got this|i have got this|confident|nailed it|i understand now|that clicked|ready for the exam|i can do this)\b/i },
+  { state: "happiness", re: /\b(happy|proud|grateful|thankful|delighted|good news|great news|so glad|accha lag|khush|i passed|got the job|i did it|we won|finally succeeded|finished the project)\b/i },
+];
+const NEGATION_RE = /\b(not|n't|never|no longer|isn't|aren't|wasn't|don't|doesn't|didn't|without)\b/i;
+const SARCASM_RE = /\b(yeah right|love that for me|great,? another|perfect,? another|just what i needed|oh wonderful|sure,? that worked)\b/i;
+const FORGET_EMOTION_RE = /\b(forget|don't remember|do not remember|stop remembering|ignore)\b.{0,45}\b(anxious|anxiety|sad|angry|frustrat\w*|worried|emotion|feeling)\b/i;
 
-/** Emotional signal for Personality; NLP detects it, Personality only reacts. */
+function emotionalScores(text: string): Array<{ state: EmotionalState; score: number }> {
+  const normalized = text.replace(/\s+/g, " ");
+  const scores: Array<{ state: EmotionalState; score: number }> = [];
+  for (const { state, re } of EMOTION_PATTERNS) {
+    const matches = [...normalized.matchAll(new RegExp(re.source, `${re.flags}g`))];
+    const match = matches.find((candidate) => {
+      const start = Math.max(0, (candidate.index ?? 0) - 18);
+      const prefix = normalized.slice(start, candidate.index).split(/\b(?:but|however|although|yet)\b/i).at(-1) || "";
+      return !NEGATION_RE.test(prefix);
+    });
+    if (!match) continue;
+    const emphasis = /\b(really|very|so|extremely|incredibly|absolutely|totally)\b/i.test(normalized) ? 0.22 : 0;
+    const repetition = /([!?])\1{1,}|\b(\w+)\b(?:\s+\2\b){1,}/i.test(normalized) ? 0.12 : 0;
+    scores.push({ state, score: Math.min(1, 0.58 + emphasis + repetition) });
+  }
+  // Indirect emotional language common in study conversations.
+  if (/\b(i can't keep up|i keep messing this up|i'm falling behind|i feel like giving up)\b/i.test(normalized)) scores.push({ state: "anxiety", score: 0.72 });
+  if (/\b(nothing is going right|i worked so hard for nothing|all that work for nothing)\b/i.test(normalized)) scores.push({ state: "disappointment", score: 0.68 });
+  if (/\b(i have no idea where to start|my brain is fried|this makes no sense)\b/i.test(normalized)) scores.push({ state: "confusion", score: 0.68 });
+  if (/\b(not bad|not too bad)\b/i.test(normalized)) scores.push({ state: "happiness", score: 0.42 });
+  if (SARCASM_RE.test(normalized)) scores.push({ state: "frustration", score: 0.72 });
+  return scores.sort((a, b) => b.score - a.score);
+}
+
+function coarseEmotion(state: EmotionalState): NonNullable<QueryAnalysis["emotion"]> {
+  if (state === "neutral") return "neutral";
+  if (state === "confusion") return "confusion";
+  if (["happiness", "excitement", "confidence"].includes(state)) return "positive";
+  return "negative";
+}
+
+/** Detailed heuristic affect, with bounded carry from recent user turns only. */
+export function detectEmotionalSignal(text: string, recentHistory: ConversationTurn[] = []): EmotionalSignal {
+  const forgetRequested = FORGET_EMOTION_RE.test(text);
+  if (forgetRequested) return { state: "neutral", intensity: 0, confidence: 0.9, mixed: false, sarcasm: false, inherited: false, forgetRequested: true };
+  const sarcasm = SARCASM_RE.test(text);
+  const scores = emotionalScores(text);
+  const current = scores[0];
+  const previousUser = forgetRequested ? undefined : [...recentHistory].reverse()
+    .filter((turn) => turn.role === "user").slice(0, 4)
+    .map((turn) => emotionalScores(turn.content)[0]).find(Boolean);
+  const isNewInformational = detectIntent(text) !== "general" && !classifyFollowUp(text).isFollowUp;
+  if (current) {
+    const second = scores.find((item) => item.state !== current.state && item.score >= 0.58);
+    const shift = previousUser && previousUser.state !== current.state ? { from: previousUser.state, to: current.state } : undefined;
+    return { state: current.state, intensity: current.score, confidence: Math.min(0.96, 0.62 + scores.length * 0.08), secondaryState: second?.state, mixed: Boolean(second), sarcasm, inherited: false, shift, forgetRequested };
+  }
+  const followUp = classifyFollowUp(text);
+  if (previousUser && !isNewInformational && (followUp.isFollowUp || text.trim().length < 55)) {
+    return { state: previousUser.state, intensity: Math.max(0.25, previousUser.score * 0.68), confidence: 0.46, mixed: false, sarcasm, inherited: true, forgetRequested };
+  }
+  return { state: "neutral", intensity: 0, confidence: 0.8, mixed: false, sarcasm: false, inherited: false, forgetRequested };
+}
+
+/** Backwards-compatible coarse signal for existing callers. */
 export function detectEmotion(text: string): NonNullable<QueryAnalysis["emotion"]> {
-  if (NEGATIVE_EMOTION_RE.test(text)) return "negative";
-  if (POSITIVE_EMOTION_RE.test(text)) return "positive";
-  // Confusion is an emotional-adjacent state: it must not be read as negative
-  // distress, and it deserves its own gentle guidance downstream.
-  if (CONFUSION_EMOTION_RE.test(text)) return "confusion";
-  if (FEELING_RE.test(text)) return "supportive";
-  return "neutral";
+  return coarseEmotion(detectEmotionalSignal(text).state);
+}
+
+/** Infer only explicit, recent interaction patterns; this is not saved as identity or sensitive memory. */
+function inferAdaptiveProfile(text: string, history: ConversationTurn[]): NonNullable<QueryAnalysis["adaptiveProfile"]> {
+  const recent = [...history.filter((turn) => turn.role === "user").slice(-7).map((turn) => turn.content), text];
+  const lower = recent.join(" ").toLowerCase();
+  const casualCount = recent.filter((item) => detectTone(item) === "casual").length;
+  const formalCount = recent.filter((item) => detectTone(item) === "formal").length;
+  const playfulCount = recent.filter((item) => /\b(lol|lmao|haha+|hehe+|😂|🤣|tell me a joke|that was funny)\b/i.test(item)).length;
+  const emojiCount = recent.filter((item) => /[\u{1F300}-\u{1FAFF}]/u.test(item)).length;
+  const concise = /\b(keep it short|be concise|just the answer|too long|shorter please|no long explanation)\b/.test(lower);
+  const detailed = /\b(go into detail|more detail|explain fully|in depth|step by step please)\b/.test(lower);
+  const profile = {
+    style: (formalCount >= 2 && formalCount > casualCount ? "professional" : casualCount >= 2 ? "friendly" : undefined) as "friendly" | "professional" | undefined,
+    humor: (playfulCount >= 2 ? "playful" : /\b(no jokes|don't joke|do not joke)\b/i.test(lower) ? "avoid" : playfulCount === 1 ? "subtle" : undefined) as "playful" | "subtle" | "avoid" | undefined,
+    emoji: (emojiCount >= 3 ? "expressive" : emojiCount >= 1 ? "light" : /\b(no emojis|without emojis)\b/i.test(lower) ? "none" : undefined) as "light" | "expressive" | "none" | undefined,
+    verbosity: (concise ? "concise" : detailed ? "detailed" : undefined) as "concise" | "detailed" | undefined,
+    confidence: 0.45 + Math.min(0.45, (casualCount + formalCount + playfulCount + emojiCount + Number(concise || detailed)) * 0.07),
+  };
+  return profile;
 }
 
 export function detectVerbosityRequest(text: string): QueryAnalysis["verbosityRequest"] {
@@ -636,6 +711,8 @@ export function analyseQuestion(
   // Constraint awareness: deterministically extract mandatory vs. preference
   // constraints so downstream systems never silently violate them.
   const constraints = extractConstraints(question);
+  const emotionalSignal = detectEmotionalSignal(question, recentHistory);
+  const adaptiveProfile = inferAdaptiveProfile(question, recentHistory);
   // A constraint-heavy request is at least moderate complexity.
   const adjustedComplexity =
     constraints.mandatory.length >= 2 && complexity === "simple"
@@ -653,7 +730,11 @@ export function analyseQuestion(
     isFollowUp: followUp.isFollowUp,
     followUpKind: followUp.kind,
     ambiguousFollowUp,
-    emotion: detectEmotion(question),
+    emotion: emotionalSignal.state === "neutral" && emotionalSignal.inherited
+      ? "neutral"
+      : coarseEmotion(emotionalSignal.state),
+    emotionalSignal,
+    adaptiveProfile,
     verbosityRequest: detectVerbosityRequest(question),
     resolvedQuestion,
     queries,
@@ -815,22 +896,22 @@ export function classifyRequestKind(question: string, analysis: QueryAnalysis): 
   return "research";
 }
 
-/** Style contract injected into the system prompt for every reply. */
+/** Language and follow-up interpretation contract injected into tutor replies. */
 export function languageGuidance(params: {
   language: QueryAnalysis["language"];
-  tone: QueryAnalysis["tone"];
+  tone?: QueryAnalysis["tone"];
   compact?: boolean;
   isFollowUp?: boolean;
   followUpKind?: QueryAnalysis["followUpKind"];
   ambiguousFollowUp?: boolean;
 }): string {
-  const { language, tone, compact, isFollowUp, followUpKind, ambiguousFollowUp } = params;
+  const { language, isFollowUp, followUpKind, ambiguousFollowUp } = params;
 
   const followUpGuidance =
     followUpKind === "reaction"
       ? "This is a conversational reaction to your previous answer. Acknowledge it naturally and move on — do not explain the phrase itself and do not treat it as a new study question."
       : followUpKind === "correction"
-        ? "The student is correcting your previous interpretation. Update that interpretation and answer the corrected question directly."
+        ? "Resolve the corrected topic in its conversation context and treat the corrected request as the current target."
         : followUpKind === "continuation"
           ? "Continue the previous discussion with additional relevant information. Do not restart from the beginning."
           : followUpKind === "elaboration"
@@ -849,23 +930,10 @@ export function languageGuidance(params: {
         : `Mirror the student's register — relaxed and concise when they write casually, precise and professional when they write formally. No forced formalities or stiffness.`;
   const byLanguage = `${languageDirective(language)}\n${registerHint}`;
 
-  const byTone =
-    tone === "casual"
-      ? `TONE: Casual and friendly. Short, everyday wording. Match their energy without overdoing enthusiasm.`
-      : tone === "formal"
-        ? `TONE: Calm, precise and respectful. Structured but still human — never cold or bureaucratic.`
-        : `TONE: Warm, clear and intelligent. Conversational by default.`;
-
   return `${byLanguage}
-${byTone}
-CONVERSATION QUALITY (always):
-- You are a tutor AND a student friend — warm, upbeat, genuinely invested in them getting it. Sound like a real person talking, not a template. Never open with "Sure!", "Great question!", "Certainly!", "As an AI" or repeat the student's question back to them.
-- Let a little personality show through the wording, not decoration: at most one small emoji, and only when it genuinely fits. Never stiff, never over-the-top.
-- Build on what is already in the conversation. Never restate information the student has already been given, and never ask them to repeat something already available in the chat.
+FOLLOW-UP INTERPRETATION:
 - ${followUpGuidance}
-${ambiguousFollowUp ? "- The reference could point to more than one earlier topic. If you cannot resolve it confidently, ask ONE short clarifying question before answering — do not guess or attach an unrelated topic." : ""}
-- Skip unnecessary disclaimers and caveats. Be clear, helpful and concise.
-${compact ? "- Keep it to ONE medium-length, small-text paragraph (roughly 3–5 sentences) with at most one small emoji and at most a couple of bold words. No headings or lists." : ""}`;
+${ambiguousFollowUp ? "- The reference could point to more than one earlier topic. If you cannot resolve it confidently, ask ONE short clarifying question before answering — do not guess or attach an unrelated topic." : ""}`;
 }
 
 /** Returns sentences that carry no numbered source marker when sources exist. */

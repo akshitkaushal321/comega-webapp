@@ -796,9 +796,9 @@ async function enrichTopSourceExcerpts(
 }
 
 /**
- * Selection result for six-source retrieval with official/unofficial balance.
+ * Selection result for eight-source retrieval with an authoritative-source priority.
  */
-interface SixSourceSelection {
+interface SourceSelection {
   sources: ExternalSource[];
   officialCount: number;
   unofficialCount: number;
@@ -808,17 +808,16 @@ interface SixSourceSelection {
 }
 
 /**
- * Selects exactly 6 sources (3 official + 3 unofficial) when available,
- * with graceful degradation when insufficient sources exist.
+ * Selects up to 8 sources (5 authoritative + 3 secondary) when available,
+ * with graceful degradation when search cannot find enough relevant evidence.
  */
-function selectSixSources(
+function selectSources(
   candidates: ExternalSource[],
   limit: number
-): SixSourceSelection {
-  // Split into official (Tier 1/2 + primary source types) and unofficial
+): SourceSelection {
+  // Use the classified source type, not the broad authority tier: tier 1 also
+  // contains useful secondary references such as Wikipedia and Hugging Face.
   const isOfficial = (src: ExternalSource): boolean =>
-    src.authorityTier === 1 ||
-    src.authorityTier === 2 ||
     src.sourceType === "primary_official" ||
     src.sourceType === "academic_paper" ||
     src.sourceType === "company_docs";
@@ -826,8 +825,9 @@ function selectSixSources(
   const official = candidates.filter(isOfficial);
   const unofficial = candidates.filter((s) => !isOfficial(s));
 
-  // Target a balanced split (3 official + 3 unofficial for six sources).
-  const targetOfficial = Math.min(3, Math.floor(limit / 2));
+  // Prefer five authoritative sources, then include three independent
+  // secondary sources for corroboration when those candidates are available.
+  const targetOfficial = Math.min(5, Math.ceil(limit * 0.625));
   const targetUnofficial = Math.min(3, limit - targetOfficial);
 
   const chosen: ExternalSource[] = [];
@@ -877,22 +877,27 @@ export async function researchExternal(params: {
   queries?: string[];
   /** Enrich shallow Tier-1/2 snippets by fetching page paragraphs (default true on medium/high). */
   fetchFullExcerpts?: boolean;
-}): Promise<ResearchResult & { sourceSelection?: SixSourceSelection }> {
+}): Promise<ResearchResult & { sourceSelection?: SourceSelection }> {
   const analysis =
     params.analysis ??
     analyseQuestion(params.question, params.subjectTitle, params.recentQuestions || [], [], params.effort);
-  // Six sources whenever available. Effort changes retrieval breadth (query
-  // count, excerpt enrichment) and synthesis depth — never activation or the
-  // official/unofficial balance.
-  const limit = 6;
-  const maxQueries = params.effort === "low" ? 2 : 4;
+  // Gather enough evidence for answers to cite at least five independent
+  // sources, with a larger share reserved for primary/authoritative material.
+  const limit = 8;
+  const maxQueries = params.effort === "low" ? 4 : params.effort === "medium" ? 6 : 8;
   const expandedQueries = params.queries?.length
     ? params.queries
     : expandSearchQueries(params.question, analysis, params.subjectTitle);
+  const baseQuestion = analysis.resolvedQuestion || params.question;
+  const searchQueries = [...new Set([
+    ...expandedQueries,
+    `${baseQuestion} official documentation research`,
+    `${baseQuestion} government university primary source`,
+  ])];
   const timeSensitive = isTimeSensitiveQuery(params.question) || analysis.intent === "current_info";
 
   const settled = await Promise.allSettled(
-    expandedQueries.slice(0, maxQueries).map((query) => searchProvider(query, limit, params.effort))
+    searchQueries.slice(0, maxQueries).map((query) => searchProvider(query, limit, params.effort))
   );
   const raw: RawResult[] = [];
   for (const outcome of settled) {
@@ -904,13 +909,13 @@ export async function researchExternal(params: {
   }
 
   // Normalize with higher candidate limit to allow better selection
-  let sources = normalizeWebResults(raw, analysis, limit * 2, timeSensitive);
+  let sources = normalizeWebResults(raw, analysis, limit * 3, timeSensitive);
   if ((params.fetchFullExcerpts ?? params.effort !== "low") && sources.length > 0) {
     sources = await enrichTopSourceExcerpts(sources, analysis.keyphrases);
   }
 
-  // Apply six-source selection with official/unofficial balance
-  const selection = selectSixSources(sources, limit);
+  // Prioritize five authoritative sources, then add secondary corroboration.
+  const selection = selectSources(sources, limit);
   sources = selection.sources;
 
   const formattedContext = sources

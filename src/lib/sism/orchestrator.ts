@@ -192,6 +192,11 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
           request.history,
           request.effort
         );
+        if (request.emotionalContext) {
+          analysis.emotion = request.emotionalContext.emotion;
+          analysis.emotionalSignal = request.emotionalContext.emotionalSignal;
+          analysis.adaptiveProfile = request.emotionalContext.adaptiveProfile;
+        }
       } catch (error) {
         console.warn("[sism] NLP failed, using deterministic fallback:", error);
         analysis = fallbackAnalysis(request);

@@ -13,6 +13,7 @@ import {
   extractResourcesFromResponse,
 } from "../ai/resource-parser.ts";
 import { languageGuidance } from "../ai/nlp.ts";
+import { buildPersonalityPolicy } from "../ai/personality-policy.ts";
 import { buildComegaSystemPrompt } from "../ai/system-prompt.ts";
 import { isCodingQuery } from "./planner.ts";
 import { isCasualConversation } from "./conversation-mode.ts";
@@ -78,8 +79,9 @@ function evidenceBlock(
   const synthesisRules = web.length
     ? `SYNTHESIS RULES:
 - Cite every important factual, technical, or numerical claim inline with its exact [n] source number.
+- For substantive answers, cite at least five distinct relevant sources across the response when five or more are supplied; prioritize official, academic, and first-party documentation. Never add an irrelevant citation just to reach five. If fewer than five relevant sources are available, cite all that are relevant.
 - Do NOT write a "Sources" or "References" section and do NOT print raw URLs (https://...) in your answer — Comega renders the source bars automatically.
-- Prioritize Tier 1/2 primary official, research paper, and technical documentation sources over secondary press.
+- Prefer Tier 1 primary official, research paper, and technical documentation sources; use credible Tier 2 reporting for corroboration.
 - Connect evidence across sources under clean ## headers and ### subheadings rather than summarizing one source per paragraph.
 - Classify evidence naturally (e.g., official filings vs. projections/estimates) without printing noisy '[Unverified]' or '[Verified Fact]' bracket tags in prose. Never invent numbers, URLs, or dates.`
     : "";
@@ -125,8 +127,6 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         `CURRENT RUNTIME DATE: ${runtimeDate} (Year ${runtimeYear}). Use the retrieved ${runtimeYear} evidence above directly; never default to a 2024 cutoff.`,
         languageGuidance({
           language: analysis.language,
-          tone: analysis.tone,
-          compact: conversationalTurn,
           isFollowUp: analysis.isFollowUp,
           followUpKind: analysis.followUpKind,
           ambiguousFollowUp: analysis.ambiguousFollowUp,
@@ -153,6 +153,9 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         `REQUEST COMPLEXITY: ${analysis.complexity || "moderate"}. Target depth: ${analysis.responseDepth || "balanced"}.`,
         plan.subQuestions?.length
           ? `MULTI-STEP: This question needs several reasoning steps. Answer each sub-question in the order listed, reusing earlier answers instead of repeating them.\n${plan.subQuestions.map((subQuestion, index) => `${index + 1}. ${subQuestion}`).join("\n")}`
+          : "",
+        style.restrictions.length
+          ? `RESPONSE FORMAT PREFERENCES (structure and depth only): ${style.restrictions.join(" ")}`
           : "",
         analysis.intent === "calculation" || plan.formatFlags.math
           ? "VERIFICATION: Show each intermediate calculation step clearly and double-check arithmetic and units before stating the final result."
@@ -189,7 +192,12 @@ Mandatory (must be respected, never violated): ${analysis.constraints.mandatory.
 Preferences (soft goals, satisfy when feasible): ${analysis.constraints.preferences.length ? analysis.constraints.preferences.map((c) => `"${c}"`).join("; ") : "none"}
 Never violate mandatory constraints. Before finalising, verify every mandatory constraint is satisfied and explicitly state if any cannot be met and why.`
           : "",
-        `STYLE: tone=${style.tone}, communication=${style.communicationStyle || "neutral"}, register=${style.register}, emoji=${style.emojiLevel}, verbosity=${style.verbosity}, formatting=${style.formatting || "auto"}, explanation=${style.explanationStyle || "auto"}. ${style.restrictions.join(" ")}`,
+        buildPersonalityPolicy({
+          analysis,
+          communicationStyle: style.communicationStyle,
+          emojiLevel: style.emojiLevel,
+          preferences: memory.preferences,
+        }),
         request.systemContext || "",
         EFFORT_PROFILES[request.effort].promptGuidance,
         request.effort === "low"

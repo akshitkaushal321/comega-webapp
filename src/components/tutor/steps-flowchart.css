@@ -1,0 +1,45 @@
+.steps-flow {
+  --sf-bg: #faf9f5; --sf-surface: #fff; --sf-text: #1f1e1d; --sf-muted: #6b6a68;
+  --sf-border: #e5e3dc; --sf-accent: #c96442; --sf-accent-soft: #f6e6df;
+  --sf-ok: #3d8b5f; --sf-node: #f3f1ea;
+  box-sizing: border-box; width: 100%; max-width: 680px; padding: 18px;
+  border: 1px solid var(--sf-border); border-radius: 16px; background: var(--sf-surface);
+  color: var(--sf-text); font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .steps-flow { color-scheme: dark; --sf-bg: #262624; --sf-surface: #30302e; --sf-text: #ececea; --sf-muted: #9b9a96; --sf-border: #434341; --sf-accent: #d9805f; --sf-accent-soft: #4a3a33; --sf-ok: #5fb383; --sf-node: #3a3a37; }
+}
+.steps-flow__header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.steps-flow__header h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.steps-flow__run { flex: none; border: 1px solid var(--sf-border); border-radius: 9px; padding: 7px 14px; background: var(--sf-surface); color: var(--sf-text); font: 500 13px system-ui, sans-serif; cursor: pointer; }
+.steps-flow__run:disabled { opacity: .45; cursor: default; }
+.steps-flow__step { overflow: hidden; margin-bottom: 8px; border: 1px solid var(--sf-border); border-radius: 12px; transition: border-color .2s; }
+.steps-flow__step.is-active { border-color: var(--sf-accent); }
+.steps-flow__step.is-done { border-color: color-mix(in srgb, var(--sf-ok) 40%, var(--sf-border)); }
+.steps-flow__toggle { display: flex; width: 100%; align-items: center; gap: 10px; padding: 11px 12px; border: 0; background: transparent; color: var(--sf-text); text-align: left; font: 500 14px system-ui, sans-serif; cursor: pointer; }
+.steps-flow__number { display: grid; width: 24px; height: 24px; flex: none; place-items: center; border: 1.5px solid var(--sf-border); border-radius: 50%; color: var(--sf-muted); font-size: 12px; transition: .2s; }
+.steps-flow__step.is-active .steps-flow__number { border-color: var(--sf-accent); background: var(--sf-accent-soft); color: var(--sf-accent); }
+.steps-flow__step.is-done .steps-flow__number { border-color: var(--sf-ok); background: var(--sf-ok); color: #fff; }
+.steps-flow__chevron { margin-left: auto; color: var(--sf-muted); transition: transform .2s; }
+.steps-flow__step.is-open .steps-flow__chevron { transform: rotate(90deg); }
+.steps-flow__body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .25s ease; }
+.steps-flow__step.is-open .steps-flow__body { grid-template-rows: 1fr; }
+.steps-flow__body > div { overflow: hidden; }
+.steps-flow__body ul { list-style: none; margin: 0; padding: 0 14px 12px 46px; }
+.steps-flow__body li { position: relative; padding: 3px 0 3px 16px; color: var(--sf-muted); font-size: 13.5px; transition: color .2s; }
+.steps-flow__body li::before { position: absolute; top: 11px; left: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--sf-border); content: ""; }
+.steps-flow__step.is-done li::before { background: var(--sf-ok); }
+.steps-flow__step.is-active li.is-current { color: var(--sf-text); }
+.steps-flow__step.is-active li.is-current::before { background: var(--sf-accent); }
+.steps-flow__chart { margin-top: 16px; border-top: 1px solid var(--sf-border); padding-top: 14px; }
+.steps-flow__chart h3 { margin: 0 0 6px; color: var(--sf-muted); font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.steps-flow__chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.steps-flow__node rect, .steps-flow__node polygon { fill: var(--sf-node); stroke: var(--sf-border); stroke-width: 1.5; transition: fill .25s, stroke .25s; }
+.steps-flow__node text { fill: var(--sf-text); font: 500 13px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.steps-flow__node.is-active rect, .steps-flow__node.is-active polygon { fill: var(--sf-accent-soft); stroke: var(--sf-accent); }
+.steps-flow__node.is-done rect, .steps-flow__node.is-done polygon { stroke: var(--sf-ok); }
+.steps-flow__edge { fill: none; stroke: var(--sf-muted); stroke-width: 1.5; }
+.steps-flow__label { fill: var(--sf-muted); font: 12px system-ui, sans-serif; }
+.steps-flow__toggle:focus-visible, .steps-flow__run:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 2px; }
+@media (max-width: 420px) { .steps-flow { padding: 14px; } .steps-flow__body ul { padding-left: 40px; } }
+@media (prefers-reduced-motion: reduce) { .steps-flow *, .steps-flow *::before, .steps-flow *::after { transition: none !important; } }

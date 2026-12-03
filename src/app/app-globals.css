@@ -1125,6 +1125,143 @@ button:disabled {
   .research-stage-label { animation: none; }
 }
 
+/* ─── Animated Status Indicator ───────────────────────────────────────── */
+.cm-status-root {
+  --status-muted: #9ca3af;
+  --status-white: #ffffff;
+  --status-purple: #a48bff;
+  --status-pink: #ff8fc0;
+}
+
+@keyframes cmStatusLogoBreath {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes cmStatusGlowPulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.92); }
+  50% { opacity: 0.55; transform: scale(1.12); }
+}
+
+@keyframes cmStatusShimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: -120% 50%; }
+}
+
+@keyframes cmStatusEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(70%);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes cmStatusExit {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-70%);
+    filter: blur(4px);
+  }
+}
+
+@keyframes cmStatusDotBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.55; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
+.cm-status-logo {
+  animation: cmStatusLogoBreath 2.2s ease-in-out infinite;
+}
+
+.cm-status-glow {
+  background: radial-gradient(
+    circle,
+    rgba(164, 139, 255, 0.5) 0%,
+    rgba(255, 143, 192, 0.2) 45%,
+    rgba(164, 139, 255, 0) 72%
+  );
+  box-shadow: 0 0 10px rgba(164, 139, 255, 0.28);
+  filter: blur(6px);
+  animation: cmStatusGlowPulse 2.2s ease-in-out infinite;
+}
+
+.cm-status-viewport {
+  transition: width 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cm-status-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--status-muted) 0%,
+    var(--status-white) 28%,
+    var(--status-purple) 52%,
+    var(--status-pink) 72%,
+    var(--status-muted) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cmStatusShimmer 2.4s linear infinite;
+}
+
+.cm-status-phrase-enter {
+  animation:
+    cmStatusEnter 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    cmStatusShimmer 2.4s linear infinite;
+}
+
+.cm-status-phrase-exit {
+  animation:
+    cmStatusExit 350ms ease-in forwards,
+    cmStatusShimmer 2.4s linear infinite;
+}
+
+.cm-status-dot {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background-color: var(--status-purple);
+  animation: cmStatusDotBounce 1.2s ease-in-out infinite;
+}
+.cm-status-dot:nth-child(2) { animation-delay: 150ms; }
+.cm-status-dot:nth-child(3) { animation-delay: 300ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-status-logo,
+  .cm-status-glow,
+  .cm-status-phrase-enter,
+  .cm-status-phrase-exit,
+  .cm-status-dot {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .cm-status-viewport {
+    transition: none !important;
+  }
+  .cm-status-shimmer {
+    background: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+    color: var(--status-muted) !important;
+  }
+  .cm-status-phrase-exit {
+    display: none;
+  }
+}
+
 /* ─── Audio Waveform Bars (TTS Playback) ─── */
 @keyframes audioWave {
   0%, 100% { transform: scaleY(0.35); }

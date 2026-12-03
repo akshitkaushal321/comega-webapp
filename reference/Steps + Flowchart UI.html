@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Steps + Flowchart UI</title>
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#faf9f5; --surface:#ffffff; --text:#1f1e1d; --muted:#6b6a68;
+  --border:#e5e3dc; --accent:#c96442; --accent-soft:#f6e6df; --ok:#3d8b5f; --node:#f3f1ea;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#262624; --surface:#30302e; --text:#ececea; --muted:#9b9a96;
+    --border:#434341; --accent:#d9805f; --accent-soft:#4a3a33; --ok:#5fb383; --node:#3a3a37;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#262624; --surface:#30302e; --text:#ececea; --muted:#9b9a96;
+  --border:#434341; --accent:#d9805f; --accent-soft:#4a3a33; --ok:#5fb383; --node:#3a3a37;
+}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}
+.wrap{max-width:680px;margin:0 auto;padding:28px 16px 56px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.head h1{font-size:16px;margin:0;font-weight:600}
+button{font:500 13px system-ui,sans-serif;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:7px 14px;border-radius:9px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+.step{border:1px solid var(--border);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.step.active{border-color:var(--accent)}
+.sh{display:flex;align-items:center;gap:10px;padding:11px 12px;cursor:pointer;width:100%;background:none;border:0;border-radius:0;text-align:left;font-size:14px;font-weight:500;color:var(--text)}
+.num{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--border);display:grid;place-items:center;font-size:12px;color:var(--muted);flex:none;transition:.2s}
+.step.active .num{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.step.done .num{background:var(--ok);border-color:var(--ok);color:#fff}
+.chev{margin-left:auto;color:var(--muted);transition:transform .2s}
+.step.open .chev{transform:rotate(90deg)}
+.body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .25s ease}
+.step.open .body{grid-template-rows:1fr}
+.body>div{overflow:hidden}
+ul{list-style:none;margin:0;padding:0 14px 12px 46px}
+li{position:relative;padding:3px 0 3px 16px;color:var(--muted);font-size:13.5px}
+li::before{content:"";position:absolute;left:0;top:11px;width:6px;height:6px;border-radius:50%;background:var(--border)}
+.step.done li::before{background:var(--ok)}
+.step.active li.cur{color:var(--text)}
+.step.active li.cur::before{background:var(--accent)}
+.flow{margin-top:16px;border-top:1px solid var(--border);padding-top:14px}
+.flow h2{font-size:13px;margin:0 0 6px;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+svg{width:100%;height:auto;display:block}
+.n rect,.n polygon{fill:var(--node);stroke:var(--border);stroke-width:1.5;transition:.25s}
+.n text{fill:var(--text);font:500 13px system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
+.n.on rect,.n.on polygon{fill:var(--accent-soft);stroke:var(--accent)}
+.n.done rect,.n.done polygon{stroke:var(--ok)}
+.e{fill:none;stroke:var(--muted);stroke-width:1.5}
+.lbl{fill:var(--muted);font:12px system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="head">
+      <h1>Claude soch raha hai…</h1>
+      <button id="run">Run again</button>
+    </div>
+    <div id="steps"></div>
+    <div class="flow">
+      <h2>Flowchart</h2>
+      <svg viewBox="0 0 560 430" role="img" aria-label="Flowchart of how a response is made">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker></defs>
+        <path class="e" d="M280 50V80" marker-end="url(#ar)"/>
+        <path class="e" d="M280 120V150" marker-end="url(#ar)"/>
+        <path class="e" d="M200 185H110V270" marker-end="url(#ar)"/>
+        <path class="e" d="M360 185H450V270" marker-end="url(#ar)"/>
+        <path class="e" d="M110 310V390H200" marker-end="url(#ar)"/>
+        <path class="e" d="M450 310V390H360" marker-end="url(#ar)"/>
+        <text class="lbl" x="150" y="177">Haan</text>
+        <text class="lbl" x="395" y="177">Nahi</text>
+        <g class="n" id="n1"><rect x="200" y="10" width="160" height="40" rx="10"/><text x="280" y="30">Question</text></g>
+        <g class="n" id="n2"><rect x="200" y="80" width="160" height="40" rx="10"/><text x="280" y="100">Intent samjho</text></g>
+        <g class="n" id="n3"><polygon points="280,150 360,185 280,220 200,185"/><text x="280" y="185">Search?</text></g>
+        <g class="n" id="n4"><rect x="40" y="270" width="140" height="40" rx="10"/><text x="110" y="290">Web search</text></g>
+        <g class="n" id="n5"><rect x="380" y="270" width="140" height="40" rx="10"/><text x="450" y="290">Apna knowledge</text></g>
+        <g class="n" id="n6"><rect x="200" y="370" width="160" height="40" rx="10"/><text x="280" y="390">Response likho</text></g>
+      </svg>
+    </div>
+  </div>
+</div>
+<script>
+const STEPS = [
+  {t:"Sawaal samjho", n:["n1","n2"], s:["Question padho","Language pehchano","Asli intent nikalo"]},
+  {t:"Decide karo", n:["n3"], s:["Kya latest info chahiye?","Search chahiye ya nahi"]},
+  {t:"Info jama karo", n:["n4","n5"], s:["Web search chalao","Sources compare karo","Zaroori facts chuno"]},
+  {t:"Jawab likho", n:["n6"], s:["Structure banao","Draft likho","Final check"]}
+];
+const box = document.getElementById("steps"), runBtn = document.getElementById("run");
+let token = 0;
+
+box.innerHTML = STEPS.map((x,i)=>`<div class="step" data-i="${i}">
+  <button class="sh"><span class="num">${i+1}</span>${x.t}<span class="chev">›</span></button>
+  <div class="body"><div><ul>${x.s.map(s=>`<li>${s}</li>`).join("")}</ul></div></div></div>`).join("");
+
+const els = [...box.querySelectorAll(".step")];
+const mark = (ids,c)=>ids.forEach(id=>document.getElementById(id).classList.add(c));
+
+function reset(){
+  els.forEach(e=>e.className="step");
+  els.forEach(e=>e.querySelectorAll("li").forEach(l=>l.classList.remove("cur")));
+  document.querySelectorAll(".n").forEach(n=>n.className.baseVal="n");
+}
+const wait = ms => new Promise(r=>setTimeout(r,ms));
+
+async function run(){
+  const t = ++token; reset(); runBtn.disabled = true;
+  for (let i=0;i<STEPS.length;i++){
+    const el = els[i], lis = el.querySelectorAll("li");
+    el.classList.add("active","open"); mark(STEPS[i].n,"on");
+    for (const l of lis){
+      if (t!==token) return;
+      lis.forEach(x=>x.classList.remove("cur")); l.classList.add("cur");
+      await wait(650);
+    }
+    if (t!==token) return;
+    el.classList.remove("active","open"); el.classList.add("done");
+    STEPS[i].n.forEach(id=>{const n=document.getElementById(id);n.classList.remove("on");n.classList.add("done");});
+  }
+  runBtn.disabled = false;
+}
+els.forEach(e=>e.querySelector(".sh").onclick = ()=>e.classList.toggle("open"));
+runBtn.onclick = run;
+run();
+</script>
+</body>
+</html>

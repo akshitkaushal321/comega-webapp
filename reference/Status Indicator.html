@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Status Indicator</title>
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f4f3ee; --text:#1f1e1d; --muted:#7a7976; --a:#6d4fd8; --b:#c2185b; --glow:rgba(109,79,216,.25);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){color-scheme:dark;--bg:#0f0f12;--text:#ededf2;--muted:#76767f;--a:#a48bff;--b:#ff8fc0;--glow:rgba(164,139,255,.3)}
+}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f0f12;--text:#ededf2;--muted:#76767f;--a:#a48bff;--b:#ff8fc0;--glow:rgba(164,139,255,.3)}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center}
+.row{display:flex;align-items:center;gap:12px}
+.logo{position:relative;width:38px;height:38px;flex:none}
+.logo::before{content:"";position:absolute;inset:-6px;border-radius:50%;background:radial-gradient(circle,var(--glow),transparent 70%);animation:glow 2.2s ease-in-out infinite}
+.logo svg{position:relative;width:100%;height:100%;animation:breathe 2.2s ease-in-out infinite}
+@keyframes glow{0%,100%{opacity:.35;transform:scale(.9)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+.status{display:flex;align-items:baseline;font-size:16px;line-height:1.5}
+.vp{position:relative;display:inline-block;height:1.5em;overflow:hidden;transition:width .45s cubic-bezier(.2,.8,.2,1);vertical-align:bottom}
+.word{position:absolute;left:0;top:0;white-space:nowrap;
+  background:linear-gradient(100deg,var(--muted) 30%,var(--text) 42%,var(--a) 50%,var(--b) 58%,var(--muted) 70%);
+  background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:inUp .5s cubic-bezier(.2,.8,.2,1) both,sweep 2.4s linear infinite}
+.word.out{animation:outUp .35s ease-in both,sweep 2.4s linear infinite}
+@keyframes inUp{from{opacity:0;transform:translateY(70%);filter:blur(6px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes outUp{from{opacity:1;transform:none;filter:blur(0)}to{opacity:0;transform:translateY(-70%);filter:blur(6px)}}
+@keyframes sweep{from{background-position:130% 0}to{background-position:-130% 0}}
+.dots{display:inline-flex;gap:4px;margin-left:6px;align-self:center}
+.dots i{width:4px;height:4px;border-radius:50%;background:var(--a);animation:wave 1.2s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes wave{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-4px);opacity:1}}
+.meta{font-size:12.5px;color:var(--muted);margin-top:2px}
+@media (prefers-reduced-motion:reduce){.logo::before,.logo svg,.word,.word.out,.dots i{animation:none}.vp{transition:none}.word{color:var(--text);background:none}}
+</style>
+</head>
+<body>
+<div class="row">
+  <div class="logo" aria-hidden="true">
+    <!-- Replace this SVG with your Comega logo -->
+    <svg viewBox="0 0 40 40"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8fc0"/><stop offset="1" stop-color="#a48bff"/></linearGradient></defs><path d="M20 5 33 33H25L20 21 15 33H7z" fill="url(#g)"/></svg>
+  </div>
+  <div>
+    <div class="status" aria-live="polite"><span class="vp" id="vp"></span><span class="dots"><i></i><i></i><i></i></span></div>
+    <div class="meta">Comega AI · 04:12 pm</div>
+  </div>
+</div>
+<script>
+const PHRASES = ["Retrieving information","Searching sources","Reading results","Cross-checking facts","Putting it together"];
+const vp = document.getElementById("vp");
+let i = 0, cur = null;
+
+function show(text){
+  const w = document.createElement("span");
+  w.className = "word"; w.textContent = text;
+  vp.appendChild(w);
+  vp.style.width = w.offsetWidth + "px";
+  if (cur){
+    const old = cur; old.classList.add("out");
+    setTimeout(() => old.remove(), 380);
+  }
+  cur = w;
+}
+show(PHRASES[0]);
+setInterval(() => { i = (i + 1) % PHRASES.length; show(PHRASES[i]); }, 2200);
+</script>
+</body>
+</html>

@@ -6,6 +6,7 @@ import { createPersonalityAdaptationSystem } from "../src/lib/sism/personality.t
 import { isCasualConversation } from "../src/lib/sism/conversation-mode.ts";
 import { createResponseArchitectureSystem } from "../src/lib/sism/planner.ts";
 import { analyseQuestion } from "../src/lib/ai/nlp.ts";
+import { buildPersonalityPolicy } from "../src/lib/ai/personality-policy.ts";
 import type { SISMAnalysis, SISMResponsePlan } from "../src/types/sism.ts";
 
 const plan: SISMResponsePlan = {
@@ -38,6 +39,14 @@ test("master prompt forbids unstructured walls of text", () => {
   assert.match(prompt, /LEAD WITH THE ANSWER/i);
   assert.match(prompt, /double asterisks/i);
   assert.match(prompt, /CITE INLINE/i);
+});
+
+test("master prompt gives a concise, accurate SISM and CPIE overview", () => {
+  const prompt = buildComegaSystemPrompt();
+  assert.match(prompt, /SISM \(Series of Intelligence Systems Modules\)/);
+  assert.match(prompt, /CPIE \(Core Precised Intelligence Engine\)/);
+  assert.match(prompt, /CPIE provides learning context; SISM handles the response intelligence pipeline/i);
+  assert.match(prompt, /Explain this briefly only when asked/i);
 });
 
 test("every effort level asks for a structured, scannable answer with citations", () => {
@@ -90,7 +99,8 @@ test("feelings stay casual even when the intent detector says current_info", () 
 });
 
 test("emoji guidance stays restrained even for study answers", () => {
-  const style = adapt(analysisFor("Explain photosynthesis", { intent: "definition" }));
+  const analysis = analysisFor("Explain photosynthesis", { intent: "definition" });
+  const style = adapt(analysis);
   assert.notEqual(style.emojiLevel, "expressive");
-  assert.match(style.restrictions.join(" "), /at most one/i);
+  assert.match(buildPersonalityPolicy({ analysis }), /Use no emoji on this turn/i);
 });

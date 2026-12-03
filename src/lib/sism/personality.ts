@@ -108,14 +108,13 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
         intent: analysis.intent,
       });
       const requestedLength = analysis.verbosityRequest;
-      const followUpKind = analysis.followUpKind;
-
       // 1. Verbosity: explicit current request, then stable preference, then task.
       let verbosity: SISMStyleDirectives["verbosity"];
       if (requestedLength === "shorter") verbosity = "concise";
       else if (requestedLength === "longer") verbosity = "detailed";
       else if (isConversation) verbosity = "concise";
       else if (stable.verbosity) verbosity = stable.verbosity;
+      else if (analysis.adaptiveProfile?.verbosity) verbosity = analysis.adaptiveProfile.verbosity;
       else if (plan.depth === "brief") verbosity = "concise";
       else if (plan.depth === "thorough") verbosity = "detailed";
       else verbosity = "balanced";
@@ -131,7 +130,7 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
               ? "neutral"
               : analysis.tone;
       let communicationStyle: NonNullable<SISMStyleDirectives["communicationStyle"]> =
-        stable.tone ||
+        stable.tone || analysis.adaptiveProfile?.style ||
         (analysis.tone === "formal"
           ? "professional"
           : analysis.tone === "casual"
@@ -146,6 +145,9 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
       // answers stay clean so emojis never compete with the content.
       let emojiLevel: SISMStyleDirectives["emojiLevel"];
       if (stable.emoji) emojiLevel = stable.emoji;
+      else if (analysis.adaptiveProfile?.emoji) emojiLevel = analysis.adaptiveProfile.emoji;
+      else if (stable.tone !== "professional" && analysis.tone !== "formal" && ["sadness", "anxiety", "disappointment"].includes(analysis.emotionalSignal?.state || "")) emojiLevel = "light";
+      else if (stable.tone !== "professional" && analysis.tone !== "formal" && analysis.emotionalSignal?.state === "confusion") emojiLevel = "light";
       else if (
         communicationStyle === "professional" ||
         emotion === "negative" ||
@@ -176,29 +178,8 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
         if (!restrictions.includes(rule)) restrictions.push(rule);
       };
 
-      // Language is decided by NLP; Personality only enforces consistency so
-      // the answer never drifts between languages or scripts mid-response.
-      const languageName =
-        analysis.language === "hi"
-          ? "Devanagari Hindi"
-          : analysis.language === "hinglish"
-            ? "Roman-script Hinglish"
-            : "English";
-      add(`Write the entire answer in ${languageName}; never switch language or script mid-answer.`);
-
-      if (emojiLevel === "none") add("Use no emojis at all.");
-      else if (emojiLevel === "light")
-        add("Use at most one small, context-appropriate emoji (🙂, 😊, ❤, 🤝) only when it genuinely adds warmth; never in headings, lists, code or tables.");
-      else if (emojiLevel === "expressive")
-        add("Use topic-relevant emojis naturally in headings, callouts and key takeaways to keep the response lively; never inside code blocks.");
-
-      add("Respond with calm, authoritative mastery — speak as an expert who knows the subject deeply and explains it decisively.");
-
-      if (communicationStyle === "professional")
-        add("Avoid slang; use precise, respectful wording.");
-      else if (communicationStyle === "friendly")
-        add("Be warm and conversational; do not sound stiff or scripted.");
-
+      // Personality wording is emitted by the shared policy. This adapter
+      // keeps only format and explanation preferences here.
       if (formatting === "structured")
         add("Use a `##` headline, short `###` subheadings and bullet or numbered lists so the answer is scannable at a glance; never return one dense paragraph.");
       if (formatting === "compact")
@@ -212,17 +193,6 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
       if (explanationStyle === "examples") add("Include one concrete worked example.");
       if (explanationStyle === "brief") add("Prefer a short direct explanation.");
 
-      if (emotion === "negative")
-        add("Be gentle and validating. Acknowledge the feeling briefly, then help; no cheerleading.");
-      if (emotion === "supportive") add("Respond warmly and supportively, never clinically.");
-      if (emotion === "positive") add("Share their enthusiasm lightly; stay focused on the answer.");
-      if (emotion === "confusion")
-        add("The student seems confused: validate briefly, then restate the concept in plainer terms before continuing; keep the re-explanation concrete and simple.");
-      add("Keep empathy brief and sincere; do not stack empathy phrases or repeat the same comforting line.");
-
-      if (analysis.ambiguity) add("If the reference remains unclear, ask ONE short clarifying question before answering.");
-      if (followUpKind === "correction") add("Treat this as a correction of the previous answer; update it directly.");
-      if (followUpKind === "elaboration") add("Rewrite the previous answer as requested, keeping the same topic.");
       if (isConversation) add("No headings, tables, charts or resource blocks.");
 
       return {

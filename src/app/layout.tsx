@@ -4,6 +4,7 @@ import "@/styles.css";
 import "./app-globals.css";
 import "@/styles/marketing.css";
 import "./comega-motion.css";
+import "@/components/tutor/steps-flowchart.css";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { ThemeGuard } from "@/components/theme-guard";
 import { RouteUI } from "@/components/layout/route-ui";

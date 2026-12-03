@@ -157,6 +157,8 @@ export interface SISMRequest {
   allowWebImages?: boolean;
   /** Optional authoritative context assembled by an existing caller (identity, learning signals). */
   systemContext?: string;
+  /** Request-scoped emotional read from the shared NLP pass; never persisted. */
+  emotionalContext?: Pick<QueryAnalysis, "emotion" | "emotionalSignal" | "adaptiveProfile">;
   abortSignal?: AbortSignal;
 }
 
@@ -168,6 +170,8 @@ export interface SISMAnalysis {
   script: SISMScript;
   tone: SISMTone;
   emotion?: QueryAnalysis["emotion"];
+  emotionalSignal?: QueryAnalysis["emotionalSignal"];
+  adaptiveProfile?: QueryAnalysis["adaptiveProfile"];
   verbosityRequest?: QueryAnalysis["verbosityRequest"];
   intent: SISMIntent;
   keyphrases: string[];

@@ -549,7 +549,7 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
               },
             });
             if (retryResult.sources.length > 0) {
-              const limit = effort === "low" ? 3 : effort === "medium" ? 6 : 8;
+              const limit = 8;
               bundle.sources = selectSubQuestionDiverseSources(
                 bundle.sources,
                 retryResult.sources,

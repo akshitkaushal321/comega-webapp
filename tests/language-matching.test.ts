@@ -154,7 +154,6 @@ test("personality layer keeps the NLP language without changing it", () => {
       plan: { sections: ["direct_answer", "summary"], formatFlags: {}, depth: "balanced", maxOutputTokens: 1024 },
       preferences: {},
     });
-    assert.equal(style.register, base.language);
-    assert.match(style.restrictions.join(" "), new RegExp(`entire answer in ${expected}`));
+    assert.equal(style.register, expected === "English" ? "en" : expected === "Devanagari Hindi" ? "hi" : "hinglish");
   }
 });

@@ -2,6 +2,29 @@ import type { ReasoningEffort } from "../lib/ai/effort.ts";
 
 export type AuthorityTier = 1 | 2 | 3;
 
+export type EmotionalState = "neutral" | "happiness" | "sadness" | "frustration" | "anger" | "anxiety" | "confusion" | "excitement" | "disappointment" | "confidence";
+/** Heuristic, request-scoped affect signal. Never persist this as a user trait. */
+export interface EmotionalSignal {
+  state: EmotionalState;
+  intensity: number;
+  confidence: number;
+  secondaryState?: EmotionalState;
+  mixed: boolean;
+  sarcasm: boolean;
+  inherited: boolean;
+  shift?: { from: EmotionalState; to: EmotionalState };
+  forgetRequested?: boolean;
+}
+
+/** Lightweight, recent-turn communication signals; request scoped, not a permanent personality profile. */
+export interface AdaptiveCommunicationProfile {
+  style?: "friendly" | "professional";
+  humor?: "playful" | "subtle" | "avoid";
+  emoji?: "light" | "expressive" | "none";
+  verbosity?: "concise" | "detailed";
+  confidence: number;
+}
+
 export type SourceType =
   | "primary_official"
   | "academic_paper"
@@ -37,6 +60,8 @@ export interface QueryAnalysis {
   tone: "casual" | "neutral" | "formal";
   /** Emotional signal detected from the user's wording (NLP responsibility). */
   emotion?: "neutral" | "supportive" | "positive" | "negative" | "confusion";
+  emotionalSignal?: EmotionalSignal;
+  adaptiveProfile?: AdaptiveCommunicationProfile;
   /** Explicit temporary length request in the current message. */
   verbosityRequest?: "shorter" | "longer" | "simpler";
   /** The message refers back to an earlier turn ("it", "aur", "ye", etc.). */
