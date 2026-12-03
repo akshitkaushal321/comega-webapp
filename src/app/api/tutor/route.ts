@@ -24,6 +24,7 @@ import { sanitizeChartsInResponse } from "@/lib/ai/chart-parser";
 import type { ComegaEvent, CpieUserContext } from "@/types/backend";
 import type { Message } from "@/types";
 import { createKnowledgeSystem, createProviderGateway, createSISMOrchestrator } from "@/lib/sism";
+import { isCasualConversation } from "@/lib/sism/conversation-mode";
 import { decomposeQuery } from "@/lib/sism/query-decomposer";
 import type { SISMRequest } from "@/types/sism";
 
@@ -181,7 +182,13 @@ export async function POST(req: Request) {
     effortLevel
   );
   const requestKind = classifyRequestKind(message, analysis);
-  const isConversation = requestKind === "conversation";
+  // Compact chat formatting is for genuinely conversational turns only. A study
+  // question phrased casually ("okk ... kya hai") keeps the full structured
+  // answer; the RAG requestKind above is untouched.
+  const isConversation = isCasualConversation({
+    requestKind,
+    intent: analysis.intent,
+  });
   // Casual chat needs less context — keeping it small reduces token pressure.
   const historyBudget = isConversation
     ? Math.min(effort.historyCharBudget, 1200)

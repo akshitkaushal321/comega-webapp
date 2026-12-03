@@ -525,7 +525,11 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
 }
 
 function renderInline(text: string, sources: ExternalSource[] = [], animateWords = false): React.ReactNode {
-  const parts = text.split(/(\*\*.*?\*\*|\$[^$]+\$|`[^`]+`|~~.*?~~|\[\d+\])/g);
+  // Order matters: triple emphasis before bold before italic. Math and code are
+  // captured whole so symbols inside them are never treated as emphasis.
+  const parts = text.split(
+    /(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*|\$[^$\n]+\$|`[^`\n]+`|~~[^~\n]+~~|\[\d+\])/g
+  );
   return parts.map((part, index) => {
     const citation = part.match(/^\[(\d+)\]$/);
     if (citation) {
@@ -543,13 +547,25 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
       }
       return <span key={index} className="text-[10px] text-[#8E8E9E]">{part}</span>;
     }
+    if (part.startsWith("***") && part.endsWith("***")) {
+      const inner = part.slice(3, -3).trim();
+      return (
+        <strong key={index} className="font-semibold italic text-[#D4D4D8]">
+          {animateWords ? renderWordSpans(inner, `bi${index}`) : inner}
+        </strong>
+      );
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
-      const inner = part.slice(2, -2);
+      const inner = part.slice(2, -2).trim();
       return (
         <strong key={index} className="font-semibold text-[#D4D4D8]">
           {animateWords ? renderWordSpans(inner, `b${index}`) : inner}
         </strong>
       );
+    }
+    if (part.startsWith("*") && part.endsWith("*")) {
+      const inner = part.slice(1, -1).trim();
+      return <em key={index} className="italic">{animateWords ? renderWordSpans(inner, `i${index}`) : inner}</em>;
     }
     if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
     if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;

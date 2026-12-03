@@ -15,6 +15,7 @@ import {
 import { languageGuidance } from "../ai/nlp.ts";
 import { buildComegaSystemPrompt } from "../ai/system-prompt.ts";
 import { isCodingQuery } from "./planner.ts";
+import { isCasualConversation } from "./conversation-mode.ts";
 import type {
   IntelligenceSystem,
   SISMGenerationEnvelope,
@@ -103,6 +104,12 @@ export function createIntelligenceSystem(): IntelligenceSystem {
       const documentTitles = request.subjectContext?.files.map((file) => file.name);
       const hasLocalEvidence = evidence.evidence.some((item) => item.kind === "local");
       const codingQuery = analysis.requestKind !== "conversation" && isCodingQuery(analysis.resolvedQuestion);
+      // Casual delivery on a real study question must not downgrade the answer to
+      // compact chat formatting; only genuinely conversational turns do.
+      const conversationalTurn = isCasualConversation({
+        requestKind: analysis.requestKind,
+        intent: analysis.intent,
+      });
       const now = new Date();
       const runtimeDate = now.toISOString().slice(0, 10);
       const runtimeYear = now.getUTCFullYear();
@@ -119,7 +126,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         languageGuidance({
           language: analysis.language,
           tone: analysis.tone,
-          compact: analysis.requestKind === "conversation",
+          compact: conversationalTurn,
           isFollowUp: analysis.isFollowUp,
           followUpKind: analysis.followUpKind,
           ambiguousFollowUp: analysis.ambiguousFollowUp,
@@ -247,7 +254,7 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
         request.conversationId,
         {
           effort: request.effort,
-          compact: analysis.requestKind === "conversation",
+          compact: conversationalTurn,
           message: request.message,
         }
       );
@@ -267,7 +274,7 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
             pageLocator: item.page ?? 1,
           })),
         sources: evidence.sources.length ? evidence.sources : undefined,
-        compact: analysis.requestKind === "conversation",
+        compact: conversationalTurn,
         finishReason: finish?.finishReason ?? null,
       };
 

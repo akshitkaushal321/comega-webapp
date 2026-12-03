@@ -18,6 +18,7 @@ import type {
   SISMStyleDirectives,
   SISMTone,
 } from "@/types/sism";
+import { isCasualConversation } from "./conversation-mode.ts";
 
 type PreferenceValue = string | number | boolean;
 type Preferences = Record<string, PreferenceValue>;
@@ -99,7 +100,13 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
     adapt({ analysis, plan, preferences }) {
       const stable = readStablePreferences(preferences || {});
       const emotion = analysis.emotion || "neutral";
-      const isConversation = analysis.requestKind === "conversation";
+      // A real study question can be phrased casually ("okk ... kya hai"). Casual
+      // delivery must not strip the structure from an academic answer, so compact
+      // chat is reserved for genuinely conversational turns.
+      const isConversation = isCasualConversation({
+        requestKind: analysis.requestKind,
+        intent: analysis.intent,
+      });
       const requestedLength = analysis.verbosityRequest;
       const followUpKind = analysis.followUpKind;
 
@@ -135,11 +142,16 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
           communicationStyle === "professional" ? "professional" : "friendly";
       }
 
-      // 3. Emoji: tasteful emojis in normal/study chat; expressive in friendly/casual chat.
+      // 3. Emoji: only a stable preference may authorise expressive use. Study
+      // answers stay clean so emojis never compete with the content.
       let emojiLevel: SISMStyleDirectives["emojiLevel"];
       if (stable.emoji) emojiLevel = stable.emoji;
-      else if (emotion === "negative") emojiLevel = "none";
-      else if (communicationStyle === "friendly") emojiLevel = "expressive";
+      else if (
+        communicationStyle === "professional" ||
+        emotion === "negative" ||
+        emotion === "supportive" ||
+        emotion === "confusion"
+      ) emojiLevel = "none";
       else emojiLevel = "light";
 
       // 4. Formatting and explanation shape — style, not content.
@@ -147,9 +159,7 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
       if (requestedLength === "shorter") formatting = "compact";
       else if (stable.formatting) formatting = stable.formatting;
       else if (isConversation) formatting = "compact";
-      else if (analysis.intent === "exam_prep" || analysis.intent === "comparison" || plan.depth === "thorough")
-        formatting = "structured";
-      else formatting = "auto";
+      else formatting = "structured";
 
       const explanationStyle: NonNullable<SISMStyleDirectives["explanationStyle"]> | undefined =
         stable.explanation ||
@@ -178,9 +188,9 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
 
       if (emojiLevel === "none") add("Use no emojis at all.");
       else if (emojiLevel === "light")
-        add("Use 1–3 tasteful, topic-relevant emojis (e.g., 💡, 📌, 🚀, ✅, ⚡, 🔍, 📊) in key headings or takeaways to aid scanning; never inside code blocks or tables.");
+        add("Use at most one small, context-appropriate emoji (🙂, 😊, ❤, 🤝) only when it genuinely adds warmth; never in headings, lists, code or tables.");
       else if (emojiLevel === "expressive")
-        add("Use expressive, topic-relevant emojis naturally in headings, callouts, and key takeaways to keep the response lively and engaging; never inside code blocks.");
+        add("Use topic-relevant emojis naturally in headings, callouts and key takeaways to keep the response lively; never inside code blocks.");
 
       add("Respond with calm, authoritative mastery — speak as an expert who knows the subject deeply and explains it decisively.");
 
@@ -189,7 +199,8 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
       else if (communicationStyle === "friendly")
         add("Be warm and conversational; do not sound stiff or scripted.");
 
-      if (formatting === "structured") add("Use clear short headings and bullet lists where they help scanning.");
+      if (formatting === "structured")
+        add("Use a `##` headline, short `###` subheadings and bullet or numbered lists so the answer is scannable at a glance; never return one dense paragraph.");
       if (formatting === "compact")
         add("Keep to a compact answer; no headings, tables, charts or resource blocks.");
       if (formatting === "plain") add("Use plain prose without markdown headings, tables or code fences.");

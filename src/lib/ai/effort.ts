@@ -43,7 +43,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     },
     visualRelevance: "basic",
     promptGuidance:
-      "REASONING EFFORT: LOW. Give a crisp, authoritative answer with a clear `##` headline and 2–3 concise paragraphs or bullet points. Cite retrieved sources inline with `[n]`. Skip extended derivations and do not generate study resources unless explicitly asked.",
+      "REASONING EFFORT: LOW. Give a direct, brief answer that is still scannable: one bold answer line, then 3–5 `-` bullets or numbered steps under a single `##` heading. Bold the key term in each point, cite retrieved sources inline with `[n]`, and skip derivations, tables and study resources unless the student asks.",
   },
   medium: {
     maxTokens: 2048,
@@ -59,7 +59,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     },
     visualRelevance: "balanced",
     promptGuidance:
-      "REASONING EFFORT: MEDIUM. Structure the response cleanly with a `##` main header, focused `###` subheadings, scannable bullet points, and a concise example or Markdown table when helpful. Cite every research claim inline with `[n]` from the verified sources provided. For a substantive study answer, ALWAYS finish with one ```resource fence holding a compact, self-contained Markdown mini-note so Comega can show the study-material card at the end.",
+      "REASONING EFFORT: MEDIUM. Structure the answer for scanning: a bold one-line answer, 2–4 `##` sections with focused `###` subheadings, and short 1–2 sentence lines. Turn every collection of points into a `-` bullet list or numbered steps, bold the key term in each point, use one example or Markdown table only when it adds clarity, and cite every research claim inline with `[n]`. Never return a dense paragraph. ALWAYS finish a substantive study answer with one ```resource fence holding a compact, self-contained Markdown mini-note so Comega can show the study-material card at the end.",
   },
   high: {
     maxTokens: 8192,
@@ -75,7 +75,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     },
     visualRelevance: "deep",
     promptGuidance:
-      "REASONING EFFORT: HIGH. Deliver a master-level, authoritative breakdown with clear `##` section headers and `###` subheadings. Lead with the core insight, then provide deep step-by-step analysis, structured Markdown tables, Mermaid flowcharts (`mermaid`) or `chart` blocks when comparisons/flows/data clarify the topic, worked examples, trade-offs, and edge cases. Cite every research or factual claim inline with `[n]` from the retrieved primary/verified sources. Never invent details or print raw '[Unverified]' tags. ALWAYS finish a substantive study answer with one ```resource fence holding a comprehensive, self-contained Markdown mini-note (key concepts, formulas/steps, worked example, pitfalls, and summary) so Comega can show the study-material card at the end.",
+      "REASONING EFFORT: HIGH. Deliver a master-level but highly scannable breakdown: a bold core insight, then 3–6 `##` sections with `###` subheadings, short lines, and bullet points or numbered steps for every group of points. Use structured Markdown tables and Mermaid/`chart` blocks only when they genuinely clarify, put worked examples, trade-offs and edge cases under their own subheadings, and cite every factual claim inline with `[n]` from the retrieved primary/verified sources. Never invent details, print raw '[Unverified]' tags, or return a wall of text. ALWAYS finish a substantive study answer with one ```resource fence holding a comprehensive, self-contained Markdown mini-note (key concepts, formulas/steps, worked example, pitfalls, and summary) so Comega can show the study-material card at the end.",
   },
 };
 
