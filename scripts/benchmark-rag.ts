@@ -486,13 +486,15 @@ async function runBenchmark() {
       tc.id === "case-1-current-historical"
         ? /38,313 GPUs \[1\]/.test(finalBody)
         : tc.id === "case-2-technical-scientific"
-          ? /\[Unverified\].*3nm node/.test(finalBody) && !/3nm node \[1\]/.test(finalBody)
+          ? !/\[Verified Fact\]|\[Unverified\]/.test(finalBody) && !/3nm node \[1\]/.test(finalBody)
           : tc.id === "case-6-unavailable-evidence"
-            ? /\[Unverified\]/.test(finalBody)
+            ? !/\[Verified Fact\]|\[Unverified\]/.test(finalBody)
             : true;
     upgradedCitationScore += citationOk ? 1 : 0.5;
 
-    const accuracyOk = tc.expectLowConfidence ? /\[Unverified\]/.test(finalBody) : true;
+    const accuracyOk = tc.expectLowConfidence
+      ? validation.grounding?.confidence === "low"
+      : true;
     upgradedAccuracyScore += accuracyOk ? 1 : 0.5;
 
     const synthesisOk =

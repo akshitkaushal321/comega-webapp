@@ -339,11 +339,16 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
             ungroundedClaimStripped = validation.violations.some((v) =>
               v.detail.includes("Downgraded")
             );
-            if (!validation.ok && validation.sanitized) {
-              trace("validate_output", runStartedAt, requestId, {
-                violations: validation.violations.length,
-                groundingConfidence: validation.grounding?.confidence,
-              });
+            if (validation.sanitized) {
+              if (validation.violations.length > 0) {
+                trace("validate_output", runStartedAt, requestId, {
+                  violations: validation.violations.length,
+                  groundingConfidence: validation.grounding?.confidence,
+                });
+              }
+              if (validation.sanitized.sources) {
+                yield { type: "sources", sources: validation.sanitized.sources };
+              }
               yield { type: "done", envelope: validation.sanitized };
             } else if (validation.grounding) {
               yield {

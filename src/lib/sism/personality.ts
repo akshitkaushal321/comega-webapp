@@ -135,15 +135,11 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
           communicationStyle === "professional" ? "professional" : "friendly";
       }
 
-      // 3. Emoji: only a stable preference may authorise expressive use.
+      // 3. Emoji: tasteful emojis in normal/study chat; expressive in friendly/casual chat.
       let emojiLevel: SISMStyleDirectives["emojiLevel"];
       if (stable.emoji) emojiLevel = stable.emoji;
-      else if (
-        communicationStyle === "professional" ||
-        emotion === "negative" ||
-        emotion === "supportive" ||
-        emotion === "confusion"
-      ) emojiLevel = "none";
+      else if (emotion === "negative") emojiLevel = "none";
+      else if (communicationStyle === "friendly") emojiLevel = "expressive";
       else emojiLevel = "light";
 
       // 4. Formatting and explanation shape — style, not content.
@@ -182,7 +178,11 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
 
       if (emojiLevel === "none") add("Use no emojis at all.");
       else if (emojiLevel === "light")
-        add("Use at most one small emoji from 🙂, ❤️, 😊 or 🤝 in casual conversation; never in headings, lists or as decoration.");
+        add("Use 1–3 tasteful, topic-relevant emojis (e.g., 💡, 📌, 🚀, ✅, ⚡, 🔍, 📊) in key headings or takeaways to aid scanning; never inside code blocks or tables.");
+      else if (emojiLevel === "expressive")
+        add("Use expressive, topic-relevant emojis naturally in headings, callouts, and key takeaways to keep the response lively and engaging; never inside code blocks.");
+
+      add("Respond with calm, authoritative mastery — speak as an expert who knows the subject deeply and explains it decisively.");
 
       if (communicationStyle === "professional")
         add("Avoid slang; use precise, respectful wording.");

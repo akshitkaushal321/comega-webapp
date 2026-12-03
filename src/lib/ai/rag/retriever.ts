@@ -126,7 +126,10 @@ export function postRerankHybridChunks(
       const acronymBonus = acronyms.some((acr) => chunk.content.includes(acr)) ? 0.05 : 0;
       const entityBonus =
         entities.length > 0
-          ? (entities.filter((ent) => chunk.content.toLowerCase().includes(ent.toLowerCase())).length /
+          ? (entities.filter((ent) =>
+              chunk.content.toLowerCase().includes(ent.toLowerCase()) ||
+              (chunk.sectionHeading && chunk.sectionHeading.toLowerCase().includes(ent.toLowerCase()))
+            ).length /
               entities.length) *
             0.05
           : 0;

@@ -449,8 +449,9 @@ export function expandQueries(input: {
     question,
     [subject, terms].filter(Boolean).join(" "),
     `${subject} ${terms} ${intentSuffix[intent]}`.trim(),
+    `${question} ${terms}`.trim(),
   ];
-  return [...new Set(queries.filter((query) => query.trim().length > 2))].slice(0, 3);
+  return [...new Set(queries.filter((query) => query.trim().length > 2))].slice(0, 4);
 }
 
 export function summarizeSnippet(text: string, maxChars = 320): string {
@@ -672,78 +673,146 @@ const META_PATTERN =
 
 /** Short greetings, thanks and acknowledgements — essentially the whole message. */
 const PURE_CASUAL_PATTERN =
-  /^(hi|hello|hey|yo|hii|helo|good (?:morning|afternoon|evening|night)|how are you|how's it going|hows it going|what's up|whats up|how was your day|thanks|thank you|thx|thank u|appreciate it|bye|goodbye|see ya|see you|good night|gn|ok|okay|k|cool|nice|great|yes|yeah|yep|no|nope|sure|alright|fine|tell me a joke)[!.\s]*$/i;
+  /^(hi|hello|hey|yo|hii|helo|good (?:morning|afternoon|evening|night)|how are you|how's it going|hows it going|what's up|whats up|what's up with you|how was your day|thanks|thank you|thx|thank u|appreciate it|bye|goodbye|see ya|see you|good night|gn|ok|okay|k|cool|nice|great|yes|yeah|yep|no|nope|sure|alright|fine|tell me a joke)[!.\s]*$/i;
+
+/** Pure reaction / acknowledgement chatter — no information requested. */
+const CHATTER_PATTERN =
+  /^(?:interesting|got it|i see|makes sense|wow|oh|ah|hmm+|hm+|lol|lmao|haha+|hehe+|nice one|good one|well said|exactly|true|agreed|indeed|fair enough|right|alright|okay|ok|sure|cool|nice|great|perfect|awesome|amazing|keep going|continue|go on|go ahead|carry on|what next|what'?s next|so what next|(?:alright|ok|okay)[,\s]+(?:so\s+)?what(?:'s| is)? next|what now|anything else|that'?s (?:great|nice|cool|amazing|interesting|fair)(?:[,\s]+(?:keep going|continue|go on))?|good to know|will do|sounds good|i get it|i understand|understood|no way|for real|really|seriously|are you sure|you sure|nice)[!.,\s]*$/i;
+
+/** Chit-chat or personal interactions that don't need the web. */
+const PERSONAL_CHAT_PATTERN =
+  /^(?:(?:do|did|would|are|can|could|will) you (?:like|love|enjoy|prefer|think|believe|feel|want|have|watch|play|eat|listen|sleep)\b|what do you (?:think|feel|believe)\b|what(?:'s| is) your (?:favou?rite|opinion|name|day)\b|what(?:'s| is) up with you\b)|^(?:can|could|would) you (?:please )?tell (?:me )?(?:a|another) joke\b/i;
+
+/** First-person / personal-life small talk (not a study request). */
+const SMALL_TALK_PATTERN =
+  /^(?:i|i'm|i've|i'd|my|we|we're|me|honestly|just|well|so|hi|hey|haha|hehe|lol|that|this)\b/i;
+const PERSONAL_LIFE_PATTERN =
+  /\b(?:day at|at work|my (?:friend|friends|family|mom|dad|brother|sister|parents|dog|cat|weekend|day|night|job|school|college)|watched|movie|netflix|chilling|hanging out|nothing much|not much|exhausted|drained|weekend|last night|yesterday)\b/i;
+/** Casual acknowledgement of the previous answer. */
+const ACKNOWLEDGEMENT_PATTERN =
+  /\b(?:i get it|got it|get what you mean|makes sense|understood|totally agree|fair enough|that makes sense|thanks|thank you|appreciate it)\b/i;
+/** Explicit instruction to explain/answer — overrides an acknowledgement. */
+const EXPLICIT_REQUEST_PATTERN =
+  /\b(?:explain|define|describe|compare|contrast|summari[sz]e|summary|how|why|when|where|which|solve|calculate|derive|difference|differences|tell me about|more detail|elaborate)\b/i;
 
 /** Personal feeling statements are chatter, even when longer. */
 const FEELING_PATTERN =
   /^(i feel|i'm feeling|i am feeling|i'm (?:tired|stressed|bored|happy|sad|good|fine)|feeling )\b/i;
 const EMOTIONAL_PATTERN =
-  /\b(feel|feeling|felt|stressed|tired|bored|happy|sad|anxious|anxiety|worried|lonely|excited|nervous|depressed|frustrated|upset|proud|grateful|thankful|tension)\b/i;
+  /\b(feel|feeling|felt|stressed|tired|bored|happy|sad|anxious|anxiety|worried|lonely|excited|nervous|depressed|frustrated|upset|proud|grateful|thankful|tension|exhausted|drained|sleepy|annoyed|angry)\b/i;
+/** The message is about the speaker's own state, not a knowledge question. */
+const PERSONAL_EMOTIONAL_PATTERN = /^(?:i|i'm|im|i am|we|we're|we are|my|me|feeling|honestly)\b/i;
 
 /** Greetings and self-introductions stay internal — they are not study queries. */
 const GREETING_PATTERN = /^(hi|hello|hey|yo|namaste|good (?:morning|afternoon|evening))[!.,\s]/i;
-const INTRODUCTION_PATTERN = /\b(i am|i'm|my name is|this is)\s+[a-z\u0900-\u097F]+/i;
+
+/**
+ * A strict self-introduction ("My name is Akshit", "I'm Akshit") rather than
+ * any sentence that merely starts with "I am" (e.g. "I am studying biology").
+ */
+function isSelfIntroduction(raw: string): boolean {
+  const match = /^(?:hi|hello|hey)?[,\s]*(?:my name is|i am|i'm)\s+(.+)$/i.exec(raw.trim());
+  if (!match) return false;
+  const rest = match[1].trim().replace(/[.!]+$/, "");
+  return /^[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?$/.test(rest);
+}
+
+/**
+ * Words that mark a genuine information request. Used only to protect real
+ * questions from being dismissed as a reaction/acknowledgement.
+ */
+const KNOWLEDGE_SEEK_PATTERN =
+  /\b(what|why|how|when|where|which|who|whose|whom|explain|define|describe|compare|contrast|analys[ei]s|analyse|analyze|summari[sz]e|summary|list|difference|differences|meaning|example|examples|formula|steps|process|reasons?|causes?|types?|advantages?|disadvantages?|derive|solve|calculate|compute|discuss|evaluate|kaise|kyun|kyu|matlab|samjhao|samjha|padhao)\b/i;
 
 /** Product/account questions come from Comega's own system prompt and DB, not the web. */
 const INTERNAL_PRODUCT_PATTERN =
   /\b(comega|cpie|sism|akshit kaushal|pricing|subscription|password|log ?in|sign ?in)\b/i;
 
-/** Strong academic / research / study signals only — vague words are excluded. */
-const RESEARCH_PATTERN =
-  /\b(explain|define|describe|compare|contrast|analys[ei]s|analyse|analyze|research|summari[sz]e|derive|solve|calculate|compute|discuss|evaluate|differentiate|what is|what are|how does|how do|why does|why do|differences? between|advantages? of|disadvantages? of|examples? of|formula for|steps to|how to|notes? on|essay|assignment|thesis|exam|quiz|revision|revise|homework|latest|current|news)\b/i;
+/** Signals that a follow-up asks for more depth on the current study topic. */
+const FOLLOWUP_STUDY_PATTERN =
+  /\b(tell me more|explain (?:it|that|this)|elaborate|what about|how about|the (?:second|third|first|last|next) (?:point|part|step|reason|example)|another (?:example|point|reason)|go deeper|more detail|in detail)\b/i;
+
+/** A bare follow-up that only points back at the previous answer ("Why?", "How so?"). */
+const PURE_REFERENCE_PATTERN =
+  /^(?:why|how|how so|how come|and|so|then|what|really|seriously)(?:\s+(?:is|was|are|does|do|did|about|with|it|that|this|so))*[!.\s]*$/i;
 
 /**
  * Decides whether a message should trigger external web research.
- * Normal conversation stays internal-only; web RAG is reserved for
- * research, analysis, study and knowledge questions.
+ *
+ * RAG is ON by default: any real question — however short ("What is ML?",
+ * "Photosynthesis") — retrieves evidence. Only genuine conversation stays
+ * internal: greetings, thanks, reactions, small talk, personal feelings,
+ * self-introductions and Comega product/account questions.
  */
 export function classifyRequestKind(question: string, analysis: QueryAnalysis): RequestKind {
-  const text = question.trim().toLowerCase().replace(/[!?.]+$/, "");
+  const raw = question.trim();
+  const text = raw.toLowerCase().replace(/[!?.]+$/, "");
   const wordCount = text.split(/\s+/).filter(Boolean).length;
 
-  // Identity, product and account questions come from Comega's own knowledge.
+  // 1. Identity, product and account questions come from Comega's own knowledge.
   if (META_PATTERN.test(text) || INTERNAL_PRODUCT_PATTERN.test(text)) return "conversation";
 
-  // Greetings, introductions, feelings, thanks and short reactions stay
-  // internal — checked before intent so words like "today" or "project"
-  // cannot drag casual conversation into web research.
+  // 2. Greetings, thanks, acknowledgement chatter, small talk, self-introductions
+  //    and personal feelings are conversation — never web research.
   if (
     PURE_CASUAL_PATTERN.test(text) ||
-    FEELING_PATTERN.test(text) ||
-    EMOTIONAL_PATTERN.test(text) ||
+    CHATTER_PATTERN.test(text) ||
+    PERSONAL_CHAT_PATTERN.test(text) ||
     GREETING_PATTERN.test(text) ||
-    INTRODUCTION_PATTERN.test(text)
+    isSelfIntroduction(raw)
   ) {
     return "conversation";
   }
-
-  // Conversational continuations and short references are answered from the
-  // existing context — never from web or image search.
+  // Personal-life small talk and casual acknowledgements of the previous answer
+  // are conversation even when they are long.
+  if (!/\?\s*$/.test(raw)) {
+    if (SMALL_TALK_PATTERN.test(text) && PERSONAL_LIFE_PATTERN.test(text) && !KNOWLEDGE_SEEK_PATTERN.test(text)) {
+      return "conversation";
+    }
+    if (ACKNOWLEDGEMENT_PATTERN.test(text) && !EXPLICIT_REQUEST_PATTERN.test(text)) {
+      return "conversation";
+    }
+  }
+  if (FEELING_PATTERN.test(text)) return "conversation";
   if (
-    analysis.followUpKind === "reaction" ||
-    analysis.followUpKind === "correction" ||
-    analysis.followUpKind === "elaboration" ||
-    analysis.followUpKind === "continuation"
+    PERSONAL_EMOTIONAL_PATTERN.test(text) &&
+    EMOTIONAL_PATTERN.test(text) &&
+    !KNOWLEDGE_SEEK_PATTERN.test(text) &&
+    wordCount <= 20
   ) {
     return "conversation";
   }
-  if (analysis.followUpKind === "reference" && wordCount <= 4) return "conversation";
 
-  // A follow-up to a study question is itself a study question — even when
-  // phrased briefly ("the second point", "an example", "simpler").
-  if (analysis.isFollowUp && analysis.intent !== "general") return "research";
+  // 3. Turns that only operate on the previous answer stay internal:
+  //    reactions/acknowledgements, pure rewrites and short references.
+  //    A reaction that actually asks something ("ok but why...") is not a reaction.
+  if (analysis.followUpKind === "reaction") {
+    return KNOWLEDGE_SEEK_PATTERN.test(text) ? "research" : "conversation";
+  }
+  if (analysis.followUpKind === "elaboration") return "conversation";
+  // A short reference is conversation only if it merely points back at the
+  // previous answer. "What about its disadvantages?" asks for new evidence.
+  if (analysis.followUpKind === "reference" && wordCount <= 4 && PURE_REFERENCE_PATTERN.test(text)) {
+    return "conversation";
+  }
+  if (
+    analysis.followUpKind === "continuation" &&
+    wordCount <= 4 &&
+    !FOLLOWUP_STUDY_PATTERN.test(text)
+  ) {
+    return "conversation";
+  }
 
-  // Clear academic intent, research verbs, current-info questions or a
-  // substantive topic-rich question all warrant external research.
-  if (RESEARCH_PATTERN.test(text)) return "research";
-  if (analysis.intent !== "general") return "research";
-  if (analysis.keyphrases.length >= 2 && wordCount >= 8) return "research";
+  // 4. A bare question word with no topic ("What?", "Why?") needs clarification,
+  //    not a web search.
+  if (wordCount <= 2 && analysis.keyphrases.length === 0 && !analysis.isFollowUp) {
+    return "conversation";
+  }
 
-  // Everything else (brief or conversational) stays internal-only.
-  if (wordCount <= 6) return "conversation";
-
-  // Longer conversational messages still stay internal unless clearly academic.
-  return "conversation";
+  // 5. Everything else — every substantive or knowledge-seeking request — uses RAG.
+  //    This is deliberately the default: RAG must not depend on intent !== "general"
+  //    or on a minimum length.
+  return "research";
 }
 
 /** Style contract injected into the system prompt for every reply. */

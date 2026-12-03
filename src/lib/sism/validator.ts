@@ -244,6 +244,86 @@ function verifyPerCitationSupport(
   return { body: updatedBody, reanchored, ungroundedTagged };
 }
 
+const VISIBLE_STATUS_TAGS_RE =
+  /\s*\[(?:Verified Fact|Unverified|Estimate|Strategic Judgment)\]\s*/gi;
+
+const TRAILING_SOURCES_SECTION_RE =
+  /\n+(?:#{1,4}\s*|\*{2})?(?:Sources|References)(?:\*{2})?:?\s*\n+(?:\s*(?:\d+\.|[-*]|\[\d+\])\s+.*(?:https?:\/\/|URL:).*[\s\S]*)$/i;
+
+function stripVisibleStatusTags(body: string): string {
+  const withoutTrailingSources = body.replace(TRAILING_SOURCES_SECTION_RE, "").trimEnd();
+  return withoutTrailingSources
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+    .map((segment, index) => {
+      if (index % 2 === 1) return segment;
+      return segment
+        .replace(VISIBLE_STATUS_TAGS_RE, " ")
+        .replace(/ {2,}/g, " ")
+        .replace(/ +\n/g, "\n")
+        .replace(/^ +/gm, (m, offset, str) => {
+          const lineStart = str.lastIndexOf("\n", offset - 1) + 1;
+          return offset === lineStart ? "" : m;
+        });
+    })
+    .join("");
+}
+
+function filterAndRenumberUsedSources(
+  body: string,
+  sources: NonNullable<Parameters<ValidatorSystem["validate"]>[0]["sources"]>
+): {
+  body: string;
+  sources: NonNullable<Parameters<ValidatorSystem["validate"]>[0]["sources"]>;
+  changed: boolean;
+} {
+  if (!sources.length) return { body, sources, changed: false };
+
+  const sourceById = new Map(sources.map((s, idx) => [typeof s.id === "number" ? s.id : idx + 1, s]));
+  const citedOrder: number[] = [];
+  const seen = new Set<number>();
+
+  body.split(/(```[\s\S]*?```|`[^`\n]+`)/g).forEach((segment, index) => {
+    if (index % 2 === 1) return;
+    for (const match of segment.matchAll(/\[(\d+)\]/g)) {
+      const id = Number(match[1]);
+      if (sourceById.has(id) && !seen.has(id)) {
+        seen.add(id);
+        citedOrder.push(id);
+      }
+    }
+  });
+
+  if (citedOrder.length === 0) {
+    return { body, sources: [], changed: sources.length > 0 };
+  }
+
+  const oldToNew = new Map<number, number>();
+  const filteredSources = citedOrder.map((oldId, idx) => {
+    const newId = idx + 1;
+    oldToNew.set(oldId, newId);
+    return { ...sourceById.get(oldId)!, id: newId };
+  });
+
+  const needsRenumber = citedOrder.some((oldId, idx) => oldId !== idx + 1);
+  const changed = needsRenumber || filteredSources.length !== sources.length;
+  if (!needsRenumber) {
+    return { body, sources: filteredSources, changed };
+  }
+
+  const renumberedBody = body
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/g)
+    .map((segment, index) => {
+      if (index % 2 === 1) return segment;
+      return segment.replace(/\[(\d+)\]/g, (marker, rawId: string) => {
+        const mapped = oldToNew.get(Number(rawId));
+        return mapped ? `[${mapped}]` : marker;
+      });
+    })
+    .join("");
+
+  return { body: renumberedBody, sources: filteredSources, changed };
+}
+
 export function createValidatorSystem(): ValidatorSystem {
   return {
     validate(envelope, context) {
@@ -324,21 +404,20 @@ export function createValidatorSystem(): ValidatorSystem {
       }
 
       for (const badSentence of ungroundedTagged) {
-        const downgraded = badSentence
-          .replace(/\[Verified Fact\]/gi, "[Unverified]")
+        const cleaned = badSentence
+          .replace(VISIBLE_STATUS_TAGS_RE, " ")
           .replace(/\[\d+\]/g, "")
           .replace(/\s{2,}/g, " ")
           .trim();
-        const withTag = /\[Unverified\]/i.test(downgraded)
-          ? downgraded
-          : `[Unverified] ${downgraded}`;
-        body = body.replace(badSentence, withTag);
+        if (cleaned) {
+          body = body.replace(badSentence, cleaned);
+        }
       }
 
       if (ungroundedTagged.length > 0) {
         violations.push({
           kind: "citation",
-          detail: `Downgraded ${ungroundedTagged.length} ungrounded [Verified Fact]/numerical claim(s) to [Unverified]`,
+          detail: `Downgraded ${ungroundedTagged.length} ungrounded claim(s) and stripped unsupported citations`,
           removed: ungroundedTagged.slice(0, 3),
         });
       }
@@ -376,24 +455,24 @@ export function createValidatorSystem(): ValidatorSystem {
         numericalClaimsFlagged: unsupportedNumerical.length + ungroundedTagged.length,
       };
 
-      let cleanBody = body.trim()
-        ? body.trim()
-        : "I couldn't format that answer cleanly. Please try again.";
-
-      if (
+      const strippedBody = stripVisibleStatusTags(body).trim();
+      const baseBody = strippedBody || "I couldn't format that answer cleanly. Please try again.";
+      const { body: renumberedBody, sources: finalSources, changed: sourcesChanged } =
+        filterAndRenumberUsedSources(baseBody, envelope.sources ?? []);
+      const cleanBody =
         context.degraded &&
         unsupportedNumerical.length > 0 &&
-        !/unverified|verify against/i.test(cleanBody)
-      ) {
-        cleanBody = `${cleanBody}\n\n_Note: Some figures above could not be verified against retrieved sources; please verify critical numbers._`;
-      }
+        !/verify critical numbers/i.test(renumberedBody)
+          ? `${renumberedBody}\n\n_Note: Some figures above could not be checked against retrieved sources; please verify critical numbers._`
+          : renumberedBody;
+      const bodyModified = cleanBody !== envelope.body.trim();
 
       return {
         ok: violations.length === 0,
         violations,
         grounding,
-        ...(violations.length
-          ? { sanitized: { ...envelope, body: cleanBody, grounding } }
+        ...(violations.length || bodyModified || sourcesChanged
+          ? { sanitized: { ...envelope, body: cleanBody, sources: finalSources, grounding } }
           : {}),
       };
     },

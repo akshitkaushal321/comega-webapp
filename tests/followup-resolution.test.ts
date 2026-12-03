@@ -86,13 +86,14 @@ test("'What about its disadvantages?' resolves the pronoun from relevant history
   assert.doesNotMatch(result.resolvedQuestion, /france|paris/i);
 });
 
-test("'Nahi, mera matlab...' is treated as a correction", () => {
+test("'Nahi, mera matlab...' is treated as a correction and triggers RAG for study context", () => {
   const question = "Nahi, mera matlab Calvin cycle hai";
   const result = analyse(question);
   assert.equal(result.isFollowUp, true);
   assert.equal(result.followUpKind, "correction");
   assert.match(result.resolvedQuestion, /correcting the previous answer/i);
-  assert.equal(classifyRequestKind(question, result), "conversation");
+  // Corrections to study topics should trigger RAG to maintain context and fetch updates
+  assert.equal(classifyRequestKind(question, result), "research");
 });
 
 test("genuinely new questions never inherit an unrelated topic", () => {

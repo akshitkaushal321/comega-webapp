@@ -448,8 +448,8 @@ test("validator re-anchors misattributed citations, downgrades fabricated claims
   const sanitizedBody = result.sanitized?.body ?? "";
   // Misattributed [2] for 38,313 GPUs should be re-anchored to [1]
   assert.match(sanitizedBody, /38,313 GPUs \[1\]/);
-  // Fabricated 3nm node should be downgraded to [Unverified] and citation stripped
-  assert.match(sanitizedBody, /\[Unverified\].*3nm node/);
+  // Fabricated 3nm node should have its citation and status tags stripped cleanly
+  assert.doesNotMatch(sanitizedBody, /\[Verified Fact\]|\[Unverified\]/);
   assert.doesNotMatch(sanitizedBody, /3nm node \[1\]/);
   // Fenced code block array indexing must remain untouched
   assert.match(sanitizedBody, /print\(parts\[0\], parts\[1\]\)/);
@@ -621,8 +621,147 @@ test("validator verifies non-numeric technical claims against cited sources and 
 
   const cleanBody = result.sanitized?.body ?? "";
   assert.match(cleanBody, /NVLink interconnect and decompression engine \[1\]/);
-  assert.match(cleanBody, /\[Unverified\].*Quantum hyper-photon fabric/);
+  assert.doesNotMatch(cleanBody, /\[Verified Fact\]|\[Unverified\]/);
   assert.doesNotMatch(cleanBody, /Quantum hyper-photon fabric.*\[1\]/);
+});
+
+test("normalizeWebResults enforces >=50% official/primary sources when 6 relevant sources exist without adding irrelevant ones", () => {
+  const results = normalizeWebResults(
+    [
+      {
+        title: "Reuters AI Compute Report",
+        url: "https://reuters.com/tech/ai-compute-1",
+        snippet: "IndiaAI Mission compute clusters expand in 2026.",
+      },
+      {
+        title: "Bloomberg AI Hardware",
+        url: "https://bloomberg.com/news/ai-compute-2",
+        snippet: "IndiaAI Mission compute tenders grow rapidly in 2026.",
+      },
+      {
+        title: "FT AI Infrastructure",
+        url: "https://ft.com/content/ai-compute-3",
+        snippet: "IndiaAI Mission compute investment accelerates in 2026.",
+      },
+      {
+        title: "The Hindu AI Report",
+        url: "https://thehindu.com/sci-tech/ai-compute-4",
+        snippet: "IndiaAI Mission compute deployment continues across labs.",
+      },
+      {
+        title: "PIB Official IndiaAI Release",
+        url: "https://pib.gov.in/indiaai-official",
+        snippet: "IndiaAI Mission onboarded 38,313 GPUs for national compute.",
+      },
+      {
+        title: "MeitY IndiaAI Specification",
+        url: "https://meity.gov.in/indiaai-spec",
+        snippet: "MeitY IndiaAI Mission official compute portal allocation.",
+      },
+      {
+        title: "Stanford HAI AI Index",
+        url: "https://hai.stanford.edu/indiaai-compute",
+        snippet: "Stanford HAI tracks IndiaAI Mission compute growth.",
+      },
+      {
+        title: "Unrelated Official Agriculture Notice",
+        url: "https://pib.gov.in/agriculture-wheat",
+        snippet: "Annual wheat harvest procurement numbers.",
+      },
+    ],
+    makeAnalysis("IndiaAI Mission compute 2026"),
+    6
+  );
+
+  assert.equal(results.length, 6);
+  const officialCount = results.filter(
+    (s) =>
+      s.authorityTier === 1 ||
+      s.sourceType === "primary_official" ||
+      s.sourceType === "academic_paper" ||
+      s.sourceType === "company_docs"
+  ).length;
+  assert.ok(officialCount >= 3, `Expected >=3 official sources, got ${officialCount}`);
+  assert.equal(
+    results.some((s) => s.url.includes("agriculture-wheat")),
+    false
+  );
+});
+
+test("validator filters out unused sources and renumbers remaining sources and citations sequentially", () => {
+  const validator = createValidatorSystem();
+  const sources: ExternalSource[] = [
+    {
+      id: 1,
+      title: "Unused Source A",
+      url: "https://example.com/a",
+      domain: "example.com",
+      favicon: "",
+      score: 0.8,
+      authorityTier: 2,
+      snippet: "Background details.",
+    },
+    {
+      id: 2,
+      title: "PIB Official",
+      url: "https://pib.gov.in/2",
+      domain: "pib.gov.in",
+      favicon: "",
+      score: 0.95,
+      authorityTier: 1,
+      snippet: "IndiaAI Mission onboarded 38,313 GPUs.",
+    },
+    {
+      id: 3,
+      title: "Unused Source C",
+      url: "https://example.com/c",
+      domain: "example.com",
+      favicon: "",
+      score: 0.7,
+      authorityTier: 2,
+      snippet: "Other details.",
+    },
+    {
+      id: 4,
+      title: "ISM Dholera",
+      url: "https://ism.gov.in/4",
+      domain: "ism.gov.in",
+      favicon: "",
+      score: 0.9,
+      authorityTier: 1,
+      snippet: "Dholera fab uses a 28nm node.",
+    },
+  ];
+
+  const result = validator.validate(
+    {
+      body: "IndiaAI onboarded 38,313 GPUs [2], while Dholera targets 28nm [4].",
+      citations: [],
+      sources,
+      finishReason: "stop",
+    },
+    {
+      messages: [],
+      subjectExcerpt: "",
+      studentSnapshot: "",
+      references: [],
+      charBudgetUsed: 0,
+      traceReason: "test",
+    }
+  );
+
+  assert.equal(result.sanitized?.sources?.length, 2);
+  assert.deepEqual(
+    result.sanitized?.sources?.map((s) => ({ id: s.id, url: s.url })),
+    [
+      { id: 1, url: "https://pib.gov.in/2" },
+      { id: 2, url: "https://ism.gov.in/4" },
+    ]
+  );
+  assert.equal(
+    result.sanitized?.body,
+    "IndiaAI onboarded 38,313 GPUs [1], while Dholera targets 28nm [2]."
+  );
 });
 
 test("image retrieval prioritizes exact subjects and official images over generic blogs", () => {

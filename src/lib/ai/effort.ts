@@ -43,7 +43,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     },
     visualRelevance: "basic",
     promptGuidance:
-      "REASONING EFFORT: LOW. Give a brief, direct answer in 2–4 short paragraphs. Use only the most obvious supporting detail from the provided notes, skip extended examples, caveats, and step-by-step derivations. Do not generate study resources unless explicitly asked.",
+      "REASONING EFFORT: LOW. Give a crisp, authoritative answer with a clear `##` headline and 2–3 concise paragraphs or bullet points. Cite retrieved sources inline with `[n]`. Skip extended derivations and do not generate study resources unless explicitly asked.",
   },
   medium: {
     maxTokens: 2048,
@@ -59,7 +59,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     },
     visualRelevance: "balanced",
     promptGuidance:
-      "REASONING EFFORT: MEDIUM. Give a clear, well-structured answer with the key explanation and a short example where useful. Ground it in the provided study materials. For a substantive study answer, ALWAYS finish with one ```resource fence holding a compact, self-contained Markdown mini-note so Comega can show the study-material card at the end.",
+      "REASONING EFFORT: MEDIUM. Structure the response cleanly with a `##` main header, focused `###` subheadings, scannable bullet points, and a concise example or Markdown table when helpful. Cite every research claim inline with `[n]` from the verified sources provided. For a substantive study answer, ALWAYS finish with one ```resource fence holding a compact, self-contained Markdown mini-note so Comega can show the study-material card at the end.",
   },
   high: {
     maxTokens: 8192,
@@ -75,7 +75,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     },
     visualRelevance: "deep",
     promptGuidance:
-      "REASONING EFFORT: HIGH. Operate as a rigorous academic tutor: state assumptions, reason step by step, and derive the conclusion from the student's notes instead of jumping to an answer. Give a thorough, well-structured response: the core idea first, a complete derivation or argument, at least one worked example, relevant edge cases and common exam traps, and explicit links to the specific material provided. Compare alternative approaches and explain trade-offs where they matter. Use precise subject terminology and define it on first use. Cross-check your own reasoning and flag uncertainty rather than inventing details. Prefer depth over brevity, use the full answer budget when the question warrants it, but stay strictly on the question asked. ALWAYS finish a substantive study answer with one ```resource fence holding a comprehensive, self-contained Markdown mini-note (key concepts, formulas or steps, a worked example, pitfalls, and a short summary) so Comega can show the study-material card at the end.",
+      "REASONING EFFORT: HIGH. Deliver a master-level, authoritative breakdown with clear `##` section headers and `###` subheadings. Lead with the core insight, then provide deep step-by-step analysis, structured Markdown tables, Mermaid flowcharts (`mermaid`) or `chart` blocks when comparisons/flows/data clarify the topic, worked examples, trade-offs, and edge cases. Cite every research or factual claim inline with `[n]` from the retrieved primary/verified sources. Never invent details or print raw '[Unverified]' tags. ALWAYS finish a substantive study answer with one ```resource fence holding a comprehensive, self-contained Markdown mini-note (key concepts, formulas/steps, worked example, pitfalls, and summary) so Comega can show the study-material card at the end.",
   },
 };
 

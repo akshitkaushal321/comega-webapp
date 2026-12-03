@@ -471,16 +471,19 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
 
   return (
     <span key={index} ref={containerRef} className="citation-ref group relative mx-0.5 inline-flex align-middle">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
+      <a
+        href={source.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
         onFocus={() => setOpen(true)}
-        aria-label={`Source ${source.id}: ${source.title}. Open source preview.`}
-        aria-expanded={open}
-        className="citation-badge group inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-[#579BFF]/25 bg-[#579BFF]/15 px-1 font-[inherit] text-[10px] font-bold leading-none text-[#8FC0FF] transition-colors group-hover:border-[#579BFF]/50 group-hover:bg-[#579BFF]/25 group-hover:text-white focus:outline-none focus-visible:border-[#579BFF]/60 focus-visible:ring-2 focus-visible:ring-[#579BFF]/30"
+        onBlur={() => setOpen(false)}
+        aria-label={`Source ${source.id}: ${source.title} (${publisher})`}
+        className="citation-badge group inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-[#579BFF]/25 bg-[#579BFF]/15 px-1 font-[inherit] text-[10px] font-bold leading-none text-[#8FC0FF] no-underline transition-colors hover:border-[#579BFF]/50 hover:bg-[#579BFF]/25 hover:text-white focus:outline-none focus-visible:border-[#579BFF]/60 focus-visible:ring-2 focus-visible:ring-[#579BFF]/30"
       >
-        {marker.replace(/^\[|\]$/g, "")}
-      </button>
+        [{marker.replace(/^\[|\]$/g, "")}]
+      </a>
       {open && (
         <span
           className={`citation-popover pointer-events-auto absolute bottom-full left-1/2 z-30 mb-2 w-60 max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-[10px] border border-white/[0.12] bg-[#1c1c20] p-2.5 text-left opacity-100 shadow-2xl shadow-black/50${alignRight ? " align-right" : ""}`}

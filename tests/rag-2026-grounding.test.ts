@@ -70,8 +70,9 @@ test("validator downgrades fabricated numbers with [Verified Fact] and [n] citat
 
   assert.equal(result.ok, false);
   const body = result.sanitized?.body || "";
-  assert.match(body, /\[Verified Fact\] IndiaAI Mission onboarded 38,313 GPUs \[1\]/);
-  assert.match(body, /\[Unverified\] Tata Advanced Systems announced a 3nm node in Dholera/);
+  assert.match(body, /IndiaAI Mission onboarded 38,313 GPUs \[1\]/);
+  assert.doesNotMatch(body, /\[Verified Fact\]|\[Unverified\]/);
+  assert.doesNotMatch(body, /3nm node in Dholera \[1\]/);
 });
 
 test("validator verifies local numerical claims against retrieved local evidence instead of bypassing", () => {
@@ -87,7 +88,7 @@ test("validator verifies local numerical claims against retrieved local evidence
 
   const supported = validator.validate(
     {
-      body: "[Verified Fact] The programme budgeted ₹10,372 crore for compute.",
+      body: "The programme budgeted ₹10,372 crore for compute.",
       citations: [],
       sources: [],
       finishReason: "stop",
@@ -109,7 +110,8 @@ test("validator verifies local numerical claims against retrieved local evidence
   );
 
   assert.equal(unsupported.ok, false);
-  assert.match(unsupported.sanitized?.body || "", /\[Unverified\]/);
+  assert.equal(unsupported.grounding?.confidence, "low");
+  assert.doesNotMatch(unsupported.sanitized?.body || "", /\[Verified Fact\]|\[Unverified\]/);
 });
 
 test("sism_trace emits allowExternalResearch, externalSearchQueries, externalChunksCount, topExternalSources, and ungrounded_claim_stripped", async () => {

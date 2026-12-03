@@ -320,9 +320,8 @@ export async function POST(req: Request) {
   if (!subjectTitle && incomingSubjectCtx?.subjectTitle) {
     subjectTitle = incomingSubjectCtx.subjectTitle;
   }
-  // Web RAG is gated deterministically by intent/freshness so static syllabus
-  // questions stay on internal hybrid RAG while current/post-cutoff queries
-  // trigger external research.
+  // Web RAG is on by default for every substantive request; only casual
+  // conversation and questions about the student's own material skip it.
   const externalResearchAllowed = shouldTriggerExternalResearch({
     useExternalResearch: parsed.data.useExternalResearch,
     requestKind,
@@ -464,8 +463,8 @@ ${generationEffort.promptGuidance}`;
       studentData: userDataSnapshot,
       effort: resolveEffort(parsed.data.reasoningEffort),
       responseLanguage: parsed.data.responseLanguage,
-      // Keep tutor SISM internal-only by default; external search runs only
-      // when the deterministic freshness/intent gate above enabled it.
+      // Web RAG is on for every substantive request; casual chat and questions
+      // about the student's own material stay internal.
       allowExternalResearch: externalResearchAllowed,
       // Image lookup is a separate stage and must not be blocked by that flag.
       allowWebImages: parsed.data.useExternalResearch,

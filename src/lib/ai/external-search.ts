@@ -104,18 +104,25 @@ export function extractDeepExcerpt(
 const TIME_SENSITIVE_PATTERN =
   /\b(latest|recent|recently|today|current|currently|now|newest|updated?|202[4-9]|203\d|as\s+of|so\s+far|to\s+date|onboarded|deployed|commissioned|price|release|released|version|breaking|news|winner|champion|ceo|president|legislation|regulation|stats|statistics)\b/i;
 
-const EXPLICIT_WEB_CUE_PATTERN =
-  /\b(search|web|online|internet|latest|recent|today|current|cite|sources?|verify|news)\b/i;
-
 /** Returns true when a query asks for post-cutoff, current, or time-sensitive facts. */
 export function isTimeSensitiveQuery(question: string): boolean {
   return TIME_SENSITIVE_PATTERN.test(question);
 }
 
 /**
- * Deterministic intent/freshness gate for tutor route external research.
- * Keeps static syllabus questions internal-only while dynamically enabling
- * web search for current events, post-cutoff facts, or explicit search cues.
+ * Questions that explicitly point at the student's own material are answered
+ * from internal hybrid RAG — fetching the web for "my notes" adds noise.
+ */
+const INTERNAL_DOCUMENT_PATTERN =
+  /\b(?:my|our|uploaded|attached|provided)\b[^.]{0,30}\b(?:notes?|documents?|files?|pdfs?|slides?|syllabus|textbook|material|resources?)\b/i;
+
+/**
+ * Deterministic gate for tutor-route external research.
+ *
+ * RAG is on by default: every substantive request (requestKind "research")
+ * reaches the web, so short knowledge questions like "What is ML?" still get
+ * real sources. Internal-document questions stay on internal hybrid RAG, and
+ * casual conversation never searches.
  */
 export function shouldTriggerExternalResearch(params: {
   useExternalResearch: boolean;
@@ -123,10 +130,10 @@ export function shouldTriggerExternalResearch(params: {
   intent: string;
   question: string;
 }): boolean {
-  if (!params.useExternalResearch || params.requestKind !== "research") return false;
-  if (params.intent === "current_info") return true;
-  if (isTimeSensitiveQuery(params.question)) return true;
-  return EXPLICIT_WEB_CUE_PATTERN.test(params.question);
+  if (!params.useExternalResearch) return false;
+  if (params.requestKind !== "research") return false;
+  if (INTERNAL_DOCUMENT_PATTERN.test(params.question)) return false;
+  return true;
 }
 
 /**
@@ -706,23 +713,50 @@ export function normalizeWebResults(
     .filter((item): item is ExternalSource => item !== null)
     .sort((a, b) => b.score - a.score);
 
-  // Enforce single-domain diversity cap and drop syndicated near-duplicates
+  const isOfficialOrPrimarySource = (source: ExternalSource): boolean =>
+    source.authorityTier === 1 ||
+    source.sourceType === "primary_official" ||
+    source.sourceType === "academic_paper" ||
+    source.sourceType === "company_docs";
+
+  // Enforce single-domain diversity cap, drop syndicated near-duplicates,
+  // exclude Tier-3 third-party blogs when verified sources exist, and enforce
+  // >=50% official/primary sources among relevant candidates.
   const maxPerDomain = limit <= 3 ? 1 : 2;
   const domainCounts = new Map<string, number>();
-  const diverse: ExternalSource[] = [];
+  const dedupedPool: ExternalSource[] = [];
   for (const candidate of scored) {
     const count = domainCounts.get(candidate.domain) ?? 0;
     if (count >= maxPerDomain) continue;
-    const isSyndicated = diverse.some(
+    const isSyndicated = dedupedPool.some(
       (kept) => snippetJaccard(kept.snippet, candidate.snippet) >= 0.72
     );
     if (isSyndicated) continue;
     domainCounts.set(candidate.domain, count + 1);
-    diverse.push(candidate);
-    if (diverse.length >= limit) break;
+    dedupedPool.push(candidate);
   }
 
-  return diverse.map((source, index) => ({ ...source, id: index + 1 }));
+  const targetCount = Math.min(limit, dedupedPool.length);
+  const minPrimaryQuota = Math.ceil(targetCount / 2);
+  const primaryCandidates = dedupedPool.filter(isOfficialOrPrimarySource);
+  const selected: ExternalSource[] = [];
+  const selectedUrls = new Set<string>();
+
+  for (const src of primaryCandidates) {
+    if (selected.length >= minPrimaryQuota || selected.length >= targetCount) break;
+    selected.push(src);
+    selectedUrls.add(src.url);
+  }
+
+  for (const src of dedupedPool) {
+    if (selected.length >= targetCount) break;
+    if (selectedUrls.has(src.url)) continue;
+    selected.push(src);
+    selectedUrls.add(src.url);
+  }
+
+  selected.sort((a, b) => b.score - a.score);
+  return selected.map((source, index) => ({ ...source, id: index + 1 }));
 }
 
 async function enrichTopSourceExcerpts(
@@ -761,6 +795,76 @@ async function enrichTopSourceExcerpts(
   );
 }
 
+/**
+ * Selection result for six-source retrieval with official/unofficial balance.
+ */
+interface SixSourceSelection {
+  sources: ExternalSource[];
+  officialCount: number;
+  unofficialCount: number;
+  insufficient: boolean;
+  missingOfficial: number;
+  missingUnofficial: number;
+}
+
+/**
+ * Selects exactly 6 sources (3 official + 3 unofficial) when available,
+ * with graceful degradation when insufficient sources exist.
+ */
+function selectSixSources(
+  candidates: ExternalSource[],
+  limit: number
+): SixSourceSelection {
+  // Split into official (Tier 1/2 + primary source types) and unofficial
+  const isOfficial = (src: ExternalSource): boolean =>
+    src.authorityTier === 1 ||
+    src.authorityTier === 2 ||
+    src.sourceType === "primary_official" ||
+    src.sourceType === "academic_paper" ||
+    src.sourceType === "company_docs";
+
+  const official = candidates.filter(isOfficial);
+  const unofficial = candidates.filter((s) => !isOfficial(s));
+
+  // Target a balanced split (3 official + 3 unofficial for six sources).
+  const targetOfficial = Math.min(3, Math.floor(limit / 2));
+  const targetUnofficial = Math.min(3, limit - targetOfficial);
+
+  const chosen: ExternalSource[] = [];
+  const usedUrls = new Set<string>();
+  const take = (list: ExternalSource[]) => {
+    for (const source of list) {
+      if (chosen.length >= limit) break;
+      if (usedUrls.has(source.url)) continue;
+      chosen.push(source);
+      usedUrls.add(source.url);
+    }
+  };
+
+  take(official.slice(0, targetOfficial));
+  take(unofficial.slice(0, targetUnofficial));
+  // Fill any shortfall from whichever bucket still has real candidates. Never
+  // fabricate or force irrelevant sources just to reach six.
+  if (chosen.length < limit) take(official);
+  if (chosen.length < limit) take(unofficial);
+
+  const officialCount = chosen.filter(isOfficial).length;
+  const unofficialCount = chosen.length - officialCount;
+
+  const sources = chosen
+    .sort((a, b) => b.score - a.score)
+    .map((source, index) => ({ ...source, id: index + 1 }));
+
+  return {
+    sources,
+    officialCount,
+    unofficialCount,
+    insufficient: sources.length < limit,
+    missingOfficial: Math.max(0, targetOfficial - officialCount),
+    missingUnofficial: Math.max(0, targetUnofficial - unofficialCount),
+  };
+}
+
 export async function researchExternal(params: {
   question: string;
   subjectTitle: string;
@@ -773,11 +877,14 @@ export async function researchExternal(params: {
   queries?: string[];
   /** Enrich shallow Tier-1/2 snippets by fetching page paragraphs (default true on medium/high). */
   fetchFullExcerpts?: boolean;
-}): Promise<ResearchResult> {
+}): Promise<ResearchResult & { sourceSelection?: SixSourceSelection }> {
   const analysis =
     params.analysis ??
     analyseQuestion(params.question, params.subjectTitle, params.recentQuestions || [], [], params.effort);
-  const limit = params.effort === "low" ? 2 : params.effort === "medium" ? 5 : 6;
+  // Six sources whenever available. Effort changes retrieval breadth (query
+  // count, excerpt enrichment) and synthesis depth — never activation or the
+  // official/unofficial balance.
+  const limit = 6;
   const maxQueries = params.effort === "low" ? 2 : 4;
   const expandedQueries = params.queries?.length
     ? params.queries
@@ -796,15 +903,21 @@ export async function researchExternal(params: {
     }
   }
 
-  let sources = normalizeWebResults(raw, analysis, limit, timeSensitive);
+  // Normalize with higher candidate limit to allow better selection
+  let sources = normalizeWebResults(raw, analysis, limit * 2, timeSensitive);
   if ((params.fetchFullExcerpts ?? params.effort !== "low") && sources.length > 0) {
     sources = await enrichTopSourceExcerpts(sources, analysis.keyphrases);
   }
+
+  // Apply six-source selection with official/unofficial balance
+  const selection = selectSixSources(sources, limit);
+  sources = selection.sources;
+
   const formattedContext = sources
     .map((source) =>
       `[${source.id}] ${source.title} (${source.domain}, Tier ${source.authorityTier ?? 3}${source.publishedDate ? `, ${source.publishedDate}` : ""})\nURL: ${source.url}\n${source.snippet}`
     )
     .join("\n\n");
 
-  return { sources, formattedContext, analysis };
+  return { sources, formattedContext, analysis, sourceSelection: selection };
 }

@@ -76,10 +76,11 @@ function evidenceBlock(
 
   const synthesisRules = web.length
     ? `SYNTHESIS RULES:
-- Link every important factual or numerical claim to the exact [n] source that supports that specific claim.
-- Prioritize Tier 1/2 primary official, academic, and company docs over secondary press or opinion blogs.
-- Connect evidence across sources rather than summarizing one source per paragraph.
-- Separate verified facts ([Verified Fact]), estimates/projections ([Estimate]), and unverified/missing claims ([Unverified]). Never invent numbers, URLs, or dates.`
+- Cite every important factual, technical, or numerical claim inline with its exact [n] source number.
+- Do NOT write a "Sources" or "References" section and do NOT print raw URLs (https://...) in your answer — Comega renders the source bars automatically.
+- Prioritize Tier 1/2 primary official, research paper, and technical documentation sources over secondary press.
+- Connect evidence across sources under clean ## headers and ### subheadings rather than summarizing one source per paragraph.
+- Classify evidence naturally (e.g., official filings vs. projections/estimates) without printing noisy '[Unverified]' or '[Verified Fact]' bracket tags in prose. Never invent numbers, URLs, or dates.`
     : "";
 
   return [localText, webText, conflictText, synthesisRules].filter(Boolean).join("\n\n");
@@ -158,7 +159,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
               "1. Baseline Decomposition: Compare all entities across identical dimensions in a structured Markdown table.",
               "2. Announced vs. Deployed Skepticism: Explicitly separate headline budgets, targets, and announcements from verified operational reality.",
               "3. Root-Cause Bottleneck Analysis: Identify structural constraints rather than listing surface symptoms.",
-              "4. Epistemic Tagging: Label key claims inline as [Verified Fact], [Estimate], or [Strategic Judgment], cite retrieved sources with [n], and include explicit counterarguments.",
+              "4. Citation Traceability & Evidence Classification: Cite every key claim inline with [n], clearly distinguish confirmed primary facts from projections/estimates in natural prose (never print raw '[Unverified]' tags), and include key counterarguments or trade-offs.",
             ].join("\n")
           : "",
         (evidence.sufficient === false || evidence.missingEntities?.length || evidence.degraded)
