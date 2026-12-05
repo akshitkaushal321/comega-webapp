@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, memo, useCallback, type ReactNode } from "react";
 import { useParams, useRouter } from "next/navigation";
+import Image from "next/image";
 import {
   Plus,
   Mic,
@@ -481,7 +482,7 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
             ? "text-[#579BFF] hover:text-[#8DBBFF]"
             : open
               ? "text-[#E5E5E5]"
-              : "text-[#9CA3AF] hover:text-[#E5E5E5]"
+              : "text-white hover:text-white"
         }`}
       >
         {icon ? <span className="shrink-0" aria-hidden="true">{icon}</span> : null}
@@ -601,43 +602,9 @@ function getSessionGreetingIndex(): number {
  */
 function getGreetingLines(index: number, userName: string): string[][] {
   const safeName = userName || "Akshit";
-
-  switch (index) {
-    case 0:
-      return [
-        ["Ready", "to", "solve"],
-        ["problems", "🚀,"],
-        [`${safeName}?`],
-      ];
-    case 1:
-      return [
-        ["Hi", `${safeName},`],
-        ["what", "can", "I", "help"],
-        ["you", "with?"],
-      ];
-    case 2:
-      return [
-        ["What", "brings", "you"],
-        ["here", "today?"],
-      ];
-    case 3:
-      return [
-        ["Stay", "calm,"],
-        ["I'm", "ready", "to"],
-        ["help", "you", "🧘"],
-      ];
-    case 4:
-      return [
-        ["Welcome", "back,"],
-        [`${safeName}`, "😊"],
-      ];
-    default:
-      return [
-        ["Hi", `${safeName},`],
-        ["what", "can", "I", "help"],
-        ["you", "today?"],
-      ];
-  }
+  const hour = new Date().getHours();
+  const greeting = index === 4 ? "Welcome back" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  return [[greeting], [`${safeName}`]];
 }
 
 interface SplitTextGreetingProps {
@@ -653,7 +620,8 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
   const lines = getGreetingLines(greetingIndex, userName);
 
   return (
-    <div className="flex flex-wrap items-baseline justify-center gap-x-[0.24em] px-1 sm:flex-nowrap sm:whitespace-nowrap">
+    <div className="flex flex-wrap items-center justify-center gap-x-3 px-1 sm:flex-nowrap sm:whitespace-nowrap">
+      <Image src="/brand/comega-new-icon.svg" alt="Comega" width={30} height={30} className="h-7 w-7 sm:h-8 sm:w-8" priority />
       {lines.map((line, lineIdx) => (
         <span key={lineIdx} className="inline-flex items-baseline gap-x-[0.24em] leading-[1.08]">
           {line.map((word) => {
@@ -676,9 +644,7 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
                 {isEmoji ? (
                   <span className="welcome-emoji">{word}</span>
                 ) : isFinalLine ? (
-                  <span className="welcome-gradient-animated font-semibold">
-                    {word}
-                  </span>
+                  <span className="text-[#E0E0E0] font-medium">{word}</span>
                 ) : isHighlightedUser ? (
                   <span className="bg-gradient-to-r from-[#D4D4D8] via-[#E4E4E7] to-[#A1A1AA] bg-clip-text text-transparent font-semibold">
                     {word}
@@ -706,8 +672,7 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
 ─────────────────────────────────────────────────────────────────────────── */
 const PLACEHOLDER_TEXT = "Ask anything...";
 
-/** Compact Gemini-style bar shown on a pristine welcome screen. Every control
- *  simply hands off to the full composer, which then owns the interaction. */
+/** Taller welcome composer; controls expand into the existing full composer. */
 const ComposerPill = memo(function ComposerPill({
   modelLabel,
   onExpand,
@@ -716,47 +681,50 @@ const ComposerPill = memo(function ComposerPill({
   onExpand: () => void;
 }) {
   return (
-    <div className="flex items-center gap-1 w-full min-h-8">
+    <div className="flex flex-col justify-between w-full min-h-[72px]">
       <button
         type="button"
         onClick={onExpand}
-        className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#9CA3AF] hover:text-white hover:bg-white/[0.05] transition-colors"
-        aria-label="Attach file or photo"
-      >
-        <Plus className="w-4 h-4 stroke-[1.8]" />
-      </button>
-      <button
-        type="button"
-        onClick={onExpand}
-        className="flex-1 min-w-0 text-left text-[15px] sm:text-[16px] font-normal text-[#6B7280] truncate py-2"
+        className="w-full min-w-0 text-left text-[15px] sm:text-[16px] font-normal text-[#A1A1AA] truncate px-1 pt-1"
       >
         Ask anything...
       </button>
-      <button
-        type="button"
-        onClick={onExpand}
-        className="shrink-0 px-1.5 text-[12px] font-medium text-[#9CA3AF] hover:text-white transition-colors"
-        title="Model and reasoning settings appear when the composer opens"
-      >
-        {modelLabel}
-      </button>
-      <button
-        type="button"
-        onClick={onExpand}
-        className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-[#9CA3AF] hover:text-white hover:bg-white/[0.05] transition-colors"
-        aria-label="Voice input"
-        title="Voice input (Hindi, English, Hinglish)"
-      >
-        <Mic className="w-4 h-4 stroke-[1.8]" />
-      </button>
-      <button
-        type="button"
-        onClick={onExpand}
-        className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full bg-white text-[#121212] transition-transform duration-200 active:scale-[0.93]"
-        aria-label="Open composer to send a message"
-      >
-        <ArrowRight className="w-3.5 h-3.5 stroke-[2.2]" />
-      </button>
+      <div className="flex items-center gap-1 w-full">
+        <button
+          type="button"
+          onClick={onExpand}
+          className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-white hover:text-white hover:bg-white/[0.07] transition-colors"
+          aria-label="Attach file or photo"
+        >
+          <Plus className="w-5 h-5 stroke-[1.8]" />
+        </button>
+        <span className="flex-1" />
+        <button
+          type="button"
+          onClick={onExpand}
+          className="shrink-0 px-2 text-[12px] font-medium text-white hover:text-white transition-colors"
+          title="Model and reasoning settings appear when the composer opens"
+        >
+          {modelLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onExpand}
+          className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-white hover:text-white hover:bg-white/[0.07] transition-colors"
+          aria-label="Voice input"
+          title="Voice input (Hindi, English, Hinglish)"
+        >
+          <Mic className="w-4 h-4 stroke-[1.8]" />
+        </button>
+        <button
+          type="button"
+          onClick={onExpand}
+          className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full bg-white text-[#121212] transition-transform duration-200 active:scale-[0.93]"
+          aria-label="Open composer to send a message"
+        >
+          <ArrowRight className="w-4 h-4 stroke-[2.2]" />
+        </button>
+      </div>
     </div>
   );
 });
@@ -1390,7 +1358,7 @@ export default function TutorPage() {
             useExternalResearch: true,
             attachments: requestAttachments.map(({ name, mimeType, dataUrl }) => ({ name, mimeType, dataUrl })),
             ...(subjectContext ? { subjectContext: subjectContext.payload } : {}),
-            userDataContext: buildUserDataSnapshot(),
+            ...(preferences.allowDataPersonalization ? { userDataContext: buildUserDataSnapshot() } : {}),
           }),
         });
 
@@ -1610,7 +1578,7 @@ export default function TutorPage() {
         }
       }
     },
-    [activeSubject.id, activeSubject.title, isChatOnly, messages, reasoningLevel, preferences.responseLanguage, requestKnowledgeCards, session, user, setIsTyping, setLastPrompt, setMessages]
+    [activeSubject.id, activeSubject.title, isChatOnly, messages, reasoningLevel, preferences.allowDataPersonalization, preferences.responseLanguage, requestKnowledgeCards, session, user, setIsTyping, setLastPrompt, setMessages]
   );
 
   const handleVoiceTranscript = useCallback((newText: string) => {
@@ -1937,7 +1905,7 @@ export default function TutorPage() {
                 transform: "translate3d(-50%, -50%, 0)",
                 backfaceVisibility: "hidden",
                 background:
-                  "radial-gradient(circle at 45% 45%, rgba(167,139,250,0.70) 0%, rgba(139,92,246,0.42) 35%, rgba(91,33,182,0.16) 62%, rgba(9,9,13,0) 82%)",
+                  "radial-gradient(circle at 45% 45%, rgba(236,72,153,0.49) 0%, rgba(219,39,119,0.29) 38%, rgba(190,24,93,0.11) 66%, rgba(9,9,13,0) 84%)",
               }}
             />
             {/* Secondary: Green (complementary, offset) */}
@@ -1953,7 +1921,7 @@ export default function TutorPage() {
                 transform: "translate3d(-50%, -50%, 0)",
                 backfaceVisibility: "hidden",
                 background:
-                  "radial-gradient(circle at 50% 50%, rgba(85,201,138,0.42) 0%, rgba(52,211,153,0.20) 40%, rgba(9,9,13,0) 75%)",
+                  "radial-gradient(circle at 50% 50%, rgba(236,72,153,0.32) 0%, rgba(219,39,119,0.16) 42%, rgba(9,9,13,0) 76%)",
               }}
             />
             {/* Tertiary: Pink (accent, smaller) */}
@@ -1969,7 +1937,7 @@ export default function TutorPage() {
                 transform: "translate3d(-50%, -50%, 0)",
                 backfaceVisibility: "hidden",
                 background:
-                  "radial-gradient(circle at 40% 55%, rgba(236,72,153,0.40) 0%, rgba(219,39,119,0.18) 40%, rgba(9,9,13,0) 75%)",
+                  "radial-gradient(circle at 40% 55%, rgba(236,72,153,0.28) 0%, rgba(219,39,119,0.13) 42%, rgba(9,9,13,0) 76%)",
               }}
             />
           </div>
@@ -1993,7 +1961,7 @@ export default function TutorPage() {
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex flex-col items-center min-h-0 w-full cm-reveal">
             <div className="px-1 py-2 text-center sm:py-3">
               <div
-                className="text-[28px] sm:text-[34px] font-light tracking-[-0.03em] text-[#E0E0E0]"
+                className="text-[23px] sm:text-[29px] font-light tracking-[-0.03em] text-[#E0E0E0]"
                 style={{ lineHeight: 1.15 }}
               >
                 <SplitTextGreeting greetingIndex={greetingIndex} userName={userFirstName} />
@@ -2061,31 +2029,18 @@ export default function TutorPage() {
           style={{ "--i": 2 } as React.CSSProperties}
           className={`cm-reveal z-20 mx-auto w-full px-1 ${
             hasMessages && !isLoadingHistory
-              ? "tutor-composer-dock max-w-[768px] pt-2 pb-2"
+              ? "tutor-composer-dock max-w-[640px] pt-2 pb-2"
               : "sticky bottom-0 max-w-[640px] pt-1 pb-1"
           }`}
         >
           <div
             ref={composerSurfaceRef}
             onClick={() => { if (composerCollapsed) expandComposer(); }}
-            onBlur={() => {
-              // Collapse back to the pill only when focus truly leaves the
-              // composer (deferred so an in-composer click settles first).
-              setTimeout(() => {
-                const surface = composerSurfaceRef.current;
-                if (surface && surface.contains(document.activeElement)) return;
-                if (
-                  !hasMessages && isInputEmpty && !selectedChip &&
-                  attachments.length === 0 && !isRecording && !isTranscribing
-                ) {
-                  setComposerExpanded(false);
-                }
-              }, 0);
-            }}
-            className={`tutor-composer-surface p-2 sm:p-2.5 rounded-[28px] bg-[#1c1c1c]
+            onBlur={() => { /* Keep the expanded composer stable after the first click. */ }}
+          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[24px] bg-[#1c1c1c]
               border border-white/[0.08] shadow-xl flex flex-col gap-1.5
               focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
-              ${composerCollapsed ? "tutor-composer-collapsed" : ""}`}
+              ${composerCollapsed ? "tutor-composer-collapsed" : "tutor-composer-open"}`}
           >
             {composerCollapsed ? (
               <ComposerPill modelLabel={activeModelLabel} onExpand={expandComposer} />
@@ -2147,7 +2102,7 @@ export default function TutorPage() {
 
             {/* One row: attach (+) on the left, input in the centre, context /
                 model / voice / send on the right. */}
-            <div className="flex items-center gap-1 sm:gap-1.5 w-full min-h-[40px]">
+            <div className="tutor-composer-controls flex items-center gap-1 sm:gap-1.5 w-full min-h-[40px]">
               {/* Attachment */}
               <div className="relative flex items-center shrink-0">
                 <button
@@ -2158,7 +2113,7 @@ export default function TutorPage() {
                   className={`w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-full transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
                     attachMenuOpen
                       ? "text-white rotate-45 bg-white/[0.06]"
-                      : "text-[#9CA3AF] hover:text-white hover:bg-white/[0.06]"
+                      : "text-white hover:text-white hover:bg-white/[0.06]"
                   }`}
                   aria-label="Attach file or photo"
                   aria-expanded={attachMenuOpen}
@@ -2370,7 +2325,7 @@ export default function TutorPage() {
                       ? "text-[#D4D4D8] bg-white/[0.08] border border-white/[0.16]"
                       : isTranscribing
                         ? "text-[#D4D4D8] bg-zinc-500/20 border border-zinc-400/30 animate-pulse"
-                        : "text-[#9CA3AF] hover:text-white hover:bg-white/[0.06]"
+                      : "text-white hover:text-white hover:bg-white/[0.06]"
                   }`}
                   title="Open voice mode"
                   aria-label="Open voice mode"
@@ -2421,7 +2376,7 @@ export default function TutorPage() {
                     type="button"
                     onClick={handleSubmit}
                     disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[#121212] bg-white transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] hover:bg-white disabled:opacity-40 disabled:hover:scale-100 cm-glow cm-sheen"
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[#121212] bg-white transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] hover:bg-white disabled:bg-white disabled:text-[#121212] disabled:hover:scale-100 cm-glow cm-sheen"
                     aria-label="Send"
                   >
                     <ArrowRight className="relative z-10 w-3.5 h-3.5 stroke-[2.2] animate-fade-in" />

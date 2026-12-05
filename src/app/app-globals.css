@@ -487,8 +487,10 @@ svg.lucide {
    the shadowed surface repaints continuously and the input box appears to
    flicker. The background is opaque, so this changes no colours. */
 .tutor-composer-surface {
+  border-radius: 24px !important;
   will-change: transform;
   backface-visibility: hidden;
+  min-height: 108px;
 }
 
 /* The Tutor composer provides its own focus state on the outer surface. */
@@ -504,17 +506,40 @@ svg.lucide {
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
 }
 
-/* Gemini-style compact composer: a single cylindrical pill on a pristine
-   welcome screen. Clicking anywhere expands it into the full composer. */
+/* Soft rectangular composer on the welcome screen; clicking expands it. */
 .tutor-composer-surface.tutor-composer-collapsed {
-  border-radius: 9999px !important;
-  min-height: 52px !important;
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
-  padding-left: 10px !important;
-  padding-right: 10px !important;
+  border-radius: 24px !important;
+  min-height: 108px !important;
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
   gap: 0 !important;
 }
+
+.tutor-composer-surface.tutor-composer-collapsed button { color: #fff; }
+.tutor-composer-surface.tutor-composer-collapsed button:hover { color: #fff; }
+.tutor-composer-surface.tutor-composer-open button { color: #fff; }
+.tutor-composer-surface.tutor-composer-open button:hover { color: #fff; }
+.tutor-composer-surface.tutor-composer-collapsed button[aria-label="Open composer to send a message"],
+.tutor-composer-surface.tutor-composer-open button[aria-label="Send"] {
+  color: #121212;
+  background-color: #fff;
+}
+
+/* Keep the prompt above and all controls anchored to the same bottom row as
+   the welcome composer, including after focus and once chat begins. */
+.tutor-composer-open .tutor-composer-controls {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-rows: minmax(40px, 1fr) 40px;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 4px;
+}
+.tutor-composer-open .tutor-composer-controls > div:first-child { grid-column: 1; grid-row: 2; }
+.tutor-composer-open .tutor-composer-controls > div:nth-child(2) { grid-column: 1 / -1; grid-row: 1; width: 100%; }
+.tutor-composer-open .tutor-composer-controls > div:nth-child(3) { grid-column: 2; grid-row: 2; justify-self: end; }
 
 /* A quiet, consistent tactile finish for native action buttons. */
 button:not([data-instant]),

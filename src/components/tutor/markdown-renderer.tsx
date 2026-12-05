@@ -246,7 +246,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           <table className="w-full min-w-[440px] border-collapse text-left text-[14px] sm:text-[15px]">
             <thead className="border-b border-white/[0.09] bg-white/[0.04]">
               <tr>{header.map((cell, index) => (
-                <th key={index} className="whitespace-nowrap px-3 py-2.5 text-[12px] font-semibold uppercase tracking-wide text-[#A1A1AA] sm:px-3.5 sm:text-[13px]">
+                <th key={index} className="whitespace-nowrap px-3 py-2.5 text-[12px] font-semibold uppercase tracking-wide text-white sm:px-3.5 sm:text-[13px]">
                   {inline(cell.trim())}
                 </th>
               ))}</tr>
@@ -255,7 +255,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
               {rows.filter((row) => !row.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))).map((row, rowIndex) => (
                 <tr key={rowIndex} className="align-top transition-colors hover:bg-white/[0.035]">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed text-[#D4D4D8] sm:px-3.5 ${cellIndex === 0 ? "font-medium text-[#E5E7EB]" : ""}`}>
+                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed text-white sm:px-3.5 ${cellIndex === 0 ? "font-medium text-white" : ""}`}>
                       {inline(cell.trim())}
                     </td>
                   ))}
@@ -293,7 +293,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
 
       if (line.trim() === "$$") {
         if (inMath) {
-          result.push(<div key={`math-${index}`} role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-[#D4D4D8]">{mathLines.join(" ")}</div>);
+          result.push(<div key={`math-${index}`} role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-white">{mathLines.join(" ")}</div>);
           mathLines = [];
           inMath = false;
         } else inMath = true;
@@ -325,7 +325,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
               ? "text-[21px] sm:text-[26px]"
               : "text-[18px] sm:text-[22px]";
         result.push(
-          <Tag key={index} className={`mb-2 mt-6 font-semibold leading-snug text-[#F4F4F5] first:mt-0 ${size}`}>
+          <Tag key={index} className={`mb-2 mt-6 font-semibold leading-snug text-white first:mt-0 ${size}`}>
             {inline(heading[2])}
           </Tag>
         );
@@ -333,7 +333,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       const quote = line.match(/^>\s?(.*)$/);
       if (quote) {
-        result.push(<blockquote key={index} className="my-3 border-l-2 border-white/15 pl-3 text-[#A1A1AA]">{inline(quote[1])}</blockquote>);
+        result.push(<blockquote key={index} className="my-3 border-l-2 border-white/15 pl-3 text-white">{inline(quote[1])}</blockquote>);
         continue;
       }
       const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
@@ -346,7 +346,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           index += 1;
         }
         result.push(
-          <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 text-[#D4D4D8] marker:text-[#8B8B92]">
+          <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
           </ul>
         );
@@ -362,13 +362,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           index += 1;
         }
         result.push(
-          <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 text-[#D4D4D8] marker:text-[#8B8B92]">
+          <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
           </ol>
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.95] text-[#D4D4D8] first:mt-0">{inline(line)}</p>);
+      result.push(<p key={index} className="my-3 leading-[1.95] text-white first:mt-0">{inline(line)}</p>);
     }
 
     if (inCode) {
@@ -386,7 +386,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           : <CodeBlock key="code-open" language={codeLanguage} code={source} isOpen={isStreaming} onOpenRunner={onOpenRunner} />);
       }
     }
-    if (inMath && mathLines.length) result.push(<div key="math-open" role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-[#D4D4D8]">{mathLines.join(" ")}</div>);
+    if (inMath && mathLines.length) result.push(<div key="math-open" role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-white">{mathLines.join(" ")}</div>);
     if (tableRows.length) flushTable(lines.length);
 
     // Attach the blinking caret to the end of the last paragraph, so it sits
@@ -550,7 +550,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("***") && part.endsWith("***")) {
       const inner = part.slice(3, -3).trim();
       return (
-        <strong key={index} className="font-semibold italic text-[#D4D4D8]">
+        <strong key={index} className="font-semibold italic text-white">
           {animateWords ? renderWordSpans(inner, `bi${index}`) : inner}
         </strong>
       );
@@ -558,7 +558,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("**") && part.endsWith("**")) {
       const inner = part.slice(2, -2).trim();
       return (
-        <strong key={index} className="font-semibold text-[#D4D4D8]">
+        <strong key={index} className="font-semibold text-white">
           {animateWords ? renderWordSpans(inner, `b${index}`) : inner}
         </strong>
       );
@@ -567,8 +567,8 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
       const inner = part.slice(1, -1).trim();
       return <em key={index} className="italic">{animateWords ? renderWordSpans(inner, `i${index}`) : inner}</em>;
     }
-    if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
-    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-[#E4E4E7]">{part.slice(1, -1)}</code>;
+    if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-white">{part.slice(1, -1)}</code>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-white">{part.slice(1, -1)}</code>;
     if (part.startsWith("~~") && part.endsWith("~~")) return <del key={index}>{part.slice(2, -2)}</del>;
     return animateWords ? renderWordSpans(part, `w${index}`) : part;
   });
