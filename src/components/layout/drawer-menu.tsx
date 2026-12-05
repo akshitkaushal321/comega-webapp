@@ -108,7 +108,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
         <div className="space-y-6 flex-1 overflow-y-auto custom-scrollbar -mr-2 pr-2">
           {/* Brand header — full Comega logo with icon + wordmark */}
           <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
-            <ComegaLogo height={28} />
+            <ComegaLogo height={24} />
             <button
               onClick={onClose}
               className="w-8 h-8 rounded-xl bg-white/[0.04] text-[#9B9BAA] hover:text-white flex items-center justify-center transition-colors"
@@ -150,7 +150,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                   {!isActive && (
                     <span aria-hidden="true" className="sidebar-reveal-highlight" />
                   )}
-                  <div className="relative z-10 flex items-center gap-3">
+                  <div className="relative z-10 flex items-center gap-2">
                     <Icon className={`w-4 h-4 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? "text-[#E5E5E5]" : "text-[#D4D4D8] group-hover:text-white"}`} />
                     <span className={`transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? "text-[#E5E5E5]" : "text-[#D4D4D8] group-hover:text-white"}`}>{item.label}</span>
                   </div>
