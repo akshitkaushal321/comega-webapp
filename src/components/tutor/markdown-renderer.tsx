@@ -255,7 +255,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
               {rows.filter((row) => !row.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))).map((row, rowIndex) => (
                 <tr key={rowIndex} className="align-top transition-colors hover:bg-white/[0.035]">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed text-white sm:px-3.5 ${cellIndex === 0 ? "font-medium text-white" : ""}`}>
+                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed font-normal text-white sm:px-3.5 ${cellIndex === 0 ? "text-white" : ""}`}>
                       {inline(cell.trim())}
                     </td>
                   ))}
@@ -333,7 +333,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       const quote = line.match(/^>\s?(.*)$/);
       if (quote) {
-        result.push(<blockquote key={index} className="my-3 border-l-2 border-white/15 pl-3 text-white">{inline(quote[1])}</blockquote>);
+        result.push(<blockquote key={index} className="my-3 border-l-2 border-white/15 pl-3 font-normal text-white">{inline(quote[1])}</blockquote>);
         continue;
       }
       const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
@@ -346,7 +346,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           index += 1;
         }
         result.push(
-          <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 text-white marker:text-white">
+          <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 font-normal text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
           </ul>
         );
@@ -362,13 +362,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           index += 1;
         }
         result.push(
-          <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 text-white marker:text-white">
+          <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 font-normal text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
           </ol>
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.95] text-white first:mt-0">{inline(line)}</p>);
+      result.push(<p key={index} className="my-3 leading-[1.95] font-normal text-white first:mt-0">{inline(line)}</p>);
     }
 
     if (inCode) {
@@ -550,7 +550,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("***") && part.endsWith("***")) {
       const inner = part.slice(3, -3).trim();
       return (
-        <strong key={index} className="font-semibold italic text-white">
+        <strong key={index} className="font-normal italic text-white">
           {animateWords ? renderWordSpans(inner, `bi${index}`) : inner}
         </strong>
       );
@@ -558,7 +558,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("**") && part.endsWith("**")) {
       const inner = part.slice(2, -2).trim();
       return (
-        <strong key={index} className="font-semibold text-white">
+        <strong key={index} className="font-normal text-white">
           {animateWords ? renderWordSpans(inner, `b${index}`) : inner}
         </strong>
       );

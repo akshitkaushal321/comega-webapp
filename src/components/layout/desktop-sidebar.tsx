@@ -176,7 +176,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
             aria-label="Comega home"
             className="flex shrink-0 items-center justify-center"
           >
-            <ComegaLogo height={28} />
+            <ComegaLogo height={26} />
           </Link>
         )}
         {isCollapsed ? null : (
@@ -212,7 +212,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
             Workspace
           </p>
         )}
-        <nav className="space-y-1" aria-label="Main navigation">
+        <nav className="space-y-0.5" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -227,7 +227,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 title={isCollapsed ? item.label : undefined}
                 transitionTypes={navTransitionTypes(pathname, item.href)}
                 className={`group flex items-center rounded-[10px] text-[13px] font-medium transition-colors ${
-                  isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-3 py-2.5"
+                  isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-2 px-3 py-2"
                 } ${
                   isActive
                     ? "bg-white/[0.09] text-white shadow-sm"
