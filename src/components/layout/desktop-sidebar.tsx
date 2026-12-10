@@ -14,6 +14,10 @@ import {
   LogOut,
   ExternalLink,
   Plus,
+  BadgeCheck,
+  CalendarClock,
+  GalleryVerticalEnd,
+  Sparkles,
   MessageSquare,
   BookOpen,
   Trash2,
@@ -46,12 +50,12 @@ interface DesktopSidebarProps {
 }
 
 const NAV_ITEMS = [
-  { label: "AI Tutor", href: "/tutor", icon: BotMessageSquare },
+  { label: "AI Tutor", href: "/tutor", icon: Sparkles },
   { label: "Study Library", href: "/library", icon: LibraryBig },
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Skill Assessment", href: "/assessment", icon: ClipboardCheck },
-  { label: "Planner", href: "/planner", icon: CalendarDays },
-  { label: "AI Flashcards", href: "/flashcards", icon: Layers },
+  { label: "Skill Assessment", href: "/assessment", icon: BadgeCheck },
+  { label: "Planner", href: "/planner", icon: CalendarClock },
+  { label: "AI Flashcards", href: "/flashcards", icon: GalleryVerticalEnd },
 ];
 
 export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: DesktopSidebarProps) {
@@ -150,7 +154,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
 
   return (
     <aside
-      className={`desktop-sidebar hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col overflow-hidden border-r border-white/[0.08] bg-[#121212] transition-[width] duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`desktop-sidebar hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col overflow-hidden border-r border-white/\[0.08\] bg-[#050505] transition-[width] duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isCollapsed ? "w-[68px]" : "w-[264px]"
       }`}
     >
@@ -231,8 +235,8 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                     isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-4 py-2.5"
                   } ${
                     isActive
-                      ? "bg-[#242424] text-white shadow-sm"
-                      : "text-white hover:bg-[#1A1A1A] hover:text-white hover:border-white/10 border-transparent"
+                      ? "bg-[#1c1c1e] text-white shadow-sm"
+                      : "text-white hover:bg-[#1a1a1a] hover:text-white hover:border-white/10 border-transparent"
                   }`}
                 >
                   <Icon className={`${isCollapsed ? "h-[18px] w-[18px]" : "h-5 w-5"} shrink-0 text-white group-hover:text-white`} />
@@ -260,13 +264,13 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
             <button
               type="button"
               onClick={handleNewChat}
-              className="flex w-full items-center gap-3 rounded-[12px] border border-white/[0.10] bg-[#1A1A1A] px-4 py-3 text-[14px] font-medium text-white transition-colors hover:bg-[#242424] hover:text-white active:scale-[0.99]"
+              className="flex w-full items-center gap-3 rounded-[12px] border border-white/[0.08] bg-[#111113] px-4 py-3 text-[14px] font-medium text-white transition-colors hover:bg-[#1c1c1e] hover:text-white active:scale-[0.99]"
             >
               <Plus className="h-5 w-5 shrink-0 text-white" />
               New Chat
             </button>
 
-            <p className="mt-8 mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
+            <p className="mt-8 mb-2 px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A1A1AA]">
               Your subjects
             </p>
             <div className="space-y-0.5">
@@ -277,7 +281,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   <Link
                     key={subject.id}
                     href={`/library/${subject.id}`}
-                    className="flex items-center gap-3 rounded-[12px] px-3 py-2 text-[13px] text-white transition-colors hover:bg-[#1A1A1A] hover:text-white"
+                    className="flex items-center gap-3 rounded-[12px] px-3 py-2 text-[13px] text-white transition-colors hover:bg-[#1a1a1a] hover:text-white"
                   >
                     <BookOpen
                       className="h-4 w-4 shrink-0"
@@ -295,7 +299,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   type="button"
                   onClick={() => setRecentChatsOpen((open) => !open)}
                   aria-expanded={recentChatsOpen}
-                  className="flex items-center gap-2 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:text-white"
+                  className="flex items-center gap-2 rounded-[10px] px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-[#A1A1AA] transition-colors hover:text-white"
                 >
                   <span className="inline-flex items-center gap-1.5">
                     Recent chats
@@ -309,7 +313,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   <button
                     type="button"
                     onClick={() => setConfirmClearAll(true)}
-                    className="rounded-[8px] px-2.5 py-1 text-[11px] font-medium text-[#71717A] transition-colors hover:bg-[#1A1A1A] hover:text-[#E05252]"
+                    className="rounded-[8px] px-2.5 py-1 text-[11px] font-medium text-[#A1A1AA] transition-colors hover:bg-[#1a1a1a] hover:text-[#E05252]"
                   >
                     Clear
                   </button>
@@ -319,7 +323,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 <div className="mt-1 space-y-0.5">
                   {recentChats.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-4 text-center">
-                      <div className="w-8 h-8 rounded-full bg-[#1A1A1A] flex items-center justify-center text-[#71717A] mb-2">
+                      <div className="w-8 h-8 rounded-full bg-[#111113] flex items-center justify-center text-[#71717A] mb-2">
                         <MessageSquare className="h-4 w-4" />
                       </div>
                       <p className="text-[12px] text-[#71717A]">No recent chats yet</p>
@@ -333,7 +337,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                         <div
                           key={chat.id}
                           className={`group flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 transition-colors ${
-                            isActive ? "bg-[#242424]" : "hover:bg-[#1A1A1A]"
+                            isActive ? "bg-[#1c1c1e]" : "hover:bg-[#1a1a1a]"
                           }`}
                         >
                           {isEditing ? (
@@ -416,9 +420,9 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               href="/settings"
               aria-label="Settings"
               title="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-[10px] text-[#8E8E9E] transition-colors hover:bg-[#242424] hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-[10px] text-[#71717A] transition-colors hover:bg-[#242424] hover:text-white"
             >
-              <Settings className="h-5 w-5 stroke-[1.7]" />
+              <Settings className="h-5 w-5" />
             </Link>
             <Link
               href="/settings"

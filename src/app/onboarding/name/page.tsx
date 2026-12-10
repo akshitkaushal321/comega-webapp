@@ -145,12 +145,12 @@ export default function NamePage() {
             }}
           />
           <div
-            className={`absolute inset-[24px] z-5 flex items-center justify-center flex-col gap-3 p-8 pointer-events-none rounded-[24px] bg-[#9a93a6]/5 border border-white/10 backdrop-blur-[16px] shadow-[0_20px_40px_rgba(0,0,0,0.35)] transition-all duration-400 ease-out ${previewVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-[10px]"}`}
+            className={`absolute inset-[24px] z-5 flex items-center justify-center flex-col gap-3 p-8 pointer-events-none rounded-[24px] bg-[#111113]/5 border border-white/10 backdrop-blur-[16px] shadow-[0_20px_40px_rgba(0,0,0,0.35)] transition-all duration-400 ease-out ${previewVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-[10px]"}`}
           >
             <div className="font-serif text-[22px] text-[#f6f3f7] leading-[1.3] text-center">
-              Hey, <span className="italic font-bold text-[#ff6fb0]">{name || "you"}</span>
+              Hey, <span className="italic font-bold text-[#55C98A]">{name || "you"}</span>
             </div>
-            <div className="text-[#9a93a6] text-xs text-center">
+            <div className="text-[#A1A1AA] text-xs text-center">
               {name ? `${name}&rsquo;s study space is getting ready&hellip;` : "Your study space is getting ready&hellip;"}
             </div>
           </div>
