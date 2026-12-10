@@ -376,8 +376,8 @@ const ActionCard = memo(function ActionCard({
         transition-all duration-200 ease-out animate-card-cascade
         ${
           isSelected
-            ? "bg-[#2A2A2A] border-white/30"
-            : "bg-[#2A2A2A] border-white/10 hover:bg-[#333333] hover:border-white/20"
+            ? "bg-[#1c1c1c] border-white/30"
+            : "bg-[#1c1c1c] border-white/10 hover:bg-[#252525] hover:border-white/20"
         }`}
     >
       <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-white transition-colors duration-200">
