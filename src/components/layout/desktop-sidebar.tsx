@@ -239,7 +239,11 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                       : "text-white hover:bg-[#1a1a1a] hover:text-white hover:border-white/10 border-transparent"
                   }`}
                 >
-                  <Icon className={`${isCollapsed ? "h-[18px] w-[18px]" : "h-5 w-5"} shrink-0 text-white group-hover:text-white`} />
+                  <Icon className={`${
+                    isCollapsed ? "h-[18px] w-[18px]" : "h-5 w-5"
+                  } shrink-0 ${
+                    item.label === "AI Tutor" && !isActive ? "text-[#55C98A]" : "text-white group-hover:text-white"
+                  }`} />
                   <span className={isCollapsed ? "sr-only" : "truncate"}>{item.label}</span>
                 </Link>
               );
