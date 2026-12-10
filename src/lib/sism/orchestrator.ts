@@ -12,7 +12,6 @@ import { DEFAULT_SISM_CONFIG } from "./config.ts";
 import { createImageRetrievalSystem } from "./image-search.ts";
 import { classifyImagePermission } from "./image-permission.ts";
 import { createRateLimiter } from "./limits.ts";
-import { isVisuallyRelevant } from "./visual-relevance.ts";
 import { createContextAwarenessSystem } from "./context.ts";
 import { createIntelligenceSystem } from "./intelligence.ts";
 import { createKnowledgeSystem } from "./knowledge.ts";
@@ -210,21 +209,17 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
           ? Math.min(config.casualHistoryCharBudget, config.historyCharBudget[request.effort])
           : config.historyCharBudget[request.effort];
 
-      // Image permission is classified first and kept separate from retrieval
-      // and ranking. Only allowed intents may fetch images, and only the exact
-      // entities from that decision are passed to the retrieval system. The
-      // fetch itself is driven by the intent decision — allowed study intents
-      // automatically request two visuals, with no explicit image request
-      // needed and no token cost to the model.
+      // Keep image lookup separate from text retrieval and fetch only when the
+      // subject benefits visually or the user explicitly requests an image.
       const imagePermission = classifyImagePermission({
         message: request.message,
         analysis,
         history: request.history,
       });
       const wantsImages = imagePermission.allowed;
-      const imageQuery = imagePermission.entities.length
-        ? imagePermission.entities.join(" ")
-        : analysis.resolvedQuestion;
+      // Use the context-resolved question so queries preserve the requested
+      // process/relationship instead of flattening it to isolated entity names.
+      const imageQuery = analysis.resolvedQuestion || request.message;
       const imageCount = imagePermission.suggestedCount ?? 2;
       trace("images", runStartedAt, requestId, {
         permission: imagePermission.reason,

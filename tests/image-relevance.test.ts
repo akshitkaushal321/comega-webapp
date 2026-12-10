@@ -6,6 +6,7 @@ import {
   extractTopicTerms,
   rankImages,
   relevanceScore,
+  safeImageUrl,
 } from "../src/lib/sism/image-search.ts";
 
 function image(title: string, url: string, pageUrl: string): WebImage {
@@ -170,4 +171,40 @@ test("image query is built from the exact subject before the visual suffix", () 
   const query = buildImageQuery("What is the Tesla Cybertruck?", ["tesla", "cybertruck"], "product", "tesla cybertruck");
   assert.match(query, /tesla cybertruck/i);
   assert.match(query, /product official model photo/i);
+});
+
+test("queries include the requested relationship as well as the exact visual subject", () => {
+  const query = buildImageQuery(
+    "Explain how the heart pumps blood through the body",
+    ["heart", "pumps", "blood", "body"],
+    "diagram",
+    "heart"
+  );
+  assert.match(query, /heart pumps blood/i);
+  assert.match(query, /diagram/i);
+});
+
+test("rejects unsafe URLs, tiny assets and duplicate image files", () => {
+  assert.equal(safeImageUrl("javascript:alert(1)"), null);
+  assert.equal(safeImageUrl("ftp://example.com/image.png"), null);
+  assert.equal(safeImageUrl("https://user:pass@example.com/image.png"), null);
+  assert.equal(safeImageUrl("http://localhost/image.png"), null);
+  assert.equal(safeImageUrl("http://192.168.1.5/image.png"), null);
+  assert.equal(safeImageUrl("https://cdn.example.com/image.png") !== null, true);
+
+  const tiny = {
+    ...image("Photosynthesis process diagram", "https://cdn.example.com/photosynthesis.png", "https://example.com/diagram"),
+    width: 120,
+    height: 120,
+  };
+  assert.ok(relevanceScore(tiny, ["photosynthesis", "process"]) < 0);
+  const duplicateA = image("Photosynthesis process diagram", "https://cdn.example.com/photosynthesis.png?size=900", "https://example.com/a");
+  const duplicateB = image("Photosynthesis process diagram", "https://cdn.example.com/photosynthesis.png?size=600", "https://example.com/b");
+  assert.equal(rankImages([duplicateA, duplicateB], ["photosynthesis", "process"]).length, 1);
+});
+
+test("builds a distinct screenshot query and does not treat screenshots as generic low-quality assets", () => {
+  assert.match(buildImageQuery("Show a screenshot of the Comega dashboard", ["comega", "dashboard"], "screenshot"), /screenshot/i);
+  const screenshot = image("Comega dashboard screenshot", "https://cdn.example.com/comega-dashboard-screenshot.png", "https://example.com/dashboard");
+  assert.ok(relevanceScore(screenshot, ["comega", "dashboard"], "screenshot") > 0);
 });

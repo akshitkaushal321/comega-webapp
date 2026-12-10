@@ -313,7 +313,7 @@ export interface ImagePermission {
   /** Token groups that must match a candidate image (comparison → one group per subject). */
   entityGroups: string[][];
   /** The kind of visual that best supports this answer. */
-  visualKind?: "photograph" | "product" | "diagram" | "illustration" | "chart" | "technical";
+  visualKind?: "photograph" | "product" | "diagram" | "illustration" | "chart" | "technical" | "screenshot";
   /** How many distinct visuals are useful (never more than two). */
   suggestedCount?: 1 | 2;
 }

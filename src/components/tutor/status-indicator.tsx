@@ -27,11 +27,18 @@ export interface StatusIndicatorProps {
 export function StatusIndicator({ phrases = DEFAULT_STATUS_PHRASES }: StatusIndicatorProps) {
   const activePhrases = phrases.length > 0 ? phrases : DEFAULT_STATUS_PHRASES;
   const [index, setIndex] = useState(0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [exitingPhrase, setExitingPhrase] = useState<string | null>(null);
   const [textWidth, setTextWidth] = useState<number | undefined>(undefined);
   const measureRef = useRef<HTMLSpanElement | null>(null);
 
   const currentPhrase = activePhrases[index % activePhrases.length] ?? DEFAULT_STATUS_PHRASES[0];
+
+  // Show how long this response has been processing, starting from zero.
+  useEffect(() => {
+    const timer = window.setInterval(() => setElapsedSeconds((seconds) => seconds + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Rotate phrases every ~2.2s with an overlap window for the exit slide.
   useEffect(() => {
@@ -97,6 +104,10 @@ export function StatusIndicator({ phrases = DEFAULT_STATUS_PHRASES }: StatusIndi
           >
             {currentPhrase}
           </span>
+        </span>
+
+        <span className="ml-1.5 whitespace-nowrap text-[11px] font-normal tabular-nums text-white/60">
+          {elapsedSeconds}s
         </span>
 
         {/* Three staggered bouncing purple dots */}

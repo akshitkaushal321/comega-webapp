@@ -60,6 +60,8 @@ export function VoiceModeOverlay({
   const baselineIdRef = useRef<string | null>(null);
   const messagesRef = useRef(messages);
   const startListeningRef = useRef<() => Promise<void>>(async () => undefined);
+  // Track if we've already sent a final transcript for this listening session
+  const hasSentFinalRef = useRef(false);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -122,6 +124,9 @@ export function VoiceModeOverlay({
     if (!(await ensureMicrophone())) return;
     setError(null);
     if (sttEngine.getIsListening()) sttEngine.stop();
+
+    // Reset the sent-final flag for new listening session
+    hasSentFinalRef.current = false;
     setPhaseState("listening");
 
     if (!sttEngine.getIsSupported()) {
@@ -134,9 +139,19 @@ export function VoiceModeOverlay({
 
     sttEngine.start({
       onTranscript: (transcript, isFinal) => {
+        // Update caption in real-time for both interim and final
         setUserCaption(transcript);
-        if (!isFinal || !transcript.trim() || pendingReplyRef.current) return;
+
+        // Only send to backend when we have a FINAL transcript
+        // and we haven't already sent one for this session
+        if (!isFinal || !transcript.trim() || pendingReplyRef.current || hasSentFinalRef.current) {
+          return;
+        }
+
+        // Mark as sent to prevent duplicate submissions
+        hasSentFinalRef.current = true;
         pendingReplyRef.current = true;
+
         const previous = [...messagesRef.current].reverse().find((item) => item.role === "assistant");
         baselineIdRef.current = previous?.id ?? null;
         setPhaseState("thinking");
@@ -151,7 +166,9 @@ export function VoiceModeOverlay({
           !pendingReplyRef.current &&
           !closingRef.current
         ) {
-          window.setTimeout(() => void startListeningRef.current(), 250);
+          // STT engine stopped without sending a final transcript (e.g., user was silent)
+          // Restart listening after a brief pause
+          window.setTimeout(() => void startListeningRef.current(), 300);
         }
       },
       onError: (reason) => {
@@ -160,7 +177,8 @@ export function VoiceModeOverlay({
           mutedRef.current = true;
           setMuted(true);
           stopAnalyser();
-        } else if (reason !== "no-speech" && reason !== "aborted") {
+        } else if (reason !== "no-speech" && reason !== "aborted" && reason !== "max-time-reached") {
+          // max-time-reached is not an error, just a natural timeout
           setError("Voice input stopped unexpectedly. Tap Retry to try again.");
           mutedRef.current = true;
           setMuted(true);

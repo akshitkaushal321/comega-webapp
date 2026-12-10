@@ -60,8 +60,7 @@ export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
 
       void evidence; // Evidence affects prompt content, not deterministic structure.
 
-      // Medium and High effort always show images on study/research questions.
-      // Low effort keeps visual-relevance gating; conversation mode never auto-images.
+      // The retrieval permission system is the single image gate at every effort.
       const wantsImages = imagePermission
         ? imagePermission.allowed
         : analysis.requestKind === "research"

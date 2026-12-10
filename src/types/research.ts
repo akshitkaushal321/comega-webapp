@@ -103,4 +103,6 @@ export interface WebImage {
   pageUrl: string;
   /** Publication date when the provider supplies one, used to reject stale results. */
   publishedDate?: string;
+  width?: number;
+  height?: number;
 }

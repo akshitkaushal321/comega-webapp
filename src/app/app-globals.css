@@ -702,7 +702,7 @@ button:disabled {
 .tutor-glow-breathe {
   position: absolute;
   inset: 0;
-  animation: tutorGlowBreathe 1s ease-in-out 1 forwards;
+  animation: tutorGlowBreathe 1.3s ease-in-out 1 forwards;
   will-change: transform, opacity;
 }
 

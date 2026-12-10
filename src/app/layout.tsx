@@ -8,6 +8,7 @@ import "@/components/tutor/steps-flowchart.css";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { ThemeGuard } from "@/components/theme-guard";
 import { RouteUI } from "@/components/layout/route-ui";
+import { DesktopEntryGate } from "@/components/auth/desktop-entry-gate";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -45,7 +46,7 @@ export default function RootLayout({
       <body className="font-sans antialiased bg-background text-foreground">
         <ThemeGuard />
         <RouteUI />
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider><DesktopEntryGate>{children}</DesktopEntryGate></AuthProvider>
       </body>
     </html>
   );

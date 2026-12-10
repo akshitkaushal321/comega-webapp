@@ -314,7 +314,7 @@ type ReasoningLevel = (typeof REASONING_OPTIONS)[number]["id"];
 const SummaryIcon = memo(function SummaryIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
-      strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-[#60A5FA]">
+      strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-white">
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
       <polyline points="14 2 14 8 20 8" />
       <line x1="15" y1="13" x2="9" y2="13" />
@@ -324,13 +324,13 @@ const SummaryIcon = memo(function SummaryIcon() {
 });
 
 const CodeIcon = memo(function CodeIcon() {
-  return <Code2 className="w-5 h-5 text-[#34D399]" strokeWidth={1.6} />;
+  return <Code2 className="w-5 h-5 text-white" strokeWidth={1.6} />;
 });
 
 const PdfIcon = memo(function PdfIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
-      strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-[#F87171]">
+      strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-white">
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
       <polyline points="14 2 14 8 20 8" />
       <path d="M9 13h1.5a1 1 0 0 1 0 2H9v2" strokeWidth="1.2" />
@@ -343,7 +343,7 @@ const PdfIcon = memo(function PdfIcon() {
 const ResearchIcon = memo(function ResearchIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
-      strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-[#FBBF24]">
+      strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5 text-white">
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
       <polyline points="14 2 14 8 20 8" />
       <circle cx="11.5" cy="14.5" r="2.5" />
@@ -376,14 +376,14 @@ const ActionCard = memo(function ActionCard({
         transition-all duration-200 ease-out animate-card-cascade
         ${
           isSelected
-            ? "bg-[#2A2A2A]/40 border-white/20"
-            : "bg-[#1E1E1E]/30 border-white/[0.06] hover:bg-[#292929]/40 hover:border-white/[0.12]"
+            ? "bg-[#2A2A2A] border-white/30"
+            : "bg-[#2A2A2A] border-white/10 hover:bg-[#333333] hover:border-white/20"
         }`}
     >
-      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-[#8E8E9E] transition-colors duration-200 group-hover:text-[#D4D4D8]">
+      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-white transition-colors duration-200">
         {icon}
       </span>
-      <span className="text-[13px] font-normal text-[#C9C9CE] group-hover:text-[#E5E7EB] transition-colors duration-200 leading-snug whitespace-nowrap">
+      <span className="text-[13px] font-normal text-white leading-snug whitespace-nowrap">
         {title}
       </span>
     </button>
@@ -490,7 +490,7 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
           {label}
         </span>
         <ChevronDown
-          className={`${roomy ? "h-3.5 w-3.5" : "h-3 w-3"} shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          className={`${roomy ? "h-3.5 w-3.5" : "h-3 w-3"} shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""} text-white`}
           strokeWidth={1.8}
           aria-hidden="true"
         />
@@ -644,13 +644,13 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
                 {isEmoji ? (
                   <span className="welcome-emoji">{word}</span>
                 ) : isFinalLine ? (
-                  <span className="text-[#E0E0E0] font-medium">{word}</span>
+                  <span className="text-white font-medium">{word}</span>
                 ) : isHighlightedUser ? (
-                  <span className="bg-gradient-to-r from-[#D4D4D8] via-[#E4E4E7] to-[#A1A1AA] bg-clip-text text-transparent font-semibold">
+                  <span className="text-white font-semibold">
                     {word}
                   </span>
                 ) : (
-                  <span className="text-[#E0E0E0] font-light">
+                  <span className="text-white font-light">
                     {word}
                   </span>
                 )}
@@ -702,7 +702,7 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="shrink-0 px-2 text-[12px] font-medium text-white hover:text-white transition-colors"
+          className="mt-0.5 shrink-0 px-2 text-[12px] font-medium text-white hover:text-white transition-colors"
           title="Model and reasoning settings appear when the composer opens"
         >
           {modelLabel}
@@ -1892,52 +1892,52 @@ export default function TutorPage() {
       >
         <div className="tutor-glow-inner">
           <div className="tutor-glow-breathe">
-            {/* Primary Tutor surface — violet (blue slot, recolored to purple) */}
+            {/* Primary: Green → Yellow */}
             <div
               className="absolute"
               style={{
                 top: "50%",
                 left: "50%",
-                width: "435px",
-                height: "405px",
-                borderRadius: "50%",
-                filter: "blur(60px)",
-                transform: "translate3d(-50%, -50%, 0)",
-                backfaceVisibility: "hidden",
-                background:
-                  "radial-gradient(circle at 45% 45%, rgba(236,72,153,0.49) 0%, rgba(219,39,119,0.29) 38%, rgba(190,24,93,0.11) 66%, rgba(9,9,13,0) 84%)",
-              }}
-            />
-            {/* Secondary: Green (complementary, offset) */}
-            <div
-              className="absolute"
-              style={{
-                top: "calc(50% + 30px)",
-                left: "calc(50% - 120px)",
-                width: "350px",
+                width: "340px",
                 height: "320px",
-                borderRadius: "50%",
-                filter: "blur(75px)",
-                transform: "translate3d(-50%, -50%, 0)",
-                backfaceVisibility: "hidden",
-                background:
-                  "radial-gradient(circle at 50% 50%, rgba(236,72,153,0.32) 0%, rgba(219,39,119,0.16) 42%, rgba(9,9,13,0) 76%)",
-              }}
-            />
-            {/* Tertiary: Pink (accent, smaller) */}
-            <div
-              className="absolute"
-              style={{
-                top: "calc(50% - 50px)",
-                left: "calc(50% + 140px)",
-                width: "300px",
-                height: "280px",
                 borderRadius: "50%",
                 filter: "blur(70px)",
                 transform: "translate3d(-50%, -50%, 0)",
                 backfaceVisibility: "hidden",
                 background:
-                  "radial-gradient(circle at 40% 55%, rgba(236,72,153,0.28) 0%, rgba(219,39,119,0.13) 42%, rgba(9,9,13,0) 76%)",
+                  "radial-gradient(circle at 45% 45%, rgba(52, 211, 153, 0.45) 0%, rgba(34, 197, 94, 0.3) 40%, rgba(16, 185, 129, 0.15) 65%, rgba(9,9,13,0) 85%)",
+              }}
+            />
+            {/* Secondary: Yellow → Blue */}
+            <div
+              className="absolute"
+              style={{
+                top: "calc(50% + 20px)",
+                left: "calc(50% - 80px)",
+                width: "280px",
+                height: "250px",
+                borderRadius: "50%",
+                filter: "blur(80px)",
+                transform: "translate3d(-50%, -50%, 0)",
+                backfaceVisibility: "hidden",
+                background:
+                  "radial-gradient(circle at 50% 50%, rgba(234, 179, 8, 0.4) 0%, rgba(245, 158, 11, 0.25) 40%, rgba(59, 130, 246, 0.18) 60%, rgba(9,9,13,0) 85%)",
+              }}
+            />
+            {/* Tertiary: Blue → Pink */}
+            <div
+              className="absolute"
+              style={{
+                top: "calc(50% - 30px)",
+                left: "calc(50% + 100px)",
+                width: "240px",
+                height: "220px",
+                borderRadius: "50%",
+                filter: "blur(75px)",
+                transform: "translate3d(-50%, -50%, 0)",
+                backfaceVisibility: "hidden",
+                background:
+                  "radial-gradient(circle at 40% 55%, rgba(59, 130, 246, 0.35) 0%, rgba(99, 102, 241, 0.22) 45%, rgba(236, 72, 153, 0.15) 70%, rgba(9,9,13,0) 85%)",
               }}
             />
           </div>
@@ -1959,9 +1959,9 @@ export default function TutorPage() {
         ) : !hasMessages ? (
           /* Welcome Screen */
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex flex-col items-center min-h-0 w-full cm-reveal">
-            <div className="px-1 py-2 text-center sm:py-3">
+            <div className="px-1 pt-0 pb-4 text-center sm:pt-0 sm:pb-6">
               <div
-                className="text-[23px] sm:text-[29px] font-light tracking-[-0.03em] text-[#E0E0E0]"
+                className="text-[27px] sm:text-[34px] font-light tracking-[-0.03em] text-white"
                 style={{ lineHeight: 1.15 }}
               >
                 <SplitTextGreeting greetingIndex={greetingIndex} userName={userFirstName} />

@@ -302,9 +302,6 @@ export function useVoiceInput({ onTranscript, currentInput }: UseVoiceInputOptio
 
   const stopRecording = useCallback(() => {
     const isSpeechRecognitionActive = sttEngine.getIsSupported() && sttEngine.getIsListening();
-    const isMediaRecording = Boolean(
-      mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive"
-    );
 
     if (isSpeechRecognitionActive) {
       sttEngine.stop();

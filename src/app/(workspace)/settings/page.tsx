@@ -29,7 +29,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { ACCENT_COLORS, usePreferences } from "@/lib/settings";
+import { ACCENT_COLORS, usePreferences, clearOnboarding } from "@/lib/settings";
 import {
   updateAccountProfile,
   updateAccountPassword,
@@ -199,6 +199,7 @@ export default function SettingsPage() {
 
   const handleSignOut = async () => {
     await signOut();
+    clearOnboarding();
     router.replace("/login");
   };
 

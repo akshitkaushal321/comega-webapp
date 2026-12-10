@@ -56,6 +56,47 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
 
 const STORAGE_KEY = "comega_user_preferences_v1";
 
+/* ─── Onboarding persistence ─── */
+
+export interface OnboardingState {
+  completed: boolean;
+  name?: string;
+  goal?: string;
+  dailyGoal?: string;
+}
+
+const ONBOARDING_KEY = "comega_onboarding_v1";
+
+export function getStoredOnboarding(): OnboardingState {
+  if (typeof window === "undefined") return { completed: false };
+  try {
+    const raw = localStorage.getItem(ONBOARDING_KEY);
+    if (!raw) return { completed: false };
+    return JSON.parse(raw);
+  } catch {
+    return { completed: false };
+  }
+}
+
+export function saveOnboarding(partial: Partial<OnboardingState>): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = getStoredOnboarding();
+    const updated = { ...current, ...partial };
+    localStorage.setItem(ONBOARDING_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent("comega:onboarding-updated", { detail: updated }));
+  } catch {
+    /* storage unavailable — onboarding state will reset on reload */
+  }
+}
+
+export function clearOnboarding(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(ONBOARDING_KEY);
+  } catch {}
+}
+
 /** Accent swatches shown in Settings. Neutral is the default brand accent. */
 export const ACCENT_COLORS: { id: UserPreferences["accentColor"]; label: string; hex: string }[] = [
   { id: "neutral", label: "Neutral", hex: "#F4F4F5" },

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { getStoredOnboarding } from "@/lib/settings";
 import { Eye, EyeOff, ArrowLeft, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 
 /** Turn raw Supabase/GoTrue errors into instructions the student can act on. */
@@ -39,10 +40,15 @@ export default function LoginPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
 
-  // If already authenticated, redirect to /tutor
+  // If already authenticated, redirect to onboarding or tutor based on completion
   useEffect(() => {
     if (!authLoading && user) {
-      router.replace("/tutor");
+      const onboarding = getStoredOnboarding();
+      if (onboarding.completed) {
+        router.replace("/tutor");
+      } else {
+        router.replace("/onboarding");
+      }
     }
   }, [user, authLoading, router]);
 
@@ -118,7 +124,12 @@ export default function LoginPage() {
         if (error) throw error;
 
         if (data?.session) {
-          router.replace("/tutor");
+          const onboarding = getStoredOnboarding();
+          if (onboarding.completed) {
+            router.replace("/tutor");
+          } else {
+            router.replace("/onboarding");
+          }
         }
       } else {
         // Sign Up
@@ -135,7 +146,12 @@ export default function LoginPage() {
         if (error) throw error;
 
         if (data.session) {
-          router.replace("/tutor");
+          const onboarding = getStoredOnboarding();
+          if (onboarding.completed) {
+            router.replace("/tutor");
+          } else {
+            router.replace("/onboarding");
+          }
         } else {
           setSuccessMessage(
             "Account created! Please check your email inbox to verify your account before logging in."
@@ -210,7 +226,12 @@ export default function LoginPage() {
 
   // Skip to Tutor
   const handleSkip = () => {
-    router.push("/tutor");
+    const onboarding = getStoredOnboarding();
+    if (onboarding.completed) {
+      router.push("/tutor");
+    } else {
+      router.push("/onboarding");
+    }
   };
 
   return (

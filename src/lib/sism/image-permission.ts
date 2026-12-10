@@ -1,13 +1,14 @@
 /**
  * SISM · Image Retrieval Permission
  *
- * Decides whether a turn MAY fetch images, and which exact entities to match.
+ * Decides whether a turn has real visual value, and which exact entities to match.
  * This module never fetches or ranks images — that stays in image-search.ts.
  * All decisions are deterministic and side-effect free.
  */
 
 import type { ImageIntent, ImagePermission } from "@/types/sism";
 import { extractKeyphrases } from "../ai/nlp.ts";
+import { isVisuallyRelevant } from "./visual-relevance.ts";
 
 export interface ImagePermissionInput {
   message: string;
@@ -53,7 +54,7 @@ const BLOCKED_PATTERNS: Array<[ImageIntent, RegExp]> = [
 ];
 
 const VISUAL_REQUEST_RE =
-  /\b(image|images|picture|photos?|diagram|diagrams|visual|visuals|illustration|show me|what does .{1,60} look like)\b/i;
+  /\b(image|images|picture|photos?|diagram|diagrams|visual|visuals|illustration|screenshot|screen capture|chart|graph|plot|map|show me|what does .{1,60} look like)\b/i;
 
 const ENTITY_STOPWORDS = new Set([
   "about", "after", "analyse", "analyze", "answer", "basics", "best", "build", "compare",
@@ -152,7 +153,9 @@ function extractEntities(input: ImagePermissionInput): string[] {
   const found: string[] = [];
 
   // The question's own subject is the primary source — no fixed entity list.
-  found.push(...subjectPhrases(text));
+  const parsedSubjects = subjectPhrases(text);
+  if (/\bcompare\b/i.test(text) && parsedSubjects.length > 1) return parsedSubjects.slice(0, 2);
+  found.push(...parsedSubjects);
 
   const properNouns = text.match(/\b[A-Z][A-Za-z0-9]*(?:\s+[A-Z][A-Za-z0-9]*)*\b/g) || [];
   const modelNumbers = text.match(/\b[A-Za-z]{2,}\s+\d{2,5}[A-Za-z]?\b/g) || [];
@@ -200,10 +203,11 @@ function extractEntities(input: ImagePermissionInput): string[] {
 
 const CHART_RE = /\b(chart|graph|plot|statistics|stats|trend|data|growth|percentage|distribution|timeline)\b/i;
 const TECHNICAL_RE = /\b(schematic|circuit|blueprint|technical|engineering|component|specification|architecture|layout)\b/i;
-const PRODUCT_RE = /\b(product|model|specifications?|review|buy|price|version|series|versus|vs\.?|compare)\b/i;
+const PRODUCT_RE = /\b(product|model|specifications?|review|buy|price|version|series|gpu|phone|laptop|camera|vehicle|car|console|headphones?)\b/i;
 const DIAGRAM_RE = /\b(diagram|how does|how do|process|cycle|mechanism|structure|workflow|steps?|flow|work|works|working|operation|lifecycle)\b/i;
 const REAL_WORLD_RE =
   /\b(photograph|photo|picture|look like|appearance|landmark|building|city|country|animal|plant|person|people|historical|monument|company|headquarters|rocket|spacecraft|vehicle|organization)\b/i;
+const SCREENSHOT_RE = /\b(screenshot|screen capture|app interface|website interface|UI mockup|webpage mockup)\b/i;
 
 /** Choose a representation from the meaning of the request, not from entity names. */
 function visualKindFor(
@@ -212,8 +216,9 @@ function visualKindFor(
   entities: string[]
 ): ImagePermission["visualKind"] {
   if (CHART_RE.test(message)) return "chart";
+  if (SCREENSHOT_RE.test(message)) return "screenshot";
   if (TECHNICAL_RE.test(message)) return "technical";
-  if (intents.includes("comparison") || PRODUCT_RE.test(message)) return "product";
+  if (PRODUCT_RE.test(message) || (intents.includes("comparison") && /\b[A-Z]{1,6}\s?\d{2,5}\b/i.test(message))) return "product";
   if (DIAGRAM_RE.test(message)) return "diagram";
   if (REAL_WORLD_RE.test(message)) return "photograph";
   // Researching a named real-world entity is usually best served by real imagery.
@@ -224,9 +229,8 @@ function visualKindFor(
 }
 
 /**
- * Decide whether this turn may request images. Allowed primary or secondary
- * intents authorise retrieval; greetings/reactions and follow-ups are hard
- * blocks, other blocked tasks only block when no allowed intent is present.
+ * Decide whether this turn may request images. A useful visual or explicit
+ * request is required; greetings/reactions and unrelated tasks remain blocked.
  */
 export function classifyImagePermission(input: ImagePermissionInput): ImagePermission {
   const message = input.message.trim();
@@ -238,9 +242,8 @@ export function classifyImagePermission(input: ImagePermissionInput): ImagePermi
   const entityGroups = entities.map(tokens).filter((group) => group.length > 0);
   const primary = intents[0];
   const visualKind = visualKindFor(message, intents, entities);
-  // Image lookup has no API/token cost, so every allowed request can show up
-  // to two relevant visuals — identical across Low, Medium and High effort.
-  const suggestedCount: 1 | 2 = 2;
+  // One visual is enough for a single subject; comparisons may use one per side.
+  const suggestedCount: 1 | 2 = intents.includes("comparison") && entityGroups.length > 1 ? 2 : 1;
 
   // Greetings/reactions and follow-ups are hard blocks; an explicit visual
   // request is the only override. Other blocked tasks (coding, planning, etc.)
@@ -267,21 +270,26 @@ export function classifyImagePermission(input: ImagePermissionInput): ImagePermi
     };
   }
 
-  // Intent-driven retrieval: an allowed study intent (knowledge, explanation,
-  // research, analysis, comparison) automatically authorises two web images —
-  // the student does not have to ask for a picture. An explicit visual request
-  // is the override for otherwise blocked turns, and still needs a named
-  // subject to stay relevant.
+  // A substantive intent alone is not enough: only explicit visual requests,
+  // visual topics, useful processes, or concrete product comparisons qualify.
   let allowedDecision = false;
   let reason = "no_allowed_intent";
-  if (allowed.length > 0) {
+  const visualValue = explicitVisual || isVisuallyRelevant({
+    question: input.analysis.resolvedQuestion || message,
+    requestKind: "research",
+    intent: input.analysis.intent || "general",
+  }) || (visualKind === "product" && intents.includes("comparison")) ||
+    (allowed.length > 0 && /\b(how does|how do|how .* work|process|cycle|mechanism|structure|steps?)\b|कैसे|क्यों|समझाओ/i.test(message));
+  if (allowed.length > 0 && visualValue) {
     allowedDecision = true;
-    reason = `allowed:${allowed.join(",")}`;
+    reason = `visually_relevant:${allowed.join(",")}`;
   } else if (explicitVisual && entities.length > 0) {
     allowedDecision = true;
     reason = "allowed:explicit_visual";
   } else if (blocked.length > 0) {
     reason = `blocked:${blocked.join(",")}`;
+  } else if (allowed.length > 0) {
+    reason = "no_visual_value";
   }
 
   return {

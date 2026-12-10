@@ -74,10 +74,10 @@ test("secondary intents and query expansion scale monotonically", () => {
   assert.equal(detectComplexity(question), "complex");
 });
 
-test("allowed intents keep images in every effort; blocked intents stay blocked", () => {
+test("visually useful intents keep image decisions consistent across effort", () => {
   const planner = createResponseArchitectureSystem();
   const allowed = [
-    "What is artificial intelligence?",
+    "What is a neural network?",
     "Explain neural networks",
     "Research SpaceX and its launches",
     "Analyse the French Revolution",
@@ -110,7 +110,7 @@ test("allowed intents keep images in every effort; blocked intents stay blocked"
         history: [],
       });
       assert.equal(permission.allowed, true, `${effort} blocked: ${message}`);
-      assert.equal(permission.suggestedCount, 2, `${effort} image count differs for: ${message}`);
+      assert.equal(permission.suggestedCount, message.startsWith("Compare ") ? 2 : 1, `${effort} image count differs for: ${message}`);
       const plan = planner.plan({
         analysis,
         evidence: { evidence: [], sources: [] },

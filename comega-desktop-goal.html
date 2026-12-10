@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comega — What are you preparing for?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<style>
+  :root {
+    --bg: #07060a;
+    --text: #f6f3f7;
+    --muted: #9a93a6;
+    --pink: #ff2d8a;
+    --pink-soft: #ff6fb0;
+    --border: rgba(255,255,255,.10);
+    --card: rgba(255,255,255,.05);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    height: 100vh;
+  }
+  body { font-size: 16px; line-height: 1.5; }
+  h1, h2, h3, .serif { font-family: "Instrument Serif", Georgia, serif; }
+
+  /* ===== Top Nav ===== */
+  .top-nav {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 64px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 48px;
+    z-index: 50;
+  }
+  .logo { font-family: "Instrument Serif", serif; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; cursor: pointer; }
+  .logo span { color: var(--pink); }
+  .nav-right { display: flex; gap: 12px; align-items: center; }
+  .skip-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 24px;
+    border-radius: 999px;
+    font-family: "DM Sans", sans-serif; font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: all .2s;
+  }
+  .skip-btn:hover { background: rgba(255,255,255,.08); border-color: var(--pink); }
+
+  /* ===== Progress ===== */
+  .progress-wrap {
+    position: fixed; top: 64px; left: 0; right: 0;
+    padding: 0 48px; height: 40px;
+    display: flex; align-items: center; justify-content: space-between;
+    z-index: 40;
+  }
+  .step-text { font-family: "DM Sans", sans-serif; font-size: 14px; color: var(--muted); font-weight: 500; }
+  .progress-bar {
+    width: 320px; height: 4px;
+    background: rgba(255,255,255,.06);
+    border-radius: 2px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--pink), var(--pink-soft));
+    border-radius: 2px; box-shadow: 0 0 16px rgba(255,45,138,.35);
+    transition: width .5s ease;
+  }
+
+  /* ===== Ambient background ===== */
+  .ambient {
+    position: fixed; inset: 0; z-index: 0;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, rgba(255,45,138,.08), transparent 70%),
+                radial-gradient(circle at 20% 30%, rgba(255,111,176,.05), transparent 50%);
+  }
+  .dotted-grid {
+    position: fixed; inset: 0; z-index: 1;
+    background-image: radial-gradient(rgba(255,255,255,.03) 1px, transparent 1px);
+    background-size: 24px 24px;
+    pointer-events: none;
+  }
+  .cursor-glow {
+    position: fixed; top: 0; left: 0; width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(255,45,138,.15), transparent 60%);
+    border-radius: 50%; pointer-events: none; z-index: 2;
+    transform: translate(-50%, -50%); mix-blend-mode: screen;
+    will-change: transform;
+  }
+
+  /* ===== Main shell ===== */
+  .shell {
+    position: relative; z-index: 10;
+    height: calc(100vh - 104px);
+    padding-top: 40px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage {
+    width: 100%; max-width: 1200px;
+    padding: 0 48px;
+    display: flex; gap: 64px; align-items: center;
+  }
+
+  /* ===== Left Column ===== */
+  .left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .step-label {
+    font-family: "DM Sans", sans-serif; font-size: 12px; font-weight: 700;
+    letter-spacing: 2px; text-transform: uppercase;
+    color: var(--pink-soft); margin-bottom: 16px;
+  }
+  .headline {
+    font-family: "Instrument Serif", serif; font-size: 48px; line-height: 1.05;
+    font-weight: 700; margin: 0 0 10px 0; letter-spacing: -1px;
+  }
+  .headline .emph {
+    font-style: italic; color: var(--pink-soft);
+  }
+  .subtext {
+    font-family: "DM Sans", sans-serif; font-size: 17px; color: var(--muted);
+    margin: 0 0 32px 0; line-height: 1.6; max-width: 440px;
+  }
+
+  /* ===== Goal grid ===== */
+  .goal-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px;
+  }
+  .goal-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 20px; padding: 22px 20px;
+    cursor: pointer; transition: all .2s;
+    display: flex; flex-direction: column; gap: 12px;
+    position: relative; overflow: hidden;
+  }
+  .goal-card:hover { border-color: var(--pink); background: rgba(255,45,138,.06); }
+  .goal-card.selected {
+    border-color: var(--pink);
+    background: rgba(255,45,138,.12);
+    box-shadow: 0 0 32px rgba(255,45,138,.25);
+  }
+  .goal-card:active { transform: translateY(-2px); }
+  .goal-icon {
+    width: 40px; height: 40px; border-radius: 12px;
+    background: rgba(255,255,255,.08);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: var(--pink-soft);
+  }
+  .goal-card.selected .goal-icon { color: var(--pink); background: rgba(255,45,138,.18); }
+  .goal-title {
+    font-family: "Instrument Serif", serif; font-size: 20px; font-weight: 700;
+    color: var(--text); margin: 0; letter-spacing: -0.5px;
+  }
+  .goal-desc {
+    font-family: "DM Sans", sans-serif; font-size: 14px; color: var(--muted);
+    margin: 0; line-height: 1.5;
+  }
+  .goal-card .check {
+    position: absolute; top: 16px; right: 16px;
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 2px solid var(--border); background: var(--bg);
+    opacity: 0; transform: scale(0.6); transition: all .2s;
+  }
+  .goal-card.selected .check {
+    opacity: 1; transform: scale(1); border-color: var(--pink); background: var(--pink);
+  }
+  .goal-card.selected .check::after {
+    content: '✓'; position: absolute; top: 50%; left: 50%;
+    transform: translate(-50%, -50%); color: #07060a;
+    font-size: 12px; font-weight: 700;
+  }
+
+  /* ===== Daily goal selector ===== */
+  .daily-goal-wrap {
+    margin-bottom: 32px;
+  }
+  .daily-goal-label {
+    font-family: "DM Sans", sans-serif; font-size: 13px; font-weight: 700;
+    letter-spacing: 1px; text-transform: uppercase; color: var(--pink-soft);
+    margin-bottom: 12px; display: block;
+  }
+  .daily-options {
+    display: flex; gap: 10px; flex-wrap: wrap;
+  }
+  .daily-opt {
+    background: var(--card); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 20px; border-radius: 999px;
+    font-family: "DM Sans", sans-serif; font-size: 14px; font-weight: 500;
+    cursor: pointer; transition: all .2s; white-space: nowrap;
+  }
+  .daily-opt:hover { border-color: var(--pink); background: rgba(255,45,138,.08); }
+  .daily-opt.selected {
+    border-color: var(--pink); background: rgba(255,45,138,.14);
+    color: var(--pink-soft);
+  }
+
+  /* ===== Buttons ===== */
+  .button-row { display: flex; gap: 12px; margin-top: 8px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 56px; padding: 0 32px; border-radius: 999px;
+    font-family: "DM Sans", sans-serif; font-size: 16px; font-weight: 600;
+    cursor: pointer; border: none; outline: none; transition: all .2s;
+  }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-ghost {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover:not(:disabled) { border-color: var(--pink); background: rgba(255,45,138,.08); }
+  .btn-primary {
+    background: #fff; color: #07060a;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.12);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #fff; transform: translateY(-1px);
+    box-shadow: 0 0 24px rgba(255,45,138,.35), 0 0 0 1px rgba(255,255,255,.12);
+  }
+  .btn-primary:active:not(:disabled) { transform: translateY(0); }
+
+  /* ===== Right Column / Stage ===== */
+  .right { flex: 0 0 480px; height: 560px; position: relative; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+  #stageCanvas {
+    width: 100%; height: 100%; border-radius: 24px;
+    background: rgba(255,255,255,.02); border: 1px solid var(--border);
+    position: relative;
+  }
+
+  .preview-card {
+    position: absolute; inset: 24px; z-index: 5;
+    background: var(--card); border: 1px solid var(--border);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border-radius: 24px; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 10px; padding: 32px;
+    pointer-events: none; opacity: 0; transition: opacity .4s ease, transform .4s ease;
+    transform: translateY(10px);
+    box-shadow: 0 20px 40px rgba(0,0,0,.35);
+  }
+  .preview-card.visible { opacity: 1; transform: translateY(0); }
+  .preview-text { font-family: "Instrument Serif", serif; font-size: 22px; color: var(--text); text-align: center; line-height: 1.3; }
+  .preview-text .goal-emph { color: var(--pink-soft); font-style: italic; font-weight: 700; }
+  .preview-sub { font-family: "DM Sans", sans-serif; font-size: 13px; color: var(--muted); text-align: center; }
+
+  /* ===== Animations ===== */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(22px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate-in { animation: fadeUp .65s ease both; }
+  .animate-in:nth-child(2) { animation-delay: .12s; }
+  .animate-in:nth-child(3) { animation-delay: .24s; }
+  .animate-in:nth-child(4) { animation-delay: .36s; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-in, .preview-card { animation: none !important; transition: none !important; opacity: 1 !important; transform: none !important; }
+  }
+
+  ::-webkit-scrollbar { display: none; }
+  html { scrollbar-width: none; }
+</style>
+</head>
+<body>
+
+  <div class="ambient"></div>
+  <div class="dotted-grid"></div>
+  <div class="cursor-glow" id="cursorGlow"></div>
+
+  <nav class="top-nav">
+    <div class="logo">C<span style="color:var(--pink)">omega</span></div>
+    <div class="nav-right">
+      <button class="btn btn-ghost" id="backBtn" style="height:40px;padding:0 18px;font-size:14px;">Back</button>
+      <button class="skip-btn" id="skipBtn">Skip</button>
+    </div>
+  </nav>
+
+  <div class="progress-wrap">
+    <div class="step-text">Step 2 of 2 &nbsp;·&nbsp; Your goals</div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="step-text" style="color: var(--pink-soft); font-weight: 700;">100% complete</div>
+  </div>
+
+  <main class="shell">
+    <div class="stage">
+      <div class="left">
+        <div class="step-label animate-in">Tell us your goal</div>
+        <h1 class="headline animate-in">
+          What are you preparing for?<br><span class="emph">Pick one.</span>
+        </h1>
+        <p class="subtext animate-in">You can change it anytime from Settings.</p>
+
+        <div class="goal-grid animate-in" id="goalGrid">
+          <button class="goal-card" data-goal="school" data-key="1">
+            <div class="goal-icon">📖</div>
+            <h3 class="goal-title">School exams</h3>
+            <p class="goal-desc">Board exams, midterms and finals prep</p>
+            <div class="check"></div>
+          </button>
+          <button class="goal-card" data-goal="college" data-key="2">
+            <div class="goal-icon">🎓</div>
+            <h3 class="goal-title">College</h3>
+            <p class="goal-desc">University courses and degree support</p>
+            <div class="check"></div>
+          </button>
+          <button class="goal-card" data-goal="competitive" data-key="3">
+            <div class="goal-icon">🎯</div>
+            <h3 class="goal-title">Competitive exams</h3>
+            <p class="goal-desc">Entrance tests and certification prep</p>
+            <div class="check"></div>
+          </button>
+          <button class="goal-card" data-goal="skills" data-key="4">
+            <div class="goal-icon">✨</div>
+            <h3 class="goal-title">Skill development</h3>
+            <p class="goal-desc">Learn new skills at your own pace</p>
+            <div class="check"></div>
+          </button>
+        </div>
+
+        <div class="daily-goal-wrap animate-in">
+          <span class="daily-goal-label">Daily study goal</span>
+          <div class="daily-options" id="dailyOptions">
+            <button class="daily-opt selected" data-goal="30m">30 min</button>
+            <button class="daily-opt" data-goal="1h">1 hour</button>
+            <button class="daily-opt" data-goal="2h">2 hours</button>
+            <button class="daily-opt" data-goal="custom">Custom</button>
+          </div>
+        </div>
+
+        <div class="button-row animate-in">
+          <button class="btn btn-ghost" id="backBtn2">Back</button>
+          <button class="btn btn-primary" id="finishBtn" disabled>Finish setup</button>
+        </div>
+      </div>
+
+      <div class="right">
+        <canvas id="stageCanvas"></canvas>
+        <div class="preview-card" id="previewCard">
+          <div class="preview-text">Ready to <span class="goal-emph">study</span>?</div>
+          <div class="preview-sub" id="previewSub">Your personalised space awaits.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    /* ---------- Cursor glow ---------- */
+    const cursorGlow = document.getElementById('cursorGlow');
+    window.addEventListener('mousemove', (e) => {
+      cursorGlow.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+    });
+
+    /* ---------- Three.js stage ---------- */
+    const canvas = document.getElementById('stageCanvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setClearColor(0x07060a, 0);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(55, canvas.clientWidth / canvas.clientHeight, 0.1, 100);
+    camera.position.set(0, 0, 4.5);
+
+    const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambient);
+    const pLight = new THREE.PointLight(0xff2d8a, 2, 10);
+    pLight.position.set(1, 1, 2);
+    scene.add(pLight);
+
+    const nodeCount = 48;
+    const nodes = [];
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(nodeCount * 3);
+    const colors = new Float32Array(nodeCount * 3);
+
+    for (let i = 0; i < nodeCount; i++) {
+      const phi = Math.acos(-1 + (2 * i) / nodeCount);
+      const theta = Math.sqrt(nodeCount * Math.PI) * phi;
+      const r = 2.4;
+      const x = r * Math.sin(phi) * Math.cos(theta);
+      const y = r * Math.sin(phi) * Math.sin(theta);
+      const z = r * Math.cos(phi);
+      positions.set([x, y, z], i * 3);
+      const c = new THREE.Color(0xff2d8a).lerp(new THREE.Color(0xff6fb0), i / nodeCount);
+      colors.set([c.r, c.g, c.b], i * 3);
+      nodes.push({ x, y, z, vx: 0, vy: 0, vz: 0, ox: x, oy: y, oz: z });
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const pointMat = new THREE.PointsMaterial({ size: 0.065, vertexColors: true, transparent: true, opacity: 0.9 });
+    const points = new THREE.Points(geometry, pointMat);
+    scene.add(points);
+
+    const edgeMaterial = new THREE.LineBasicMaterial({ color: 0xff2d8a, transparent: true, opacity: 0.18 });
+    const edgeGeo = new THREE.BufferGeometry();
+    const edgePos = [];
+    const edgeColors = [];
+    for (let i = 0; i < nodeCount; i++) {
+      for (let j = i + 1; j < nodeCount; j++) {
+        const dx = nodes[i].x - nodes[j].x;
+        const dy = nodes[i].y - nodes[j].y;
+        const dz = nodes[i].z - nodes[j].z;
+        const d = Math.sqrt(dx*dx + dy*dy + dz*dz);
+        if (d < 2.2) {
+          edgePos.push(nodes[i].x, nodes[i].y, nodes[i].z, nodes[j].x, nodes[j].y, nodes[j].z);
+          edgeColors.push(1, 0.18, 0.54, 1, 0.18, 0.54);
+        }
+      }
+    }
+    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
+    edgeGeo.setAttribute('color', new THREE.Float32BufferAttribute(edgeColors, 3));
+    const edgesMesh = new THREE.LineSegments(edgeGeo, edgeMaterial);
+    scene.add(edgesMesh);
+
+    const mouse = new THREE.Vector2();
+    const raycaster = new THREE.Raycaster();
+    const mouseTarget = new THREE.Vector3(0, 0, 0);
+
+    let pulse = 0;
+
+    window.addEventListener('mousemove', (e) => {
+      mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    });
+
+    function updateNetwork(time) {
+      for (let i = 0; i < nodeCount; i++) {
+        const n = nodes[i];
+        n.x = n.ox + Math.sin(time * 0.0014 + i) * 0.14 * (1 + pulse);
+        n.y = n.oy + Math.cos(time * 0.0011 + i * 1.4) * 0.11 * (1 + pulse);
+        n.z = n.oz + Math.sin(time * 0.0017 + i * 0.8) * 0.09 * (1 + pulse);
+        positions[i*3] = n.x; positions[i*3+1] = n.y; positions[i*3+2] = n.z;
+      }
+      geometry.attributes.position.needsUpdate = true;
+
+      raycaster.setFromCamera(mouse, camera);
+      const dir = new THREE.Vector3();
+      raycaster.ray.direction.get(dir);
+      const target = new THREE.Vector3().addVectors(camera.position, dir.multiplyScalar(3.5));
+      mouseTarget.lerp(target, 0.05);
+
+      for (let i = 0; i < nodeCount; i++) {
+        const n = nodes[i];
+        const dx = mouseTarget.x - n.x;
+        const dy = mouseTarget.y - n.y;
+        const dz = mouseTarget.z - n.z;
+        const dist = Math.sqrt(dx*dx + dy*dy + dz*dz);
+        const force = Math.max(0, (1.3 - dist) * 0.002);
+        n.vx += dx * force; n.vy += dy * force; n.vz += dz * force;
+        n.x += n.vx; n.y += n.vy; n.z += n.vz;
+        n.vx *= 0.92; n.vy *= 0.92; n.vz *= 0.92;
+        positions[i*3] = n.x; positions[i*3+1] = n.y; positions[i*3+2] = n.z;
+      }
+      geometry.attributes.position.needsUpdate = true;
+
+      const opacity = 0.14 + Math.sin(time * 0.002) * 0.06 + pulse * 0.1;
+      edgeMaterial.opacity = Math.min(0.35, opacity);
+      pointMat.opacity = 0.8 + Math.sin(time * 0.0015) * 0.1 + pulse * 0.2;
+
+      camera.position.x = Math.sin(time * 0.0004) * 0.6;
+      camera.position.y = Math.cos(time * 0.0005) * 0.4;
+      camera.lookAt(0, 0, 0);
+
+      renderer.render(scene, camera);
+    }
+
+    let currentPulse = 0;
+    let pulseDecay = 0;
+    function tick() {
+      if (pulseDecay > 0) {
+        currentPulse = pulseDecay;
+        pulseDecay *= 0.92;
+        if (pulseDecay < 0.01) pulseDecay = 0;
+      } else {
+        currentPulse *= 0.96;
+      }
+      pulse = currentPulse;
+      updateNetwork(performance.now());
+      requestAnimationFrame(tick);
+    }
+    tick();
+
+    window.addEventListener('resize', () => {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    /* ---------- App logic ---------- */
+    const goalCards = document.querySelectorAll('.goal-card');
+    const dailyOpts = document.querySelectorAll('.daily-opt');
+    const finishBtn = document.getElementById('finishBtn');
+    const previewCard = document.getElementById('previewCard');
+    const previewText = document.getElementById('previewText') || document.querySelector('.preview-text');
+    const previewSub = document.getElementById('previewSub');
+    const backBtn = document.getElementById('backBtn');
+    const backBtn2 = document.getElementById('backBtn2');
+    const skipBtn = document.getElementById('skipBtn');
+
+    const goalLabels = {
+      school: 'School exams',
+      college: 'College',
+      competitive: 'Competitive exams',
+      skills: 'Skill development'
+    };
+    const goalSubs = {
+      school: 'Board exams, midterms and finals prep',
+      college: 'University courses and degree support',
+      competitive: 'Entrance tests and certification prep',
+      skills: 'Learn new skills at your own pace'
+    };
+
+    let selectedGoal = null;
+    let selectedDaily = '30m';
+
+    function selectGoal(card) {
+      goalCards.forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      selectedGoal = card.dataset.goal;
+      pulseDecay = 0.5;
+      updatePreview();
+      validate();
+    }
+
+    function updatePreview() {
+      if (!selectedGoal) return;
+      previewCard.classList.add('visible');
+      previewCard.querySelector('.preview-text').innerHTML = `Ready to <span class="goal-emph">${goalLabels[selectedGoal]}</span>?`;
+      previewSub.textContent = goalSubs[selectedGoal];
+    }
+
+    goalCards.forEach(card => {
+      card.addEventListener('click', () => selectGoal(card));
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); selectGoal(card); }
+      });
+      card.setAttribute('tabindex', '0');
+    });
+
+    dailyOpts.forEach(opt => {
+      opt.addEventListener('click', () => {
+        dailyOpts.forEach(o => o.classList.remove('selected'));
+        opt.classList.add('selected');
+        selectedDaily = opt.dataset.goal;
+        pulseDecay = 0.3;
+        validate();
+      });
+    });
+
+    function validate() {
+      finishBtn.disabled = selectedGoal === null;
+    }
+
+    finishBtn.addEventListener('click', () => {
+      localStorage.setItem('comega_goal', selectedGoal);
+      localStorage.setItem('comega_daily_goal', selectedDaily);
+      const name = localStorage.getItem('comega_name') || 'there';
+      alert(`Welcome, ${name}! You're all set for ${goalLabels[selectedGoal]} with a ${selectedDaily} daily goal.`);
+      // In production this would navigate to the dashboard/tutor
+      window.location.href = 'https://comega.online/tutor';
+    });
+
+    backBtn.addEventListener('click', () => { window.history.back(); });
+    backBtn2.addEventListener('click', () => { window.history.back(); });
+    skipBtn.addEventListener('click', () => {
+      localStorage.setItem('comega_goal', 'general');
+      window.location.href = 'https://comega.online/tutor';
+    });
+
+    // Keyboard: 1-4 select goal cards, Enter = finish, Esc/Backspace = back
+    window.addEventListener('keydown', (e) => {
+      const key = e.key;
+      if (key >= '1' && key <= '4') {
+        e.preventDefault();
+        const idx = parseInt(key) - 1;
+        if (goalCards[idx]) selectGoal(goalCards[idx]);
+      }
+      if (key === 'Enter') { e.preventDefault(); if (!finishBtn.disabled) finishBtn.click(); }
+      if (key === 'Escape' || key === 'Backspace') { e.preventDefault(); window.history.back(); }
+    });
+
+    // Focus first goal card for keyboard navigation
+    goalCards[0]?.focus();
+  </script>
+</body>
+</html>

@@ -30,7 +30,7 @@ const VISUAL_INTENT =
   /\b(diagram|infographic|process|steps|flow|chart|illustration|graph|lifecycle|explained|overview|tutorial|guide|structure|pattern|cycle|stages)\b/i;
 /** Brand assets, author headshots and marketplace shots are not study visuals. */
 const LOW_QUALITY =
-  /\b(logo|favicon|icon|banner|homepage|screenshot|brand|advert|shop|store|product page|profile|profile picture|avatar|headshot|author|contributor|staff|team photo|wallpaper|og-card|og-image|ogimage|open-graph|social card|share card|thumbnail|featured image|hero image)\b/i;
+  /\b(logo|favicon|icon|banner|homepage|brand|advert|shop|store|product page|profile|profile picture|avatar|headshot|author|contributor|staff|team photo|wallpaper|og-card|og-image|ogimage|open-graph|social card|share card|thumbnail|featured image|hero image)\b/i;
 /** A relevant page can still link a totally unrelated asset — judge the file itself. */
 const BAD_FILENAME =
   /\b(logo|icon|arrow|banner|spacer|pixel|tracking|social|share|background|pattern|btn|button|sprite|placeholder|blank|avatar|author|gfg_|default|emoji|divider)\b/i;
@@ -90,6 +90,7 @@ const KIND_SUFFIXES: Record<string, string> = {
   illustration: "illustration explained concept",
   chart: "chart graph data visualization",
   technical: "technical diagram schematic",
+  screenshot: "app website interface screenshot screen capture",
 };
 
 export function buildImageQuery(
@@ -107,8 +108,6 @@ export function buildImageQuery(
   const subjectTokens = subject?.trim()
     ? subject.trim().split(/\s+/).filter(Boolean).filter((token) => !suffixWords.has(token.toLowerCase()))
     : [];
-  const topic = subjectTokens.length ? subjectTokens.join(" ") : terms.filter((term) => !suffixWords.has(term)).join(" ");
-
   const q = question.toLowerCase();
   const heuristicSuffix = /\b(machine learning|ml|artificial intelligence|ai|data science|deep learning)\b/.test(q)
     ? "lifecycle basics data science algorithms pattern infographic"
@@ -118,10 +117,15 @@ export function buildImageQuery(
   const resolvedSuffix = visualKind && KIND_SUFFIXES[visualKind] ? KIND_SUFFIXES[visualKind] : heuristicSuffix;
   const resolvedSuffixWords = new Set(resolvedSuffix.split(/\s+/));
   const finalTopic = (subjectTokens.length ? subjectTokens : terms)
-    .flatMap((token) => token.split(/\s+/))
+    .flatMap((token) => token.split(/\s+/));
+  const topicSet = new Set(finalTopic.map((token) => token.toLowerCase()));
+  const contextualTerms = terms
+    .filter((token) => !topicSet.has(token.toLowerCase()) && !resolvedSuffixWords.has(token.toLowerCase()))
+    .slice(0, 3);
+  const preciseTopic = [...finalTopic, ...contextualTerms]
     .filter((token) => !resolvedSuffixWords.has(token.toLowerCase()))
     .join(" ");
-  const finalQuery = `${finalTopic} ${resolvedSuffix}`.trim();
+  const finalQuery = `${preciseTopic} ${resolvedSuffix}`.trim();
   return finalQuery.slice(0, 220);
 }
 
@@ -133,6 +137,7 @@ const KIND_MARKERS: Record<string, RegExp> = {
   illustration: /\b(illustration|diagram|explained|concept|overview)\b/i,
   chart: /\b(chart|graph|plot|data|statistics|visualization)\b/i,
   technical: /\b(schematic|technical|blueprint|circuit|diagram|architecture)\b/i,
+  screenshot: /\b(screenshot|screen capture|interface|ui|website|app)\b/i,
 };
 
 export function relevanceScore(
@@ -141,6 +146,8 @@ export function relevanceScore(
   visualKind?: string,
   effort?: "low" | "medium" | "high"
 ): number {
+  if (!safeImageUrl(image.url) || !safeImageUrl(image.pageUrl)) return -1;
+  if (typeof image.width === "number" && typeof image.height === "number" && Math.min(image.width, image.height) < 180) return -1;
   const strictness = effort === "high" ? 2 : effort === "medium" ? 1 : 0;
   // The actual asset name is the strongest signal: a relevant article often
   // links arrows, logos and stock photos that have nothing to do with the topic.
@@ -160,7 +167,12 @@ export function relevanceScore(
   const titleMatch = terms.filter(
     (term) => term.length >= 2 && [...titleTokens].some((token) => tokenMatches(token, term))
   ).length;
-  if (!fileMatch && !titleMatch) return -1; // no topical connection at all
+  const topicalMatches = new Set([
+    ...terms.filter((term) => [...fileTokens].some((token) => tokenMatches(token, term))),
+    ...terms.filter((term) => [...titleTokens].some((token) => tokenMatches(token, term))),
+  ]).size;
+  const minimumCoverage = Math.max(1, Math.ceil(terms.length * (strictness === 2 ? 0.6 : 0.5)));
+  if (topicalMatches < minimumCoverage) return -1;
 
   const scoreParts: number[] = [];
   scoreParts.push(Math.min(3, fileMatch) * 4); // asset itself names the topic
@@ -186,15 +198,14 @@ export function relevanceScore(
   }
 
   const haystack = `${image.title} ${image.source} ${image.pageUrl} ${image.url}`.toLowerCase();
+  if (LOW_QUALITY.test(haystack) || BAD_FILENAME.test(filename) || STOCK_DOMAIN.test(`${image.source} ${image.pageUrl} ${image.title}`)) return -1;
   if (VISUAL_INTENT.test(haystack) || VISUAL_INTENT.test(filename)) scoreParts.push(4);
   // Commons file names are written to describe the actual diagram.
   if (image.source.includes("wikimedia")) scoreParts.push(7);
-  if (LOW_QUALITY.test(haystack) || BAD_FILENAME.test(filename)) scoreParts.push(-16);
-  if (STOCK_DOMAIN.test(`${image.source} ${image.pageUrl} ${image.title}`)) scoreParts.push(-16);
   if (UNOFFICIAL_BLOG_DOMAIN.test(`${image.source} ${image.pageUrl}`)) scoreParts.push(-8);
   // Tiny `-150x150.png` files are almost always author avatars or thumbnails.
   const tiny = image.url.match(/-(\d{2,4})x(\d{2,4})\.(?:png|jpe?g|webp)/i);
-  if (tiny && Math.min(Number(tiny[1]), Number(tiny[2])) < 220) scoreParts.push(-12);
+  if (tiny && Math.min(Number(tiny[1]), Number(tiny[2])) < 220) return -1;
   if (TRUSTED_DOMAIN.test(`${image.source} ${image.pageUrl}`)) scoreParts.push(2 + strictness);
 
   // Official company, government, research, and documentation domains get highest priority
@@ -208,6 +219,10 @@ export function relevanceScore(
   }
   if (terms.some((term) => term.length >= 3 && domainOnly.includes(term))) {
     scoreParts.push(4 + strictness * 2);
+  }
+  if (typeof image.width === "number" && typeof image.height === "number") {
+    const shortestEdge = Math.min(image.width, image.height);
+    if (shortestEdge >= 600) scoreParts.push(3);
   }
 
   // Preferred representation: a diagram request should not be answered with a
@@ -249,10 +264,13 @@ export function rankImages(
 
   const accepted: WebImage[] = [];
   const usedPages = new Set<string>();
+  const usedAssets = new Set<string>();
   const accept = (image: WebImage): boolean => {
-    const page = image.pageUrl.split("?")[0];
-    if (usedPages.has(page)) return false;
+    const page = image.pageUrl.split("?")[0].replace(/\/$/, "").toLowerCase();
+    const asset = image.url.split("#")[0].split("?")[0].replace(/\/$/, "").toLowerCase();
+    if (usedPages.has(page) || usedAssets.has(asset)) return false;
     usedPages.add(page);
+    usedAssets.add(asset);
     accepted.push(image);
     return true;
   };
@@ -280,11 +298,19 @@ export function rankImages(
   return accepted;
 }
 
-function safeUrl(raw: unknown): string | null {
+export function safeImageUrl(raw: unknown): string | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   try {
     const url = new URL(raw);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : null;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (url.username || url.password) return null;
+    const host = url.hostname.toLowerCase();
+    if (
+      host === "localhost" || host.endsWith(".localhost") || host === "::1" || host === "[::1]" ||
+      /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) return null;
+    return url.toString();
   } catch {
     return null;
   }
@@ -299,9 +325,9 @@ function domainOf(raw: string): string {
 }
 
 function imageUrl(item: unknown): string | null {
-  if (typeof item === "string") return safeUrl(item);
+  if (typeof item === "string") return safeImageUrl(item);
   if (item && typeof item === "object" && "url" in item)
-    return safeUrl((item as { url?: unknown }).url);
+    return safeImageUrl((item as { url?: unknown }).url);
   return null;
 }
 
@@ -310,15 +336,19 @@ function makeImage(
   title: string,
   pageUrl: string,
   index: number,
-  publishedDate?: string
+  publishedDate?: string,
+  width?: number,
+  height?: number
 ): WebImage {
   return {
     id: `web-image-${index + 1}`,
     url,
     title: title.trim().slice(0, 140) || "Web image",
     source: domainOf(pageUrl || url),
-    pageUrl: safeUrl(pageUrl) || new URL(url).origin,
+    pageUrl: safeImageUrl(pageUrl) || new URL(url).origin,
     ...(publishedDate ? { publishedDate } : {}),
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
   };
 }
 
@@ -352,7 +382,7 @@ async function fromWikimedia(
       query?: {
         pages?: Record<string, {
           title?: string;
-          imageinfo?: Array<{ url?: string; thumburl?: string; mime?: string; descriptionurl?: string }>;
+          imageinfo?: Array<{ url?: string; thumburl?: string; mime?: string; descriptionurl?: string; width?: number; height?: number }>;
         }>;
       };
     };
@@ -360,7 +390,7 @@ async function fromWikimedia(
     const found: WebImage[] = [];
     for (const page of pages) {
       const info = page.imageinfo?.[0];
-      const imageUrl = safeUrl(info?.thumburl || info?.url);
+      const imageUrl = safeImageUrl(info?.thumburl || info?.url);
       if (!imageUrl) continue;
       if (!/^image\/(png|jpe?g|webp|svg\+xml)$/i.test(info?.mime || "")) continue;
       const title = String(page.title || "").replace(/^File:/i, "");
@@ -368,8 +398,11 @@ async function fromWikimedia(
         makeImage(
           imageUrl,
           title,
-          safeUrl(info?.descriptionurl) || "https://commons.wikimedia.org/",
-          found.length
+          safeImageUrl(info?.descriptionurl) || "https://commons.wikimedia.org/",
+          found.length,
+          undefined,
+          info?.width,
+          info?.height
         )
       );
       if (found.length >= limit) break;
@@ -429,7 +462,7 @@ async function fromTavily(
 
     // Prefer one visual per source page so the cards are genuinely varied.
     for (const result of data.results || []) {
-      const pageUrl = safeUrl(result.url) || "";
+      const pageUrl = safeImageUrl(result.url) || "";
       for (const item of result.images || []) {
         const url = imageUrl(item);
         if (url) add(url, result.title || "", pageUrl, false, result.published_date);
@@ -439,7 +472,7 @@ async function fromTavily(
     }
     if (found.length < limit) {
       for (const result of data.results || []) {
-        const pageUrl = safeUrl(result.url) || "";
+        const pageUrl = safeImageUrl(result.url) || "";
         for (const item of result.images || []) {
           const url = imageUrl(item);
           if (url) add(url, result.title || "", pageUrl, true, result.published_date);
@@ -448,14 +481,8 @@ async function fromTavily(
         if (found.length >= limit) break;
       }
     }
-    // Tavily also returns query-level images without page metadata. These are
-    // often logos, so only use them when nothing better was found.
-    if (found.length < limit) {
-      for (const item of data.images || []) {
-        const url = imageUrl(item);
-        if (url) add(url, `Image result for ${query}`, url);
-      }
-    }
+    // Ignore query-level images without a source page/caption: they cannot be
+    // attributed reliably and are disproportionately generic or decorative.
     return found;
   } catch {
     return [];
@@ -484,7 +511,7 @@ async function fromSerper(
     const found: WebImage[] = [];
     const seen = new Set<string>();
     for (const item of data.images || []) {
-      const url = safeUrl(item.imageUrl);
+      const url = safeImageUrl(item.imageUrl);
       if (!url || seen.has(url)) continue;
       seen.add(url);
       found.push(makeImage(url, item.title || `Image result for ${query}`, item.link || "", found.length));

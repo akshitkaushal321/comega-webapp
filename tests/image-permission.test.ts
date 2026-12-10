@@ -28,9 +28,9 @@ function image(title: string, url: string, pageUrl: string): WebImage {
 
 test("allowed knowledge, explanation, research and comparison intents", () => {
   const cases: Array<[string, string]> = [
-    ["What is AI?", "knowledge"],
+    ["What is a neural network?", "knowledge"],
     ["Explain neural networks", "explanation"],
-    ["Research SpaceX", "research"],
+    ["Research SpaceX launches", "research"],
     ["Compare RTX 5090 and RTX 4090", "comparison"],
     ["Analyse the causes of the French Revolution", "analysis"],
   ];
@@ -91,7 +91,7 @@ test("precise entity groups reject near-miss images", () => {
   assert.match(ranked[0].title, /5090/);
 });
 
-test("knowledge questions use the asked subject, not a fixed example", () => {
+test("knowledge questions keep exact entities but do not force images without visual value", () => {
   const cases: Array<[string, string]> = [
     ["what is ai", "ai"],
     ["what is space x", "space x"],
@@ -101,13 +101,15 @@ test("knowledge questions use the asked subject, not a fixed example", () => {
   ];
   for (const [question, expectedSubject] of cases) {
     const result = permission(question);
-    assert.equal(result.allowed, true, `expected images allowed for: ${question}`);
     assert.ok(
       result.entities.some((entity) => entity.toLowerCase().includes(expectedSubject)),
       `expected subject "${expectedSubject}" in ${JSON.stringify(result.entities)}`
     );
     assert.ok(result.entityGroups.length > 0);
   }
+  assert.equal(permission("what is ai").allowed, false);
+  assert.equal(permission("show me a diagram of ai").allowed, true);
+  assert.equal(permission("describe quantum tunneling").allowed, true);
   assert.deepEqual(extractTopicTerms("space x"), ["space", "x"]);
   assert.deepEqual(extractTopicTerms("what is AI"), ["ai"]);
 });
@@ -116,6 +118,15 @@ test("no entity means no forced image retrieval", () => {
   const result = permission("Show me something interesting");
   assert.equal(result.allowed, false);
   assert.equal(result.entities.length, 0);
+});
+
+test("only a useful visual or explicit request authorizes lookup, with minimal counts", () => {
+  assert.equal(permission("What is the capital of France?").allowed, false);
+  assert.equal(permission("What is a neural network?").allowed, true);
+  assert.equal(permission("What is a neural network?").suggestedCount, 1);
+  assert.equal(permission("Compare RTX 5090 and RTX 4090").suggestedCount, 2);
+  assert.equal(permission("Show me a screenshot of the Comega dashboard").visualKind, "screenshot");
+  assert.equal(permission("Show me a screenshot of the Comega dashboard").allowed, true);
 });
 
 function analysisFor(message: string, history: Turn[] = []): SISMAnalysis {
@@ -130,7 +141,7 @@ function analysisFor(message: string, history: Turn[] = []): SISMAnalysis {
   } as SISMAnalysis;
 }
 
-test("allowed study intents automatically retrieve two images without an explicit visual request", () => {
+test("visual topics retrieve one image and comparisons retrieve one per subject", () => {
   const cases: Array<[string, string]> = [
     ["What is photosynthesis?", "knowledge"],
     ["How does the heart pump blood?", "explanation"],
@@ -142,24 +153,24 @@ test("allowed study intents automatically retrieve two images without an explici
     const result = permission(question);
     assert.equal(result.allowed, true, `${expected} should auto-allow images: ${question}`);
     assert.ok(result.intents.includes(expected as never), `${expected} not detected in ${question}`);
-    assert.equal(result.suggestedCount, 2);
+    assert.equal(result.suggestedCount, question.startsWith("Compare ") ? 2 : 1);
   }
 });
 
-test("medium and high effort both retrieve two images for allowed intents", () => {
+test("medium and high effort preserve visually gated image counts", () => {
   const planner = createResponseArchitectureSystem();
   const cases: Array<[string, string]> = [
     ["What is the atom?", "knowledge"],
     ["Explain how the immune system responds to infection", "explanation"],
-    ["Research fusion energy", "research"],
-    ["Analyse the causes of climate change", "analysis"],
-    ["Compare Python and R", "comparison"],
+    ["Research fusion energy reactor diagram", "research"],
+    ["Analyse climate change trends as a chart", "analysis"],
+    ["Compare mitosis and meiosis", "comparison"],
   ];
   for (const effort of ["medium", "high"] as const) {
     for (const [question, category] of cases) {
       const result = permission(question);
       assert.equal(result.allowed, true, `${effort} blocked allowed intent: ${question}`);
-      assert.equal(result.suggestedCount, 2, `${effort} image count differs for: ${question}`);
+      assert.equal(result.suggestedCount, question.startsWith("Compare ") ? 2 : 1, `${effort} image count differs for: ${question}`);
       assert.ok(result.intents.includes(category as never), `${category} not detected in ${question}`);
       const plan = planner.plan({
         analysis: analysisFor(question, []),

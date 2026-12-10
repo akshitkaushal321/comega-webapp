@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { analyseQuestion, classifyRequestKind } from "../src/lib/ai/nlp.ts";
 import { classifyImagePermission } from "../src/lib/sism/image-permission.ts";
 import { createResponseArchitectureSystem } from "../src/lib/sism/planner.ts";
-import type { SISMAnalysis, SISMRequest } from "../src/types/sism.ts";
+import type { SISMAnalysis } from "../src/types/sism.ts";
 
 type Turn = { role: "user" | "assistant"; content: string };
 
@@ -29,7 +29,7 @@ function permissionFor(message: string, history: Turn[] = []) {
 }
 
 const allowedCases: Array<[string, string]> = [
-  ["What is artificial intelligence?", "knowledge"],
+  ["What is a neural network?", "knowledge"],
   ["Explain neural networks clearly", "explanation"],
   ["Research SpaceX and its launches", "research"],
   ["Analyse the causes of the French Revolution", "analysis"],
@@ -47,7 +47,7 @@ const blockedCases: string[] = [
   "Aur batao",
 ];
 
-test("all five allowed categories retrieve in both Medium and High effort", () => {
+test("visually useful subjects retrieve in both Medium and High effort", () => {
   const planner = createResponseArchitectureSystem();
   for (const [message, category] of allowedCases) {
     const permission = permissionFor(message);
@@ -98,11 +98,11 @@ test("visual representation is derived from the request, not from memorised exam
   assert.equal(permissionFor("What is a neural network?").visualKind, "illustration");
 });
 
-test("comparison retrieves two exact-subject visuals; others stay minimal", () => {
+test("comparisons retrieve two exact-subject visuals; single topics retrieve one", () => {
   const comparison = permissionFor("Compare RTX 5090 and RTX 4090");
   assert.equal(comparison.suggestedCount, 2);
   assert.equal(comparison.entityGroups.length, 2);
-  assert.equal(permissionFor("What is AI?").suggestedCount, 2);
+  assert.equal(permissionFor("What is a neural network?").suggestedCount, 1);
 });
 
 test("English, Hindi and Hinglish requests produce the same permission policy", () => {

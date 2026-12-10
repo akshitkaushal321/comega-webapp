@@ -333,8 +333,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
       </div>
 
       <div className="flex items-center gap-2 mt-1 ml-1 text-[10px] text-[#6B7280]">
-        <span>Comega AI</span>
-        <span>•</span>
         <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
       </div>
     </div>
