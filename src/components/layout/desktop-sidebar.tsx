@@ -14,10 +14,6 @@ import {
   LogOut,
   ExternalLink,
   Plus,
-  BadgeCheck,
-  CalendarClock,
-  GalleryVerticalEnd,
-  Sparkles,
   MessageSquare,
   BookOpen,
   Trash2,
@@ -50,12 +46,12 @@ interface DesktopSidebarProps {
 }
 
 const NAV_ITEMS = [
-  { label: "AI Tutor", href: "/tutor", icon: Sparkles },
+  { label: "AI Tutor", href: "/tutor", icon: BotMessageSquare },
   { label: "Study Library", href: "/library", icon: LibraryBig },
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Skill Assessment", href: "/assessment", icon: BadgeCheck },
-  { label: "Planner", href: "/planner", icon: CalendarClock },
-  { label: "AI Flashcards", href: "/flashcards", icon: GalleryVerticalEnd },
+  { label: "Skill Assessment", href: "/assessment", icon: ClipboardCheck },
+  { label: "Planner", href: "/planner", icon: CalendarDays },
+  { label: "AI Flashcards", href: "/flashcards", icon: Layers },
 ];
 
 export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: DesktopSidebarProps) {
