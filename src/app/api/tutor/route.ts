@@ -350,7 +350,7 @@ export async function POST(req: Request) {
   // this pipeline): unbounded provider cascades were adding seconds before
   // the first token. On timeout the answer streams without web sources; the
   // underlying search keeps running harmlessly in the background.
-  const RESEARCH_WAIT_CAP_MS = 6000;
+  const RESEARCH_WAIT_CAP_MS = 8000;
   const research = externalResearchAllowed
     ? await Promise.race([
         researchExternal({
