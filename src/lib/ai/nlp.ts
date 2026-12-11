@@ -905,7 +905,7 @@ export function languageGuidance(params: {
   followUpKind?: QueryAnalysis["followUpKind"];
   ambiguousFollowUp?: boolean;
 }): string {
-  const { language, isFollowUp, followUpKind, ambiguousFollowUp } = params;
+  const { language, compact, isFollowUp, followUpKind, ambiguousFollowUp } = params;
 
   const followUpGuidance =
     followUpKind === "reaction"
@@ -933,7 +933,8 @@ export function languageGuidance(params: {
   return `${byLanguage}
 FOLLOW-UP INTERPRETATION:
 - ${followUpGuidance}
-${ambiguousFollowUp ? "- The reference could point to more than one earlier topic. If you cannot resolve it confidently, ask ONE short clarifying question before answering — do not guess or attach an unrelated topic." : ""}`;
+${ambiguousFollowUp ? "- The reference could point to more than one earlier topic. If you cannot resolve it confidently, ask ONE short clarifying question before answering — do not guess or attach an unrelated topic." : ""}
+${compact ? "- Keep it to ONE medium-length, small-text paragraph (roughly 3–5 sentences) with at most one small emoji and at most a couple of bold words. No headings or lists." : ""}`;
 }
 
 /** Returns sentences that carry no numbered source marker when sources exist. */
