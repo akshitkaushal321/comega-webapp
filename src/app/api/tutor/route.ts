@@ -346,15 +346,33 @@ export async function POST(req: Request) {
       })
     : null;
   const preflightQueries = decomposition?.subQueries.map((sq) => sq.query);
+  // Cap the preflight research wait (mirrors the comega-ai client copy of
+  // this pipeline): unbounded provider cascades were adding seconds before
+  // the first token. On timeout the answer streams without web sources; the
+  // underlying search keeps running harmlessly in the background.
+  const RESEARCH_WAIT_CAP_MS = 6000;
   const research = externalResearchAllowed
-    ? await researchExternal({
-        question: message,
-        subjectTitle: subjectTitle || "",
-        subjectId,
-        effort: resolveEffort(parsed.data.reasoningEffort),
-        recentQuestions,
-        analysis,
-        queries: preflightQueries,
+    ? await Promise.race([
+        researchExternal({
+          question: message,
+          subjectTitle: subjectTitle || "",
+          subjectId,
+          effort: resolveEffort(parsed.data.reasoningEffort),
+          recentQuestions,
+          analysis,
+          queries: preflightQueries,
+        }).then(
+          (r) => ({ research: r, timedOut: false }),
+          () => ({ research: null, timedOut: false })
+        ),
+        new Promise<{ research: null; timedOut: boolean }>((resolve) =>
+          setTimeout(() => resolve({ research: null, timedOut: true }), RESEARCH_WAIT_CAP_MS)
+        ),
+      ]).then(({ research: r, timedOut }) => {
+        if (timedOut) {
+          console.info("[tutor-research]", JSON.stringify({ requestId: timingId, phase: "research_timeout", capMs: RESEARCH_WAIT_CAP_MS }));
+        }
+        return r;
       })
     : null;
   const sources = research?.sources ?? [];
@@ -377,7 +395,10 @@ export async function POST(req: Request) {
   // Verified identity + product knowledge. This is structured context for the
   // model to reason over semantically — not a set of canned answers or keyword
   // triggers. It stays authoritative even when web results are present.
-  const identityContext = `
+  // Speed: the full block (~700 words) is only injected for identity/product
+  // questions; every other turn gets a compact version to cut prefill latency
+  // (mirrors the comega-ai copy of this pipeline).
+  const FULL_IDENTITY_CONTEXT = `
 
 VERIFIED IDENTITY & PRODUCT KNOWLEDGE (authoritative for identity questions):
 FOUNDER — Akshit Kaushal:
@@ -398,6 +419,13 @@ HOW TO USE THIS CONTEXT:
 - Never invent achievements, credentials, awards, employment history, personal details or partnerships for Akshit or Comega. If something is not established here or by retrieved verified sources, say you do not have verified information.
 - Do not volunteer the full founder biography in unrelated conversations; use only what the question calls for, and stay consistent across turns.
 - If subject files or web research provide additional verified product information, use them alongside this context; when they conflict with this verified context, follow this context.`;
+
+  const IDENTITY_TOPIC_PATTERN = /akshit|kaushal|founder|founded|who (made|created|built|developed)|your (creator|maker)|who are you|about yourself|\bcomega\b/i;
+  const identityContext = IDENTITY_TOPIC_PATTERN.test(message)
+    ? FULL_IDENTITY_CONTEXT
+    : `
+VERIFIED IDENTITY (compact):
+- You are Comega, an AI-powered study workspace created by Akshit Kaushal, its founder and developer. The underlying language model is a separate configured API model. If asked who founded/made Comega, say "Akshit Kaushal founded and developed Comega". Never invent biographical details or achievements.`;
 
   const userDataSnapshot = parsed.data.userDataContext?.trim() || "";
   const userDataContext = userDataSnapshot

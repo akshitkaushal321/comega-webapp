@@ -12,6 +12,7 @@ import {
   X,
   Sparkles,
   BookOpen,
+  ChevronRight,
   Settings,
   LogIn,
   LogOut,
@@ -119,8 +120,8 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
 
           {/* Primary 4 Destinations */}
           <div className="space-y-1">
-            <span className="text-[11px] sm:text-[12px] font-medium text-white uppercase tracking-[0.06em] px-3 mb-1.5 block">
-              Workspace
+            <span className="text-[11px] sm:text-[12px] font-medium text-[#B5B5BE] uppercase tracking-[0.06em] px-3 mb-1 block">
+              Main Pages
             </span>
 
             {[
@@ -132,7 +133,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               { label: "Settings", href: "/settings", icon: Settings },
             ].map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+              const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
 
               return (
                 <Link
@@ -140,14 +141,20 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                   href={item.href}
                   transitionTypes={navTransitionTypes(pathname, item.href)}
                   onClick={onClose}
-                  className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-[12px] text-[14px] font-medium transition-all duration-200 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
+                  className={`group relative flex items-center justify-between px-3 py-2.5 rounded-xl text-[14px] font-medium transition-all duration-200 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
                     isActive
-                      ? "bg-[#242424] text-white border border-white/15"
-                      : "text-white hover:bg-[#1A1A1A] hover:text-white border border-transparent hover:border-white/[0.06]"
+                      ? "bg-white/[0.08] text-[#E5E5E5] border border-white/[0.12]"
+                      : "text-[#D4D4D8] hover:text-white border border-transparent hover:border-white/[0.06]"
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0 text-white group-hover:text-white" />
-                  <span className="truncate">{item.label}</span>
+                  {!isActive && (
+                    <span aria-hidden="true" className="sidebar-reveal-highlight" />
+                  )}
+                  <div className="relative z-10 flex items-center gap-2">
+                    <Icon className={`w-4 h-4 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? "text-[#E5E5E5]" : "text-[#D4D4D8] group-hover:text-white"}`} />
+                    <span className={`transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isActive ? "text-[#E5E5E5]" : "text-[#D4D4D8] group-hover:text-white"}`}>{item.label}</span>
+                  </div>
+                  <ChevronRight className="relative z-10 w-3.5 h-3.5 text-[#D4D4D8] group-hover:text-white transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" />
                 </Link>
               );
             })}
@@ -155,7 +162,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
 
           {/* Subjects Space */}
           <div className="space-y-2 pt-2">
-            <span className="text-[11px] sm:text-[12px] font-medium text-white uppercase tracking-[0.06em] px-3 block">
+            <span className="text-[11px] sm:text-[12px] font-medium text-[#B5B5BE] uppercase tracking-[0.06em] px-3 block">
               Your Subjects
             </span>
             <div className="space-y-1">
@@ -169,9 +176,10 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                     key={sub.id}
                     href={`/library/${sub.id}`}
                     onClick={onClose}
-                    className="group relative flex items-center gap-3 px-3 py-2.5 rounded-[12px] text-[13px] sm:text-[14px] font-normal text-white hover:bg-[#1A1A1A] border border-transparent hover:border-white/[0.06] transition-colors duration-200 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+                    className="group relative flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] sm:text-[14px] font-normal text-[#D4D4D8] hover:text-white border border-transparent hover:border-white/[0.06] transition-colors duration-200 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
                   >
-                    <BookOpen className="relative z-10 w-3.5 h-3.5 text-white group-hover:text-white transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" />
+                    <span aria-hidden="true" className="sidebar-reveal-highlight" />
+                    <BookOpen className="relative z-10 w-3.5 h-3.5 text-[#D4D4D8] group-hover:text-white transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" />
                     <span className="relative z-10 truncate">{sub.title}</span>
                   </Link>
                 ))
@@ -190,9 +198,10 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               onClose();
               onOpenWelcome();
             }}
-            className="group relative w-full py-2.5 px-3 rounded-[12px] bg-[#1A1A1A] hover:bg-[#242424] border border-white/[0.08] hover:border-white/[0.15] text-[13px] sm:text-[14px] font-medium text-white flex items-center justify-center gap-2 transition-colors duration-200 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+            className="group relative w-full py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/[0.15] text-[13px] sm:text-[14px] font-medium text-[#E5E5E5] flex items-center justify-center gap-2 transition-colors duration-200 overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
           >
-            <Sparkles className="relative z-10 w-3.5 h-3.5 text-white" />
+            <span aria-hidden="true" className="sidebar-reveal-highlight" />
+            <Sparkles className="relative z-10 w-3.5 h-3.5 text-[#E5E5E5]" />
             <span className="relative z-10">Open Welcome Guide</span>
           </button>
 
@@ -200,18 +209,19 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
             href="/settings"
             transitionTypes={navTransitionTypes(pathname, "/settings")}
             onClick={onClose}
-            className="group relative flex items-center gap-3 px-3 py-2.5 rounded-[12px] bg-[#1A1A1A]/[0.5] hover:bg-[#242424]/[0.5] transition-colors duration-200 border border-white/[0.08] hover:border-white/[0.15] overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+            className="group relative flex items-center gap-3 px-3 py-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] transition-colors duration-200 border border-white/[0.08] hover:border-white/[0.15] overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
           >
-            <div className="relative z-10 w-8 h-8 rounded-full bg-gradient-to-br from-[#E2E8F0] to-[#94A3B8] border border-white/10 flex items-center justify-center text-xs font-semibold text-[#0F172A]">
+            <span aria-hidden="true" className="sidebar-reveal-highlight" />
+            <div className="relative z-10 w-8 h-8 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-xs font-semibold text-[#E5E5E5]">
               A
             </div>
             <div className="relative z-10 flex-1 min-w-0">
-              <p className="text-[13px] font-medium text-white truncate">{displayName}</p>
-              <p className="text-[12px] text-[#A1A1AA] truncate">
-                {user ? user.email || "Signed in" : "Guest mode"}
+              <p className="text-[13px] sm:text-[14px] font-medium text-white truncate">{displayName}</p>
+              <p className="text-[12px] text-[#A1A1AA] group-hover:text-[#D4D4D8] transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] truncate">
+                {user ? `${user.email || "Signed in"} • Settings` : "Guest mode • Settings"}
               </p>
             </div>
-            <Settings className="relative z-10 w-3.5 h-3.5 text-white" />
+            <Settings className="relative z-10 w-3.5 h-3.5 text-[#D4D4D8] group-hover:text-white transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" />
           </Link>
 
           {user ? (
@@ -221,18 +231,18 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                 await signOut();
                 onClose();
               }}
-              className="w-full py-2.5 px-3 rounded-[12px] border border-white/[0.08] bg-[#1A1A1A]/[0.5] text-[13px] font-medium text-white hover:bg-[#242424]/[0.5] flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-2.5 px-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] text-[13px] font-medium text-[#D4D4D8] hover:text-white flex items-center justify-center gap-2 transition-colors"
             >
-              <LogOut className="w-3.5 h-3.5 text-white" />
+              <LogOut className="w-3.5 h-3.5" />
               Sign out
             </button>
           ) : (
             <Link
               href="/login"
               onClick={onClose}
-              className="w-full py-2.5 px-3 rounded-[12px] border border-white/[0.08] bg-[#1A1A1A] text-[13px] font-medium text-white hover:bg-[#242424] flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-2.5 px-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.06] text-[13px] font-medium text-[#D4D4D8] hover:text-white flex items-center justify-center gap-2 transition-colors"
             >
-              <LogIn className="w-3.5 h-3.5 text-white" />
+              <LogIn className="w-3.5 h-3.5" />
               Sign in / Create account
             </Link>
           )}

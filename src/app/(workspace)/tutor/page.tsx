@@ -1451,7 +1451,7 @@ export default function TutorPage() {
                               body: finalBody,
                               resources: event.resources,
                               citations: event.citations,
-                              sources: Array.isArray(event.sources) ? event.sources : researchSources,
+                              sources: Array.isArray(event.sources) && event.sources.length ? event.sources : researchSources,
                               images: responseImages,
                               compact: Boolean(event.compact),
                             }
@@ -1471,7 +1471,7 @@ export default function TutorPage() {
                       content: finalBody,
                       resources: event.resources,
                       citations: event.citations,
-                      sources: Array.isArray(event.sources) ? event.sources : researchSources,
+                      sources: Array.isArray(event.sources) && event.sources.length ? event.sources : researchSources,
                       images: responseImages,
                     })
                       .then(() => window.dispatchEvent(new CustomEvent("comega:refresh-chats")))

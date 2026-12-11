@@ -18,7 +18,9 @@ export const EMBEDDING_MODELS = [
 
 /**
  * Generates an embedding vector for academic text using Google Gemini Embedding API.
- * Compatible with pgvector 768-dim or 1536-dim vector columns in Supabase.
+ * outputDimensionality is pinned to 768 to match the document_chunks vector(768)
+ * column and the match_chunks_hybrid RPC parameter type. Without it the API
+ * returns 3072-dim vectors that Postgres rejects, silently disabling DB RAG.
  */
 export async function generateTextEmbedding(
   text: string,
@@ -34,6 +36,7 @@ export async function generateTextEmbedding(
       const response = await ai.models.embedContent({
         model,
         contents: text.trim(),
+        config: { outputDimensionality: 768 },
       });
 
       if (response.embeddings && response.embeddings.length > 0 && response.embeddings[0].values) {

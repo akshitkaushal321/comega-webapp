@@ -294,7 +294,12 @@ function filterAndRenumberUsedSources(
   });
 
   if (citedOrder.length === 0) {
-    return { body, sources: [], changed: sources.length > 0 };
+    // The model cited nothing inline. Keep the retrieved sources instead of
+    // dropping them all: they were provided as evidence context for this
+    // answer, and the UI source cards are how users audit that provenance.
+    // (Dropping them here was why research source cards never appeared
+    // whenever the model skipped [n] markers.)
+    return { body, sources, changed: false };
   }
 
   const oldToNew = new Map<number, number>();

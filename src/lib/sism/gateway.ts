@@ -28,6 +28,7 @@ export function createProviderGateway(): ProviderGateway {
       const profile = EFFORT_PROFILES[effort];
       let activeModel: string = CHEAP_FIRST_MODELS[0];
       let groqError: unknown = null;
+      let yieldedAny = false;
 
       try {
         const iterator = streamGroq({
@@ -47,11 +48,16 @@ export function createProviderGateway(): ProviderGateway {
         while (true) {
           const step = await iterator.next();
           if (step.done) break;
+          yieldedAny = true;
           yield step.value;
         }
         return { finishReason: "stop", model: activeModel } satisfies SISMProviderFinish;
       } catch (error) {
         if (abortSignal?.aborted) throw error;
+        // Never restart on a second provider after partial output: the caller
+        // surfaces the partial text as an error instead of a doubled answer
+        // (mirrors the legacy path's yielded-guard in the tutor route).
+        if (yieldedAny) throw error;
         groqError = error;
         console.warn("[sism] Groq generation failed, trying Gemini fallback:", error);
       }

@@ -267,20 +267,64 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
         }
       );
 
+      // Citations must reflect chunks the answer actually drew on, not every
+      // packed evidence item. Keep local chunks with at least two content
+      // tokens present in the final answer; trim quotes to a sentence start
+      // when the chunk begins mid-sentence.
+      const answerTokens = new Set(cleanText.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
+      const chunkUsedInAnswer = (item: (typeof evidence.evidence)[number]) => {
+        const toks = new Set(
+          `${item.title} ${item.text}`.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []
+        );
+        let hits = 0;
+        for (const t of toks) {
+          if (answerTokens.has(t)) {
+            hits++;
+            if (hits >= 2) return true;
+          }
+        }
+        return false;
+      };
       const envelope: SISMGenerationEnvelope = {
         body: cleanText,
         resources: resources.length ? resources : undefined,
         citations: evidence.evidence
           .filter((item) => item.kind === "local")
-          .map((item) => ({
-            id: item.id,
-            messageId: request.conversationId,
-            documentId: item.title,
-            documentTitle: item.title,
-            chunkId: item.id,
-            quote: item.text.slice(0, 150),
-            pageLocator: item.page ?? 1,
-          })),
+          .filter(chunkUsedInAnswer)
+          .map((item) => {
+            // Quote the chunk sentence most relevant to the answer (not just
+            // the chunk head, which may be an unrelated preceding paragraph
+            // when the chunk boundary fell mid-document).
+            const sentences = item.text.match(/[^.!?]+[.!?]+["')\]]*\s*/g) ?? [item.text];
+            let quote = item.text.slice(0, 150);
+            let bestHits = 0;
+            for (const sentence of sentences) {
+              const toks = new Set(sentence.toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
+              let hits = 0;
+              for (const t of toks) if (answerTokens.has(t)) hits++;
+              if (hits > bestHits) {
+                bestHits = hits;
+                quote = sentence.trim().slice(0, 180);
+              }
+            }
+            if (bestHits === 0) {
+              const rawQuote = item.text.slice(0, 150);
+              const boundary = rawQuote.search(/[.!?]\s+[A-Z0-9]/);
+              quote =
+                boundary >= 0 && boundary < 40 && rawQuote.length - boundary > 80
+                  ? rawQuote.slice(boundary + 2)
+                  : rawQuote;
+            }
+            return {
+              id: item.id,
+              messageId: request.conversationId,
+              documentId: item.title,
+              documentTitle: item.title,
+              chunkId: item.id,
+              quote,
+              pageLocator: item.page ?? 1,
+            };
+          }),
         sources: evidence.sources.length ? evidence.sources : undefined,
         compact: conversationalTurn,
         finishReason: finish?.finishReason ?? null,

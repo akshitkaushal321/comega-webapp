@@ -9,7 +9,6 @@ import { ResourceCard } from "./resource-card";
 import { KnowledgeCardsPanel } from "./knowledge-cards-panel";
 import { MessageActions } from "./message-actions";
 import { isResourceSaved } from "@/lib/library-service";
-import { SourceBar } from "./source-bar";
 import { SourceReferences } from "./source-references";
 import { WebImageGallery } from "./web-image-gallery";
 import { ThinkingIndicator } from "./thinking-indicator";
@@ -247,10 +246,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <WebImageGallery images={msg.images} />
             )}
 
-            {/* Compact sources bar at the top of the response, directly above the answer. */}
-            {!isStreaming && msg.sources && msg.sources.length > 0 && (
-              <SourceBar sources={msg.sources} />
-            )}
+            {/* Research source cards render below the answer only (SourceReferences). */}
 
             {/* Rich formatted response, fading in as the indicator fades out. */}
             {msg.body && (

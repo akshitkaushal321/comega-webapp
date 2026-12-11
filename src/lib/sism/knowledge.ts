@@ -306,6 +306,17 @@ function computeTier1Ratio(sources: ExternalSource[]): number {
   return Math.round((tier1Count / sources.length) * 100) / 100;
 }
 
+/** Race a promise against a deadline; resolves null on timeout (never rejects). */
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promise.then(
+      (v) => v,
+      () => null
+    ),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
 export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): KnowledgeSystem {
   const retrieveChunksFn = deps.retrieveChunks ?? retrieveRelevantChunks;
   const searchExternalFn = deps.searchExternal ?? researchExternal;
@@ -449,14 +460,18 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
           const decomposedQueryStrings = analysis.decomposedSubQueries?.map((sq) => sq.query);
           const queriesToRun = decomposedQueryStrings?.length ? decomposedQueryStrings : analysis.queries;
           bundle.searchQueries = [...new Set([...(bundle.searchQueries ?? []), ...queriesToRun])];
-          const result = await searchExternalFn({
-            question: analysis.resolvedQuestion,
-            subjectTitle: subjectContext?.subjectTitle || "",
-            subjectId,
-            effort,
-            analysis: analysisForSearch,
-            queries: decomposedQueryStrings,
-          });
+          const result = await withTimeout(
+            searchExternalFn({
+              question: analysis.resolvedQuestion,
+              subjectTitle: subjectContext?.subjectTitle || "",
+              subjectId,
+              effort,
+              analysis: analysisForSearch,
+              queries: decomposedQueryStrings,
+            }),
+            2500
+          );
+          if (!result) throw new Error("knowledge web search timed out");
 
           bundle.sources = result.sources;
           bundle.evidence.push(
@@ -529,26 +544,29 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
               : [`${analysis.resolvedQuestion.slice(0, 90)} official documentation specification ${year}`];
           bundle.searchQueries = [...new Set([...(bundle.searchQueries ?? []), ...retryQueries])];
           try {
-            const retryResult = await searchExternalFn({
-              question:
-                sufficiency.missingEntities.length > 0
-                  ? sufficiency.missingEntities.join(" ")
-                  : analysis.resolvedQuestion,
-              subjectTitle: subjectContext?.subjectTitle || "",
-              subjectId,
-              effort,
-              queries: retryQueries,
-              analysis: {
-                intent: analysis.intent,
-                keyphrases: [...new Set([...sufficiency.missingEntities, ...analysis.keyphrases])],
-                language: analysis.language,
-                tone: analysis.tone,
-                isFollowUp: analysis.isFollowUp,
-                resolvedQuestion: analysis.resolvedQuestion,
+            const retryResult = await withTimeout(
+              searchExternalFn({
+                question:
+                  sufficiency.missingEntities.length > 0
+                    ? sufficiency.missingEntities.join(" ")
+                    : analysis.resolvedQuestion,
+                subjectTitle: subjectContext?.subjectTitle || "",
+                subjectId,
+                effort,
                 queries: retryQueries,
-              },
-            });
-            if (retryResult.sources.length > 0) {
+                analysis: {
+                  intent: analysis.intent,
+                  keyphrases: [...new Set([...sufficiency.missingEntities, ...analysis.keyphrases])],
+                  language: analysis.language,
+                  tone: analysis.tone,
+                  isFollowUp: analysis.isFollowUp,
+                  resolvedQuestion: analysis.resolvedQuestion,
+                  queries: retryQueries,
+                },
+              }),
+              2000
+            );
+            if (retryResult && retryResult.sources.length > 0) {
               const limit = 8;
               bundle.sources = selectSubQuestionDiverseSources(
                 bundle.sources,
