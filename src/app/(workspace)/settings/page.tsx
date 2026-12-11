@@ -255,8 +255,8 @@ export default function SettingsPage() {
     <PageTransition>
     <div className="settings-page flex-1 flex flex-col pt-2 pb-12 w-full">
       {/* ── Page Header ──────────────────────────────────────────────────── */}
-      <div className="pb-4 mb-4 border-b border-white/[0.08] flex items-center justify-between">
-        <div>
+      <div className="pb-4 mb-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-[26px] sm:text-[28px] font-semibold text-white tracking-[-0.02em] leading-tight">
             Settings
           </h1>
@@ -267,7 +267,7 @@ export default function SettingsPage() {
 
         <button
           onClick={resetPreferences}
-          className="text-[12px] text-[#A1A1AA] hover:text-white transition-colors py-1 px-2.5 rounded-lg hover:bg-white/[0.06] font-medium"
+          className="text-[12px] text-[#A1A1AA] hover:text-white transition-colors py-1 px-2.5 rounded-lg hover:bg-white/[0.06] font-medium whitespace-nowrap shrink-0"
           title="Restore all default settings"
         >
           Reset Defaults
