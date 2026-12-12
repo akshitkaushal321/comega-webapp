@@ -328,6 +328,8 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       allowWeb,
       effort,
       evidenceBudget,
+      userId,
+      accessToken,
       cache,
     }) {
       const subjectId = subjectContext?.subjectId || "general";
@@ -337,15 +339,21 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       let rankedChunks: SimilaritySearchResult[] = [];
       let dbErrored = false;
 
-      // 1. Try Postgres hybrid RAG when a concrete subject is attached
+      // 1. Try Postgres hybrid RAG when a concrete subject is attached.
       if (subjectId && subjectId !== "general" && subjectId !== "chat-only") {
         try {
           const rag = await retrieveChunksFn({
             query: analysis.resolvedQuestion,
             subjectId,
+            userId,
+            accessToken,
             limit: chunkLimit,
             similarityThreshold: DEFAULT_SIMILARITY_THRESHOLD,
           });
+          // 'not_authenticated' means retrieval was never attempted (guest or
+          // offline preview), not that the database failed. Only a real RPC
+          // failure degrades the bundle.
+          if (rag.degraded === "rpc_failed") dbErrored = true;
           rankedChunks.push(...rag.matchedChunks);
         } catch (error) {
           dbErrored = true;
@@ -469,7 +477,9 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
               analysis: analysisForSearch,
               queries: decomposedQueryStrings,
             }),
-            2500
+            // Must exceed the slowest configured search budget (Exa auto 9s,
+            // deep-lite 20s on high) or research silently returns nothing.
+            effort === "high" ? 21_000 : 10_000
           );
           if (!result) throw new Error("knowledge web search timed out");
 
@@ -564,7 +574,7 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
                   queries: retryQueries,
                 },
               }),
-              2000
+              effort === "high" ? 10_000 : 6_000
             );
             if (retryResult && retryResult.sources.length > 0) {
               const limit = 8;

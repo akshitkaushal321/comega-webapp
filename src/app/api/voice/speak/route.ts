@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { authorizeApiRequest } from "@/lib/api-auth";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
@@ -57,6 +58,9 @@ async function callGroqOrpheus(text: string): Promise<ArrayBuffer> {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await authorizeApiRequest(req, { scope: "voice-speak", limit: 30 });
+  if (!auth.ok) return auth.response;
+
   try {
     const body = (await req.json()) as { text?: string };
     const rawText = body?.text;
@@ -86,8 +90,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error("[/api/voice/speak]", message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[/api/voice/speak]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not generate audio right now." }, { status: 500 });
   }
 }

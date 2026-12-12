@@ -37,6 +37,8 @@ export interface GeneratedResource {
   /** Estimated reading time in minutes. */
   readMinutes?: number;
   createdAt: string;
+  /** True when the server actually wrote this resource to durable storage. */
+  persisted?: boolean;
 }
 
 export interface MessageFeedback {

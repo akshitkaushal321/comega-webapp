@@ -39,6 +39,13 @@ export function isCodingQuery(question: string): boolean {
   return CODING_QUERY_PATTERN.test(question);
 }
 
+const CHART_REQUEST_PATTERN =
+  /\b(chart|graph|plot|histogram|scatter(?:\s*plot)?|pie\s+chart|bar\s+graph|line\s+graph|trend\s+(?:over|from|of)|growth\s+(?:over|from|of)|distribution\s+of|statistics?.{0,40}(?:show|draw|plot|chart|visual)|show.{0,60}(?:chart|graph|plot))\b/i;
+
+export function isChartRequest(text: string): boolean {
+  return CHART_REQUEST_PATTERN.test(text);
+}
+
 export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
   return {
     plan({ analysis, evidence, effort, imagePermission }) {
@@ -90,7 +97,7 @@ export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
         sections: [...sections],
         formatFlags: {
           table: analysis.intent === "comparison" || analysis.routeClass === "DEEP_COMPARATIVE_ANALYSIS",
-          chart: false,
+          chart: !conversational && isChartRequest(`${analysis.resolvedQuestion} ${(analysis.keyphrases ?? []).join(" ")}`),
           resource: false,
           math: analysis.intent === "calculation",
           images: wantsImages,

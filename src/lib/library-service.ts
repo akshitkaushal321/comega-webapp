@@ -1,3 +1,4 @@
+import { getApiAuthHeaders } from "@/lib/api-auth-client";
 import { isRemoteEnabled, supabase } from "@/lib/supabase";
 import { StudyDocument, StudyOutput, StudyOutputType } from "@/types";
 import {
@@ -325,6 +326,30 @@ export async function saveFileToLibrary({
               content: rawTextContent || undefined,
               created_at: now,
             });
+
+            // Index the verified remote copy so tutor retrieval reads the same
+            // chunks that both apps share. Failures are logged, never hidden:
+            // the answer path reports degraded knowledge separately.
+            if (rawTextContent.trim() || isPdf) {
+              void (async () => {
+                try {
+                  const res = await fetch("/api/rag/ingest", {
+                    method: "POST",
+                    headers: await getApiAuthHeaders({ "Content-Type": "application/json" }),
+                    body: JSON.stringify({ documentId: docId, subjectId: targetSubject.id }),
+                  });
+                  if (!res.ok) {
+                    const detail = await res.json().catch(() => null);
+                    console.warn(
+                      "Study document saved, but RAG indexing did not complete:",
+                      detail?.error || res.status
+                    );
+                  }
+                } catch (error) {
+                  console.warn("Study document saved, but RAG indexing could not be reached:", error);
+                }
+              })();
+            }
           } else {
             console.warn("Storage upload warning, falling back to local:", uploadError.message);
           }

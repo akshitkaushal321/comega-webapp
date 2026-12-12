@@ -25,8 +25,7 @@ import {
 } from "./nlp.ts";
 import { selectContextExchanges, type HistoryEntry } from "./context-model.ts";
 import { EFFORT_PROFILES } from "./effort.ts";
-import { generateTutorChat as generateGroqChat } from "./groq.ts";
-import { generateTutorChat as generateGeminiChat } from "./gemini.ts";
+import { generateRoutedChat, isAnyProviderConfigured } from "./provider-router.ts";
 
 export type KnowledgeCardLanguage = "en" | "hi" | "hinglish";
 
@@ -90,12 +89,6 @@ export interface KnowledgeCardOptions {
   /** Timeout in ms for the AI candidate generation call. */
   timeoutMs?: number;
 }
-
-const CARD_MODELS_CHEAP_FIRST = [
-  "openai/gpt-oss-20b",
-  "qwen/qwen3.8-27b",
-  "openai/gpt-oss-120b",
-];
 
 const QUESTION_PREFIX =
   /^(?:what is|what are|who is|who was|define|explain|describe|tell me about|about|overview of|basics of|fundamentals of|how does|how do|why does|why do|research|investigate|analyse|analyze|compare|the|a|an)\s+/i;
@@ -428,28 +421,19 @@ STRICT RULES:
     const messages = [{ role: "user" as const, content: userPrompt }];
     let raw = "";
 
-    const hasGroqKey = Boolean(process.env.GROQ_API_KEY?.trim());
-    if (hasGroqKey) {
+    if (isAnyProviderConfigured()) {
       try {
-        raw = await generateGroqChat({
+        const result = await generateRoutedChat({
           messages,
           systemInstruction,
-          modelOrder: CARD_MODELS_CHEAP_FIRST,
           effort: EFFORT_PROFILES.low,
+          effortLevel: "low",
           abortSignal: controller.signal,
         });
+        raw = result.text;
       } catch (err) {
         if (controller.signal.aborted) throw err;
       }
-    }
-
-    if (!raw && process.env.GEMINI_API_KEY?.trim()) {
-      raw = await generateGeminiChat({
-        messages,
-        systemInstruction,
-        effort: EFFORT_PROFILES.low,
-        abortSignal: controller.signal,
-      });
     }
 
     if (!raw) return [];

@@ -1,8 +1,9 @@
 import { analyseQuestion, summarizeSnippet } from "../ai/nlp.ts";
 import { getGeminiClient, SUPPORTED_MODELS } from "../ai/gemini.ts";
+import { exaSearch } from "../ai/exa.ts";
 import type { AuthorityTier, ExternalSource, QueryAnalysis, ResearchResult, SourceType } from "@/types/research";
 
-type Provider = "tavily" | "brave" | "serper" | "gemini";
+type Provider = "exa" | "tavily" | "brave" | "serper" | "gemini";
 
 interface RawResult {
   title: string;
@@ -185,8 +186,9 @@ export function expandSearchQueries(
 }
 
 function providerConfig(): { provider: Provider; key: string | null } {
-  const requested = (process.env.COMEGA_SEARCH_PROVIDER || "tavily").toLowerCase();
+  const requested = (process.env.COMEGA_SEARCH_PROVIDER || "exa").toLowerCase();
   const keyMap: Record<Exclude<Provider, "gemini">, string | undefined> = {
+    exa: process.env.EXA_API_KEY,
     tavily: process.env.TAVILY_API_KEY,
     brave: process.env.BRAVE_API_KEY,
     serper: process.env.SERPER_API_KEY,
@@ -198,11 +200,11 @@ function providerConfig(): { provider: Provider; key: string | null } {
   // Free fallback: Gemini's built-in Google Search grounding uses the
   // GEMINI_API_KEY that is already configured in this project.
   if (process.env.GEMINI_API_KEY) return { provider: "gemini", key: process.env.GEMINI_API_KEY };
-  return { provider: isDedicatedProvider(requested) ? requested : "tavily", key: null };
+  return { provider: isDedicatedProvider(requested) ? requested : "exa", key: null };
 }
 
 function isDedicatedProvider(provider: string): provider is Exclude<Provider, "gemini"> {
-  return provider === "tavily" || provider === "brave" || provider === "serper";
+  return provider === "exa" || provider === "tavily" || provider === "brave" || provider === "serper";
 }
 
 function safeUrl(raw: string): string | null {
@@ -224,6 +226,28 @@ function domainOf(url: string): string {
 
 function faviconFor(domain: string): string {
   return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+}
+
+/**
+ * Exa semantic search is the primary research provider. `deep` is reserved for
+ * the single primary high-effort query: it runs Exa's agentic deep-lite pass.
+ */
+async function fetchExa(
+  query: string,
+  count: number,
+  key: string,
+  deep = false
+): Promise<RawResult[]> {
+  if (!key) return [];
+  const results = await exaSearch({ query, count: Math.max(count, 8), deep });
+  return results.map((item) => ({
+    title: item.title,
+    url: item.url,
+    snippet: item.snippet,
+    rawContent: item.rawContent,
+    publishedDate: item.publishedDate,
+    providerScore: item.providerScore,
+  }));
 }
 
 async function fetchTavily(
@@ -284,6 +308,7 @@ async function fetchBrave(query: string, key: string, count: number): Promise<Ra
   url.searchParams.set("count", String(Math.max(count, 5)));
   const response = await fetch(url.toString(), {
     headers: { "Accept": "application/json", "X-Subscription-Token": key },
+    signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error(`Brave returned ${response.status}`);
   const data = (await response.json()) as {
@@ -301,6 +326,7 @@ async function fetchSerper(query: string, key: string, count: number): Promise<R
   const response = await fetch("https://google.serper.dev/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-KEY": key },
+    signal: AbortSignal.timeout(8000),
     body: JSON.stringify({ q: query, num: Math.max(count, 5) }),
   });
   if (!response.ok) throw new Error(`Serper returned ${response.status}`);
@@ -326,6 +352,7 @@ async function fetchGeminiGrounding(query: string): Promise<RawResult[]> {
         config: {
           tools: [{ googleSearch: {} }],
           maxOutputTokens: 1024,
+          abortSignal: AbortSignal.timeout(15000),
         },
       });
       const chunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
@@ -348,8 +375,9 @@ async function fetchGeminiGrounding(query: string): Promise<RawResult[]> {
 }
 
 function configuredProviders(): Array<{ provider: Provider; key: string }> {
-  const requested = (process.env.COMEGA_SEARCH_PROVIDER || "tavily").toLowerCase();
+  const requested = (process.env.COMEGA_SEARCH_PROVIDER || "exa").toLowerCase();
   const candidates: Array<{ provider: Provider; key: string | undefined }> = [
+    { provider: "exa", key: process.env.EXA_API_KEY },
     { provider: "tavily", key: process.env.TAVILY_API_KEY },
     { provider: "serper", key: process.env.SERPER_API_KEY },
     { provider: "brave", key: process.env.BRAVE_API_KEY },
@@ -357,7 +385,8 @@ function configuredProviders(): Array<{ provider: Provider; key: string }> {
   ];
 
   // Align with sism/image-search.ts: put the configured provider first, then
-  // cascade through Tavily -> Serper -> Brave -> Gemini grounding on failure/empty.
+  // cascade through Exa -> Tavily -> Serper -> Brave -> Gemini grounding on
+  // failure/empty.
   const ordered = [
     ...candidates.filter((c) => c.provider === requested),
     ...candidates.filter((c) => c.provider !== requested),
@@ -368,13 +397,16 @@ function configuredProviders(): Array<{ provider: Provider; key: string }> {
 async function searchProvider(
   query: string,
   count: number,
-  effort: "low" | "medium" | "high" = "medium"
+  effort: "low" | "medium" | "high" = "medium",
+  deep = false
 ): Promise<RawResult[]> {
   const providers = configuredProviders();
   for (const { provider, key } of providers) {
     try {
       let results: RawResult[] = [];
-      if (provider === "tavily") {
+      if (provider === "exa") {
+        results = await fetchExa(query, count, key, deep);
+      } else if (provider === "tavily") {
         results = await fetchTavily(query, key, count, effort === "high" ? "advanced" : "basic");
       } else if (provider === "serper") {
         results = await fetchSerper(query, key, count);
@@ -897,7 +929,13 @@ export async function researchExternal(params: {
   const timeSensitive = isTimeSensitiveQuery(params.question) || analysis.intent === "current_info";
 
   const settled = await Promise.allSettled(
-    searchQueries.slice(0, maxQueries).map((query) => searchProvider(query, limit, params.effort))
+    searchQueries
+      .slice(0, maxQueries)
+      .map((query, index) =>
+        // One deep-lite pass on the primary query for high-effort research;
+        // every other query uses fast semantic search.
+        searchProvider(query, limit, params.effort, index === 0 && params.effort === "high")
+      )
   );
   const raw: RawResult[] = [];
   for (const outcome of settled) {

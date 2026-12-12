@@ -106,7 +106,7 @@ export function postRerankHybridChunks(
   chunks: SimilaritySearchResult[],
   query: string,
   limit: number,
-  options: { entities?: string[]; now?: Date } = {}
+  options: { entities?: string[]; now?: Date; similarityThreshold?: number } = {}
 ): SimilaritySearchResult[] {
   const acronyms = query.match(/\b[A-Z]{2,}[A-Z0-9-]*\b/g) ?? [];
   const entities = options.entities ?? [];
@@ -155,15 +155,28 @@ export function postRerankHybridChunks(
       return {
         chunk,
         finalScore,
+        overlap,
+        normalizedRelevance,
       };
     })
     .sort((a, b) => b.finalScore - a.finalScore);
 
+  const threshold = options.similarityThreshold ?? DEFAULT_SIMILARITY_THRESHOLD;
   const deduped: SimilaritySearchResult[] = [];
   for (const entry of scored) {
     const fingerprint = entry.chunk.content.toLowerCase().replace(/\s+/g, " ").slice(0, 140);
     if (seenContent.has(fingerprint)) continue;
     seenContent.add(fingerprint);
+    // Relevance floor: the hybrid RPC returns top-N regardless of quality.
+    // Accept a chunk when its cosine similarity clears the threshold, when
+    // keyword overlap alone is topical, or when it is the best-ranked chunk
+    // (normalizedRelevance 1.0 by construction) with any topical signal.
+    const relevant =
+      entry.chunk.similarity >= threshold ||
+      entry.overlap >= FALLBACK_MIN_OVERLAP ||
+      (entry.normalizedRelevance >= 0.99 && entry.overlap > 0);
+    if (!relevant && deduped.length > 0) continue;
+    if (!relevant && entry.overlap === 0 && entry.chunk.similarity < threshold) continue;
     deduped.push(entry.chunk);
     if (deduped.length >= limit) break;
   }
@@ -212,99 +225,96 @@ export function rerankChunks(
 }
 
 /**
- * Interface for Supabase hybrid retrieval (`match_chunks_hybrid` RRF RPC)
- * with graceful fallback to legacy `match_document_chunks`.
+ * Interface for the canonical Supabase hybrid retrieval RPC
+ * (`match_chunks_hybrid`, user-scoped 8-argument signature).
+ *
+ * There is exactly one supported RPC signature. The legacy
+ * `match_document_chunks` fallback was removed because it bypassed hybrid RRF
+ * scoring and could silently return subject-wide data. When the database cannot
+ * be queried we return an explicitly degraded context instead of letting the
+ * caller believe retrieval succeeded.
  */
 export async function retrieveRelevantChunks(
   params: RAGSearchQuery
 ): Promise<RAGContext> {
-  const { query, limit = 6, similarityThreshold = DEFAULT_SIMILARITY_THRESHOLD } = params;
+  const { query, userId, accessToken, limit = 6 } = params;
   const candidateLimit = Math.max(limit * 3, 20);
 
-  // 1. Generate query embedding (may be null if GEMINI_API_KEY is unset; FTS still works)
+  const empty = (degraded?: RAGContext["degraded"]): RAGContext => ({
+    formattedContext: "",
+    matchedChunks: [],
+    sourceCitations: [],
+    degraded,
+  });
+
+  // A subject id is not an authorization boundary: retrieval requires the
+  // verified user's JWT so RLS and the RPC's `auth.uid()` check both apply.
+  if (!userId || !accessToken) return empty("not_authenticated");
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseKey) return empty("not_authenticated");
+
+  // 1. Generate the query embedding (may be null if GEMINI_API_KEY is unset;
+  // the RPC still performs the full-text half of the hybrid search).
   const queryEmbedding = await generateTextEmbedding(query);
 
-  const matchedChunks: SimilaritySearchResult[] = [];
-  let usedHybridRpc = false;
+  const headers = {
+    "Content-Type": "application/json",
+    apikey: supabaseKey,
+    Authorization: `Bearer ${accessToken}`,
+  };
 
-  // 2. Query Supabase hybrid RPC if configured
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  let rows: HybridCandidateRow[] = [];
+  try {
+    // Exactly one canonical signature: p_user_id is explicit and the RPC also
+    // verifies p_user_id = auth.uid() internally.
+    const hybridRes = await fetch(`${supabaseUrl}/rest/v1/rpc/match_chunks_hybrid`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        p_user_id: userId,
+        query_text: query,
+        query_embedding: queryEmbedding,
+        p_subject_id: params.subjectId,
+        match_count: candidateLimit,
+        rrf_k: 60,
+        full_text_weight: 1.0,
+        semantic_weight: 1.0,
+      }),
+    });
 
-  if (supabaseUrl && supabaseKey) {
-    const headers = {
-      "Content-Type": "application/json",
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
-    };
-
-    try {
-      const hybridRes = await fetch(`${supabaseUrl}/rest/v1/rpc/match_chunks_hybrid`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          query_text: query,
-          query_embedding: queryEmbedding,
-          p_subject_id: params.subjectId,
-          match_count: candidateLimit,
-          rrf_k: 60,
-        }),
-      });
-
-      if (hybridRes.ok) {
-        usedHybridRpc = true;
-        const rows = (await hybridRes.json()) as HybridCandidateRow[];
-        for (const row of rows) {
-          matchedChunks.push({
-            chunkId: row.id,
-            documentId: row.document_id,
-            documentTitle: row.document_title || "Course Material",
-            content: row.content,
-            pageNumber: row.page_number || 1,
-            sectionHeading: row.section_heading,
-            similarity: row.similarity ?? 0,
-            ftsRank: row.fts_rank ?? 0,
-            vectorRank: row.vector_rank ?? undefined,
-            ftsRankPos: row.fts_rank_pos ?? undefined,
-            rrfScore: row.rrf_score ?? 0,
-          });
-        }
-      } else if (queryEmbedding) {
-        // Graceful fallback to legacy pgvector-only RPC if hybrid migration isn't applied yet
-        const legacyRes = await fetch(`${supabaseUrl}/rest/v1/rpc/match_document_chunks`, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            query_embedding: queryEmbedding,
-            match_threshold: similarityThreshold,
-            match_count: candidateLimit,
-            p_subject_id: params.subjectId,
-          }),
-        });
-
-        if (legacyRes.ok) {
-          const rows = (await legacyRes.json()) as HybridCandidateRow[];
-          for (const row of rows) {
-            matchedChunks.push({
-              chunkId: row.id,
-              documentId: row.document_id,
-              documentTitle: row.document_title || "Course Material",
-              content: row.content,
-              pageNumber: row.page_number || 1,
-              similarity: row.similarity ?? 0,
-            });
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("Supabase hybrid query failed:", err);
+    if (!hybridRes.ok) {
+      const detail = await hybridRes.text().catch(() => "");
+      console.error("[rag] match_chunks_hybrid failed", hybridRes.status, detail.slice(0, 300));
+      return empty("rpc_failed");
     }
+
+    rows = (await hybridRes.json()) as HybridCandidateRow[];
+  } catch (err) {
+    console.error("[rag] match_chunks_hybrid request failed", err);
+    return empty("rpc_failed");
   }
 
-  // 3. Post-rerank & deduplicate
-  const finalChunks = usedHybridRpc
-    ? postRerankHybridChunks(matchedChunks, query, limit)
-    : rerankChunks(matchedChunks, query, limit, similarityThreshold);
+  // 2. Map rows and apply the deterministic post-rerank.
+  const matchedChunks: SimilaritySearchResult[] = rows.map((row) => ({
+    chunkId: row.id,
+    documentId: row.document_id,
+    documentTitle: row.document_title || "Course Material",
+    content: row.content,
+    pageNumber: row.page_number || 1,
+    sectionHeading: row.section_heading,
+    similarity: row.similarity ?? 0,
+    ftsRank: row.fts_rank ?? 0,
+    vectorRank: row.vector_rank ?? undefined,
+    ftsRankPos: row.fts_rank_pos ?? undefined,
+    rrfScore: row.rrf_score ?? 0,
+  }));
+
+  const finalChunks = postRerankHybridChunks(matchedChunks, query, limit, {
+    similarityThreshold: params.similarityThreshold ?? DEFAULT_SIMILARITY_THRESHOLD,
+  });
 
   const formattedContext = finalChunks
     .map(

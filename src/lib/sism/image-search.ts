@@ -3,13 +3,15 @@
  *
  * Real images from the web only — no generation, no LLM calls. Kept separate
  * from the text Knowledge System and from the Intelligence System.
- * Tavily provides source-linked images; Serper is a fallback when configured.
+ * Exa provides source-linked images (one per result page); Wikimedia Commons
+ * is the literal-name source and Serper remains an optional fallback.
  *
  * The student's question is turned into a topic-focused visual query and every
  * provider result is scored against the original topic before it can be shown.
  * Logos, favicons and unrelated "random pictures" are rejected.
  */
 
+import { exaImageSearch } from "../ai/exa.ts";
 import type { ImageRetrievalSystem, SISMImageBundle } from "@/types/sism";
 import type { WebImage } from "@/types/research";
 
@@ -324,13 +326,6 @@ function domainOf(raw: string): string {
   }
 }
 
-function imageUrl(item: unknown): string | null {
-  if (typeof item === "string") return safeImageUrl(item);
-  if (item && typeof item === "object" && "url" in item)
-    return safeImageUrl((item as { url?: unknown }).url);
-  return null;
-}
-
 function makeImage(
   url: string,
   title: string,
@@ -413,76 +408,30 @@ async function fromWikimedia(
   }
 }
 
-async function fromTavily(
+async function fromExa(
   query: string,
   limit: number,
   signal: AbortSignal
 ): Promise<WebImage[]> {
-  const key = process.env.TAVILY_API_KEY;
-  if (!key) return [];
+  if (!process.env.EXA_API_KEY?.trim()) return [];
 
   try {
-    const response = await fetch("https://api.tavily.com/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal,
-      body: JSON.stringify({
-        api_key: key,
-        query,
-        topic: "general",
-        search_depth: "basic",
-        max_results: Math.max(limit * 3, 12),
-        include_images: true,
-        include_answer: false,
-        include_raw_content: false,
-      }),
-    });
-    if (!response.ok) return [];
-    const data = (await response.json()) as {
-      results?: Array<{ title?: string; url?: string; images?: unknown[]; published_date?: string }>;
-      images?: unknown[];
-    };
-
+    const results = await exaImageSearch(query, limit, signal);
     const found: WebImage[] = [];
     const seen = new Set<string>();
     const seenPages = new Set<string>();
-    const add = (
-      url: string,
-      title: string,
-      pageUrl: string,
-      allowSamePage = false,
-      publishedDate?: string
-    ) => {
-      if (seen.has(url) || found.length >= limit) return;
-      if (!allowSamePage && pageUrl && seenPages.has(pageUrl)) return;
+    for (const result of results) {
+      // One visual per source page keeps the cards genuinely varied.
+      if (seenPages.has(result.pageUrl)) continue;
+      const url = safeImageUrl(result.url);
+      if (!url || seen.has(url)) continue;
       seen.add(url);
-      if (pageUrl) seenPages.add(pageUrl);
-      found.push(makeImage(url, title, pageUrl, found.length, publishedDate));
-    };
-
-    // Prefer one visual per source page so the cards are genuinely varied.
-    for (const result of data.results || []) {
-      const pageUrl = safeImageUrl(result.url) || "";
-      for (const item of result.images || []) {
-        const url = imageUrl(item);
-        if (url) add(url, result.title || "", pageUrl, false, result.published_date);
-        if (found.length >= limit) break;
-      }
+      seenPages.add(result.pageUrl);
+      found.push(
+        makeImage(url, result.title, safeImageUrl(result.pageUrl) || "", found.length, result.publishedDate)
+      );
       if (found.length >= limit) break;
     }
-    if (found.length < limit) {
-      for (const result of data.results || []) {
-        const pageUrl = safeImageUrl(result.url) || "";
-        for (const item of result.images || []) {
-          const url = imageUrl(item);
-          if (url) add(url, result.title || "", pageUrl, true, result.published_date);
-          if (found.length >= limit) break;
-        }
-        if (found.length >= limit) break;
-      }
-    }
-    // Ignore query-level images without a source page/caption: they cannot be
-    // attributed reliably and are disproportionately generic or decorative.
     return found;
   } catch {
     return [];
@@ -578,7 +527,7 @@ export function createImageRetrievalSystem(): ImageRetrievalSystem {
       let ranked = rankImages(candidates, terms, requiredGroups, visualKind, effort);
 
       if (ranked.length < target) {
-        addAll(await fromTavily(searchQuery, limit, signal));
+        addAll(await fromExa(searchQuery, limit, signal));
         ranked = rankImages(candidates, terms, requiredGroups, visualKind, effort);
       }
       if (ranked.length < target) {

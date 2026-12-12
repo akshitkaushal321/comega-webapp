@@ -25,6 +25,7 @@ import { getStoredQuizAttempts, getDashboardSummary } from "@/lib/starter-data";
 import { getStoredFlashcardDecks } from "@/lib/flashcards/flashcard-store";
 import { resolveSubjectColor } from "@/lib/ui/subject-color";
 import { WordRevealQueue } from "@/lib/streaming/word-queue";
+import { getApiAuthHeaders } from "@/lib/api-auth-client";
 import {
   buildSubjectContext,
   getSubjectDocumentStatus,
@@ -1090,17 +1091,20 @@ export default function TutorPage() {
       if (requestKind !== "research" && !isFollowUpStudyTurn) return;
       const language =
         preferences.responseLanguage === "auto" ? detectLanguage(question) : preferences.responseLanguage;
-      void fetch("/api/knowledge-cards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question,
-          answer,
-          subjectTitle: isChatOnly ? undefined : activeSubject.title,
-          language,
-          history: recentHistory.length > 0 ? recentHistory : undefined,
-        }),
-      })
+      void getApiAuthHeaders({ "Content-Type": "application/json" })
+        .then((headers) =>
+          fetch("/api/knowledge-cards", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              question,
+              answer,
+              subjectTitle: isChatOnly ? undefined : activeSubject.title,
+              language,
+              history: recentHistory.length > 0 ? recentHistory : undefined,
+            }),
+          })
+        )
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
           const cards: KnowledgeCard[] = Array.isArray(data?.cards) ? data.cards : [];
@@ -1405,7 +1409,14 @@ export default function TutorPage() {
                   if (event.type === "stage") {
                     setResearchStage(event.stage);
                   } else if (event.type === "sources") {
-                    researchSources = Array.isArray(event.sources) ? event.sources : [];
+                    // Guard: an empty re-emission must never wipe sources the
+                    // route preflight already streamed.
+                    if (Array.isArray(event.sources) && event.sources.length) {
+                      researchSources = event.sources;
+                      setMessages((prev) =>
+                        prev.map((msg) => msg.id === assistantMessageId ? { ...msg, sources: researchSources } : msg)
+                      );
+                    }
                   } else if (event.type === "images") {
                     responseImages = Array.isArray(event.images) ? event.images : [];
                     setMessages((prev) =>

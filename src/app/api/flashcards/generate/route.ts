@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import Groq from "groq-sdk";
 import type { Flashcard, FlashcardDeck } from "@/types/flashcard";
-import { generateLocalDeck } from "@/lib/flashcards/flashcard-store";
 import { researchExternal } from "@/lib/ai/external-search";
 import { detectLanguage, languageDirective } from "@/lib/ai/nlp";
-
-const PRIMARY_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
-const FALLBACK_MODEL = "openai/gpt-oss-20b";
+import { authorizeApiRequest } from "@/lib/api-auth";
+import { generateRoutedChat, isAnyProviderConfigured } from "@/lib/ai/provider-router";
 
 export async function POST(req: Request) {
+  const auth = await authorizeApiRequest(req, { scope: "flashcards-generate", limit: 10 });
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await req.json();
     const {
@@ -26,20 +26,15 @@ export async function POST(req: Request) {
         ? responseLanguage
         : detectLanguage(`${topic} ${subjectTitle}`);
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) {
-      // Graceful fallback to local generation
-      const fallbackDeck = generateLocalDeck({
-        subjectId,
-        subjectTitle,
-        topic,
-        count,
-        source,
-      });
-      return NextResponse.json({ deck: fallbackDeck, generatedLocally: true });
+    if (!isAnyProviderConfigured()) {
+      // No silent placeholder decks: either real cards are generated or the
+      // caller is told the service is not configured.
+      return NextResponse.json(
+        { error: "Flashcard generation is not configured on this server.", code: "NOT_CONFIGURED" },
+        { status: 503 }
+      );
     }
 
-    const groq = new Groq({ apiKey });
     const research = await researchExternal({
       question: topic || `${subjectTitle} revision`,
       subjectTitle,
@@ -78,28 +73,21 @@ OUTPUT FORMAT (JSON ARRAY ONLY):
 ]`;
 
     let content = "";
-    const models = [PRIMARY_MODEL, FALLBACK_MODEL];
-
-    for (const model of models) {
-      try {
-        const completion = await groq.chat.completions.create({
-          model,
-          messages: [
-            { role: "system", content: systemPrompt },
-            {
-              role: "user",
-              content: `Generate ${count} flashcards for ${subjectTitle}${topic ? ` covering ${topic}` : ""}.`,
-            },
-          ],
-          temperature: 0.4,
-          max_tokens: 2048,
-        });
-
-        content = completion.choices[0]?.message?.content || "";
-        if (content.trim()) break;
-      } catch (e) {
-        console.warn(`Groq flashcard generation failed on ${model}:`, e);
-      }
+    try {
+      const result = await generateRoutedChat({
+        messages: [
+          {
+            role: "user",
+            content: `Generate ${count} flashcards for ${subjectTitle}${topic ? ` covering ${topic}` : ""}.`,
+          },
+        ],
+        systemInstruction: systemPrompt,
+        effort: { temperature: 0.4, maxTokens: 2048 },
+        effortLevel: "medium",
+      });
+      content = result.text;
+    } catch (e) {
+      console.warn("Flashcard generation failed on routed provider:", e instanceof Error ? e.message : e);
     }
 
     // Parse the JSON array from response
@@ -116,22 +104,40 @@ OUTPUT FORMAT (JSON ARRAY ONLY):
       const cleaned = content.replace(/```json/gi, "").replace(/```/g, "").trim();
       parsedCards = JSON.parse(cleaned);
     } catch {
-      // If parsing fails, fall back locally
-      const fallback = generateLocalDeck({ subjectId, subjectTitle, topic, count, source });
-      return NextResponse.json({ deck: fallback, generatedLocally: true });
+      return NextResponse.json(
+        { error: "The generator returned an unreadable response. Please try again.", code: "UNPARSEABLE" },
+        { status: 502 }
+      );
+    }
+
+    if (!Array.isArray(parsedCards)) {
+      return NextResponse.json(
+        { error: "The generator returned no usable flashcards.", code: "EMPTY" },
+        { status: 502 }
+      );
     }
 
     const deckId = `deck-${Date.now()}`;
-    const cards: Flashcard[] = parsedCards.map((item, idx) => ({
-      id: `card-${deckId}-${idx + 1}`,
-      deckId,
-      topic: item.topic || topic || subjectTitle,
-      front: item.front || `Explain ${item.topic || subjectTitle}`,
-      back: item.back || "Fundamental concept explanation.",
-      explanation: item.explanation,
-      sourceNote: item.sourceNote || `${subjectTitle} Notes`,
-      sourceUrl: item.sourceUrl || primarySourceUrl,
-    }));
+    const cards: Flashcard[] = parsedCards
+      .filter((item) => item && typeof item.front === "string" && item.front.trim() && typeof item.back === "string" && item.back.trim())
+      .slice(0, Math.max(1, Math.min(20, count)))
+      .map((item, idx) => ({
+        id: `card-${deckId}-${idx + 1}`,
+        deckId,
+        topic: item.topic || topic || subjectTitle,
+        front: item.front!.trim(),
+        back: item.back!.trim(),
+        explanation: item.explanation,
+        sourceNote: item.sourceNote || `${subjectTitle} Notes`,
+        sourceUrl: item.sourceUrl || primarySourceUrl,
+      }));
+
+    if (cards.length === 0) {
+      return NextResponse.json(
+        { error: "The generator returned no usable flashcards.", code: "EMPTY" },
+        { status: 502 }
+      );
+    }
 
     const deck: FlashcardDeck = {
       id: deckId,

@@ -1,6 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { authorizeApiRequest, createUserSupabaseClient } from "@/lib/api-auth";
 
 const HEARTBEAT_MAX_SECONDS = 15;
 
@@ -39,31 +39,12 @@ function jsonError(message: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const auth = await authorizeApiRequest(request, { scope: "study-sessions", limit: 240 });
+  if (!auth.ok) return auth.response;
+  if (!auth.accessToken) return jsonError("Authentication required", 401);
 
-  if (!supabaseUrl || !supabaseKey) {
-    return jsonError("Study session storage is not configured", 503);
-  }
-
-  const authorization = request.headers.get("authorization");
-  const accessToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!accessToken) return jsonError("Authentication required", 401);
-
-  const supabase = createClient(supabaseUrl, supabaseKey, {
-    auth: {
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      persistSession: false,
-    },
-    global: {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    },
-  });
-
-  const { data: authData, error: authError } = await supabase.auth.getUser(accessToken);
-  if (authError || !authData.user) return jsonError("Invalid or expired session", 401);
+  const supabase = createUserSupabaseClient(auth.accessToken);
+  if (!supabase) return jsonError("Study session storage is not configured", 503);
 
   let payload: z.infer<typeof RequestSchema>;
   try {

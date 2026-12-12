@@ -1,5 +1,6 @@
 import { codeNeedsInput, type RunnerLanguage } from "../../lib/code-runner/languages.ts";
 import type { ServerRunStatus } from "../../lib/code-runner/server-runner.ts";
+import { getApiAuthHeaders } from "../../lib/api-auth-client.ts";
 
 export interface ExecutionResult {
   stdout: string;
@@ -113,7 +114,7 @@ export async function executeCode(
   try {
     const response = await fetch("/api/run", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await getApiAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ language, code, stdin }),
       signal: controller.signal,
     });

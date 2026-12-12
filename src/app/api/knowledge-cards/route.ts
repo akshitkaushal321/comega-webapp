@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateKnowledgeCards } from "@/lib/ai/knowledge-cards";
+import { authorizeApiRequest } from "@/lib/api-auth";
 
 const CardRequestSchema = z.object({
   question: z.string().trim().min(2).max(4000),
@@ -23,6 +24,9 @@ const CardRequestSchema = z.object({
  * Combines NLP + Context Awareness with AI gap analysis and deterministic scoring.
  */
 export async function POST(req: Request) {
+  const auth = await authorizeApiRequest(req, { scope: "knowledge-cards", limit: 20 });
+  if (!auth.ok) return auth.response;
+
   const parsed = CardRequestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid knowledge-card request" }, { status: 400 });
@@ -35,7 +39,7 @@ export async function POST(req: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not build knowledge cards";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("Knowledge card generation failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Could not build knowledge cards right now." }, { status: 500 });
   }
 }

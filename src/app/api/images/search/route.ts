@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createImageRetrievalSystem } from "@/lib/sism/image-search";
+import { authorizeApiRequest } from "@/lib/api-auth";
 
 const ImageRequestSchema = z.object({
   query: z.string().trim().min(2).max(300),
@@ -12,6 +13,9 @@ const ImageRequestSchema = z.object({
  * Returns at most two source-linked images for the chat UI.
  */
 export async function POST(req: Request) {
+  const auth = await authorizeApiRequest(req, { scope: "images-search", limit: 20 });
+  if (!auth.ok) return auth.response;
+
   const parsed = ImageRequestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid image request" }, { status: 400 });
@@ -28,7 +32,7 @@ export async function POST(req: Request) {
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Image search failed";
-    return NextResponse.json({ error: message }, { status: 502 });
+    console.error("Image search failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Image search failed. Please try again." }, { status: 502 });
   }
 }

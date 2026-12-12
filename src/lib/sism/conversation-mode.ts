@@ -29,10 +29,21 @@ const STUDY_INTENTS = new Set<TurnIntent>([
   "causal",
 ]);
 
+const STUDY_QUESTION_RE =
+  /\b(explain|describe|define|compare|difference|why|how\s+(?:does|do|is|are|can)|what\s+(?:is|are|causes|happens)|steps?|formula|chart|graph|plot|samjh|kya\s+(?:hai|hota)|batao|elaborate|detail)\b/i;
+
 export function isCasualConversation(analysis: {
   requestKind?: "conversation" | "research";
   intent?: TurnIntent;
+  /** Current/resolved question text, harmless to pass from any caller. */
+  message?: string;
+  resolvedQuestion?: string;
 }): boolean {
   if (analysis.requestKind !== "conversation") return false;
-  return !STUDY_INTENTS.has(analysis.intent ?? "general");
+  if (STUDY_INTENTS.has(analysis.intent ?? "general")) return false;
+  // A general/current-info turn that is phrased as a study question (or an
+  // elaboration follow-up resolved to one) keeps structured formatting.
+  const text = analysis.message ?? analysis.resolvedQuestion ?? "";
+  if (text && STUDY_QUESTION_RE.test(text)) return false;
+  return true;
 }

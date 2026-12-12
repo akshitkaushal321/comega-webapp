@@ -1,6 +1,6 @@
 /* Tailwind is imported once by styles.css (loaded before this file in the root layout). */
 @theme {
-  --color-canvas: #0c0c0c;
+  --color-canvas: #050505;
   --color-surface: #181818;
   --color-surface-elevated: #242424;
   --color-surface-hover: #282828;
@@ -17,6 +17,8 @@
   --color-accent-orange: #d97757;
   --color-accent-yellow: #e8c65a;
   --color-accent-purple: #a78bfa;
+  --color-accent-violet: #8b6dff;
+  --color-accent-pink: #ff5fa8;
 
   --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
@@ -37,7 +39,7 @@
 }
 
 :root {
-  --background: #0c0c0c;
+  --background: #050505;
   --foreground: #e5e5e5;
   /* Set from Settings → Accent Color. Neutral/white is the default. */
   --comega-accent: #f4f4f5;
@@ -96,7 +98,7 @@ html:not(.dark) .settings-page [class*="text-[#9B9BAA]"] { color: #52525b !impor
 html:not(.dark) .settings-page .accent-primary { background: var(--comega-accent); color: #0a0a0a; }
 
 body {
-  background-color: #0c0c0c;
+  background-color: #050505;
   color: #e5e5e5;
   font-family: var(--font-sans);
   overflow-x: clip;

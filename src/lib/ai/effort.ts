@@ -46,7 +46,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
       "REASONING EFFORT: LOW. Give a direct, brief answer that is still scannable: one bold answer line, then 3–5 `-` bullets or numbered steps under a single `##` heading. Bold the key term in each point, cite retrieved sources inline with `[n]`, and skip derivations, tables and study resources unless the student asks.",
   },
   medium: {
-    maxTokens: 2048,
+    maxTokens: 4096,
     temperature: 0.6,
     documentCharBudget: 16_000,
     historyCharBudget: 8_000,

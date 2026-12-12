@@ -23,6 +23,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { publishAssessmentEvent } from "@/lib/cpie/assessment-events-client";
 import { isTemporaryDashboardEnabled, TEMPORARY_DASHBOARD_USER_ID } from "@/lib/services/temporary-dashboard";
 import { getEffectiveResponseLanguage } from "@/lib/settings";
+import { getApiAuthHeaders } from "@/lib/api-auth-client";
 
 type QuizFilter = "all" | "r" | "c";
 
@@ -81,7 +82,7 @@ export default function AssessmentLandingPage() {
         .map((weakness) => weakness.topic);
       const response = await fetch("/api/assessment/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getApiAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           subjectId: activeSubject.id,
           subjectTitle: activeSubject.title,
@@ -102,6 +103,10 @@ export default function AssessmentLandingPage() {
       setIsGenerating(false);
     }
 
+    // The built-in bank is a real fallback, but it is not subject-specific AI
+    // output. Flag it in the URL so the quiz page can say so instead of
+    // presenting generic questions as if they were generated from the notes.
+    const usedFallback = !generatedQuestions?.length;
     const { assessment } = createAssessmentQuiz({
       subjectId: activeSubject.id,
       subjectTitle: activeSubject.title,
@@ -129,7 +134,7 @@ export default function AssessmentLandingPage() {
     }
 
     router.push(
-      `/assessment/${assessment.id}?subjectId=${encodeURIComponent(activeSubject.id)}&difficulty=${selectedDifficulty}&count=${questionCount}`
+      `/assessment/${assessment.id}?subjectId=${encodeURIComponent(activeSubject.id)}&difficulty=${selectedDifficulty}&count=${questionCount}${usedFallback ? "&source=bank" : ""}`
     );
   };
 

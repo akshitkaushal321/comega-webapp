@@ -316,15 +316,26 @@ export async function fetchConversationMessages(conversationId: string): Promise
       return getLocalMessages(conversationId);
     }
 
-    return data.map((row) => ({
-      id: row.id,
-      conversationId: row.conversation_id,
-      role: row.role as MessageRole,
-      body: row.content,
-      resources: (row.resources as GeneratedResource[]) || undefined,
-      citations: (row.citations as SourceReference[]) || undefined,
-      createdAt: row.created_at,
-    }));
+    // The messages table has no sources/images/compact columns yet (schema
+    // change pending), so merge those fields from the local copy by id —
+    // otherwise source cards vanish on signed-in reload even though the
+    // answer body survives.
+    const localById = new Map(getLocalMessages(conversationId).map((m) => [m.id, m]));
+    return data.map((row) => {
+      const local = localById.get(row.id);
+      return {
+        id: row.id,
+        conversationId: row.conversation_id,
+        role: row.role as MessageRole,
+        body: row.content,
+        resources: (row.resources as GeneratedResource[]) || undefined,
+        citations: (row.citations as SourceReference[]) || undefined,
+        sources: (row.sources as ExternalSource[] | undefined) || local?.sources,
+        images: (row.images as WebImage[] | undefined) || local?.images,
+        compact: (row.compact as boolean | undefined) || local?.compact,
+        createdAt: row.created_at,
+      };
+    });
   } catch (err) {
     console.error("Error fetching messages:", err);
     return getLocalMessages(conversationId);

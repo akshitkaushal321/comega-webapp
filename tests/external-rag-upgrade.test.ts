@@ -688,7 +688,7 @@ test("normalizeWebResults enforces >=50% official/primary sources when 6 relevan
   );
 });
 
-test("validator filters out unused sources and renumbers remaining sources and citations sequentially", () => {
+test("validator keeps all retrieved sources, cited first and renumbered, so uncited relevant sources are not discarded", () => {
   const validator = createValidatorSystem();
   const sources: ExternalSource[] = [
     {
@@ -750,12 +750,14 @@ test("validator filters out unused sources and renumbers remaining sources and c
     }
   );
 
-  assert.equal(result.sanitized?.sources?.length, 2);
+  assert.equal(result.sanitized?.sources?.length, 4);
   assert.deepEqual(
     result.sanitized?.sources?.map((s) => ({ id: s.id, url: s.url })),
     [
       { id: 1, url: "https://pib.gov.in/2" },
       { id: 2, url: "https://ism.gov.in/4" },
+      { id: 3, url: "https://example.com/a" },
+      { id: 4, url: "https://example.com/c" },
     ]
   );
   assert.equal(

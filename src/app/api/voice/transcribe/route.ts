@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getGeminiClient } from "@/lib/ai/gemini";
+import { authorizeApiRequest } from "@/lib/api-auth";
 
 /**
  * Multilingual Speech-to-Text API Route
@@ -7,6 +8,9 @@ import { getGeminiClient } from "@/lib/ai/gemini";
  * Accepts audio data and returns exact verbatim transcription in the original language & script.
  */
 export async function POST(req: NextRequest) {
+  const auth = await authorizeApiRequest(req, { scope: "voice-transcribe", limit: 20 });
+  if (!auth.ok) return auth.response;
+
   try {
     const formData = await req.formData();
     const audioFile = formData.get("audio") as Blob | null;
@@ -63,11 +67,10 @@ TASK:
       success: true,
     });
   } catch (error: unknown) {
-    console.error("Audio transcription error:", error);
-    const message = error instanceof Error ? error.message : "Failed to transcribe audio";
+    console.error("Audio transcription error:", error instanceof Error ? error.message : error);
     return NextResponse.json(
       {
-        error: message,
+        error: "Could not transcribe audio right now.",
         success: false,
       },
       { status: 500 }

@@ -255,7 +255,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
               {rows.filter((row) => !row.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))).map((row, rowIndex) => (
                 <tr key={rowIndex} className="align-top transition-colors hover:bg-white/[0.035]">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed font-normal text-white sm:px-3.5 ${cellIndex === 0 ? "text-white" : ""}`}>
+                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed text-white sm:px-3.5 ${cellIndex === 0 ? "font-semibold" : "font-normal"}`}>
                       {inline(cell.trim())}
                     </td>
                   ))}
@@ -275,7 +275,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         if (inCode) {
           const source = codeLines.join("\n");
           const lowerLang = codeLanguage.toLowerCase();
-          result.push(lowerLang === "chart"
+          const isChartFence = lowerLang === "chart" || lowerLang === "comega-chart";
+          const isJsonChart = lowerLang === "json" && parseChartSpec(source) !== null;
+          result.push(isChartFence || isJsonChart
             ? renderChartBlock(source, `chart-${index}`)
             : lowerLang === "mermaid"
               ? <MermaidFlow key={`diagram-${index}`} source={source} />
@@ -291,6 +293,11 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       if (inCode) { codeLines.push(line); continue; }
 
+      const displayMath = line.trim().match(/^\$\$([\s\S]+)\$\$$/);
+      if (displayMath && line.trim().length > 4) {
+        result.push(<div key={`math-${index}`} role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-white">{displayMath[1].trim()}</div>);
+        continue;
+      }
       if (line.trim() === "$$") {
         if (inMath) {
           result.push(<div key={`math-${index}`} role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-white">{mathLines.join(" ")}</div>);
@@ -301,8 +308,14 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       if (inMath) { mathLines.push(line.trim()); continue; }
 
-      if (line.trim().startsWith("|") && line.trim().endsWith("|")) {
-        tableRows.push(line.trim().slice(1, -1).split("|"));
+      const trimmedLine = line.trim();
+      const nextLine = (lines[index + 1] ?? "").trim();
+      const looksLikeSeparator = /^[\s|:.-]+$/.test(nextLine) && nextLine.includes("-") && nextLine.includes("|");
+      const isTableRow =
+        trimmedLine.includes("|") &&
+        (tableRows.length > 0 || looksLikeSeparator || (trimmedLine.startsWith("|") && trimmedLine.endsWith("|") && trimmedLine.length > 1 && (trimmedLine.match(/\|/g)?.length ?? 0) >= 2 && looksLikeSeparator));
+      if (isTableRow) {
+        tableRows.push(trimmedLine.replace(/^\|/, "").replace(/\|$/, "").split("|"));
         continue;
       }
       if (tableRows.length) flushTable(index);
@@ -339,12 +352,21 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
       if (bullet) {
         const items: string[] = [bullet[1]];
-        while (index + 1 < lines.length) {
-          const next = lines[index + 1].match(/^\s*[-*•]\s+(.+)$/);
+        let cursor = index + 1;
+        while (cursor < lines.length) {
+          if (!lines[cursor].trim()) {
+            // Tolerate a blank line between items (common model output).
+            let ahead = cursor + 1;
+            while (ahead < lines.length && !lines[ahead].trim()) ahead++;
+            if (ahead < lines.length && /^\s*[-*•]\s+.+$/.test(lines[ahead])) { cursor = ahead; continue; }
+            break;
+          }
+          const next = lines[cursor].match(/^\s*[-*•]\s+(.+)$/);
           if (!next) break;
           items.push(next[1]);
-          index += 1;
+          cursor += 1;
         }
+        index = cursor - 1;
         result.push(
           <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 font-normal text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
@@ -355,12 +377,20 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       const numbered = line.match(/^\s*(\d+)[.)]\s+(.+)$/);
       if (numbered) {
         const items: string[] = [numbered[2]];
-        while (index + 1 < lines.length) {
-          const next = lines[index + 1].match(/^\s*(\d+)[.)]\s+(.+)$/);
+        let cursor = index + 1;
+        while (cursor < lines.length) {
+          if (!lines[cursor].trim()) {
+            let ahead = cursor + 1;
+            while (ahead < lines.length && !lines[ahead].trim()) ahead++;
+            if (ahead < lines.length && /^\s*\d+[.)]\s+.+$/.test(lines[ahead])) { cursor = ahead; continue; }
+            break;
+          }
+          const next = lines[cursor].match(/^\s*(\d+)[.)]\s+(.+)$/);
           if (!next) break;
           items.push(next[2]);
-          index += 1;
+          cursor += 1;
         }
+        index = cursor - 1;
         result.push(
           <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 font-normal text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
@@ -374,7 +404,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
     if (inCode) {
       const source = codeLines.join("\n");
       const lowerLang = codeLanguage.toLowerCase();
-      if (lowerLang === "chart") {
+      if (lowerLang === "chart" || lowerLang === "comega-chart") {
         // Never render half-written chart JSON: show a calm pending state while
         // streaming, and leave truncated old messages as plain text.
         if (isStreaming) result.push(<ChartPending key="chart-pending" />);
@@ -528,9 +558,21 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
   // Order matters: triple emphasis before bold before italic. Math and code are
   // captured whole so symbols inside them are never treated as emphasis.
   const parts = text.split(
-    /(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*|\$[^$\n]+\$|`[^`\n]+`|~~[^~\n]+~~|\[\d+\])/g
+    /(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*|\$[^$\n]+\$|`[^`\n]+`|~~[^~\n]+~~|\[\d+\]|!?\[[^\]\n]*\]\(https?:\/\/[^\s)]+\))/g
   );
   return parts.map((part, index) => {
+    const link = part.match(/^(!?)\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (link) {
+      const [, bang, label, url] = link;
+      if (bang === "!") {
+        return <img key={index} src={url} alt={label} loading="lazy" className="my-2 max-h-[320px] w-auto max-w-full rounded-[10px] border border-white/[0.08] object-contain" />;
+      }
+      return (
+        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-[#8FC0FF] underline decoration-[#8FC0FF]/40 underline-offset-2 hover:decoration-[#8FC0FF]">
+          {label || url}
+        </a>
+      );
+    }
     const citation = part.match(/^\[(\d+)\]$/);
     if (citation) {
       const source = resolveCitationSource(sources, part);
@@ -550,7 +592,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("***") && part.endsWith("***")) {
       const inner = part.slice(3, -3).trim();
       return (
-        <strong key={index} className="font-normal italic text-white">
+        <strong key={index} className="font-semibold italic text-white">
           {animateWords ? renderWordSpans(inner, `bi${index}`) : inner}
         </strong>
       );
@@ -558,7 +600,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("**") && part.endsWith("**")) {
       const inner = part.slice(2, -2).trim();
       return (
-        <strong key={index} className="font-normal text-white">
+        <strong key={index} className="font-semibold text-white">
           {animateWords ? renderWordSpans(inner, `b${index}`) : inner}
         </strong>
       );

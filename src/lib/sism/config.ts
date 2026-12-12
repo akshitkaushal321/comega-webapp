@@ -13,7 +13,7 @@ export const DEFAULT_SISM_CONFIG: SISMConfig = {
   historyCharBudget: { low: 2_500, medium: 6_000, high: 9_000 },
   casualHistoryCharBudget: 1_600,
   documentCharBudget: { low: 6_000, medium: 16_000, high: 24_000 },
-  outputTokens: { low: 768, medium: 2_048, high: 8_192 },
+  outputTokens: { low: 768, medium: 4_096, high: 8_192 },
   casualOutputCap: 850,
   maxEvidenceItems: 6,
   maxEvidenceChars: 3_000,

@@ -1,6 +1,15 @@
--- Migration: Production Hybrid Search (pgvector + FTS + Reciprocal Rank Fusion)
--- Note: Per AGENTS.md, supabase/migrations/ is managed via Lovable or applied
--- manually in the Supabase SQL Editor. Apply this script in Supabase SQL Editor.
+-- Canonical Comega hybrid-search migration (pgvector + FTS + Reciprocal Rank Fusion)
+--
+-- Apply this script manually in the Supabase SQL Editor (or through Lovable).
+-- Per AGENTS.md, `supabase/migrations/` is managed by Lovable, so this file is
+-- kept as the reviewed artifact in the app source tree.
+--
+-- There is exactly ONE supported `match_chunks_hybrid` signature:
+--   (p_user_id uuid, query_text text, query_embedding vector(768),
+--    p_subject_id text, match_count int, rrf_k int,
+--    full_text_weight float8, semantic_weight float8)
+-- The older 7-argument, subject-only overload is superseded and must not be
+-- used: a subject id is not an authorization boundary.
 
 -- 1. Required extensions
 create extension if not exists vector;
@@ -19,16 +28,21 @@ create table if not exists public.document_chunks (
   content text not null,
   token_count integer,
   metadata jsonb not null default '{}'::jsonb,
-  -- Compatible with Gemini Embedding models configured at 768 dimensions
+  -- Gemini embedding models configured at 768 dimensions.
   embedding vector(768),
-  -- Weighted generated tsvector combining title, section heading, and body
+  -- Weighted generated tsvector combining title, section heading, and body.
   fts tsvector generated always as (
     setweight(to_tsvector('english', coalesce(document_title, '')), 'A') ||
     setweight(to_tsvector('english', coalesce(section_heading, '')), 'B') ||
     setweight(to_tsvector('english', coalesce(content, '')), 'C')
   ) stored,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  unique (document_id, chunk_index)
 );
+
+alter table public.study_documents
+  add column if not exists rag_status text not null default 'pending',
+  add column if not exists rag_error text;
 
 -- 3. Indexes for fast hybrid retrieval & scoped filtering
 create index if not exists idx_document_chunks_user_subject
@@ -60,15 +74,23 @@ create policy "Users can insert their own document chunks"
 drop policy if exists "Users can update their own document chunks" on public.document_chunks;
 create policy "Users can update their own document chunks"
   on public.document_chunks for update
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 drop policy if exists "Users can delete their own document chunks" on public.document_chunks;
 create policy "Users can delete their own document chunks"
   on public.document_chunks for delete
   using (auth.uid() = user_id);
 
--- 5. Hybrid Search RPC combining dense cosine similarity + sparse FTS via RRF
+-- 5. Remove any previous subject-only overload. A 7-argument function with the
+-- same name would otherwise remain callable and bypass user scoping.
+drop function if exists public.match_chunks_hybrid(
+  text, vector, text, integer, integer, double precision, double precision
+);
+
+-- 6. Canonical user-scoped Hybrid Search RPC.
 create or replace function public.match_chunks_hybrid(
+  p_user_id uuid,
   query_text text,
   query_embedding vector(768),
   p_subject_id text,
@@ -104,7 +126,9 @@ with candidate_pool as (
     dc.embedding,
     dc.fts
   from public.document_chunks dc
-  where dc.subject_id = p_subject_id
+  where dc.user_id = p_user_id
+    and dc.user_id = auth.uid()
+    and dc.subject_id = p_subject_id
 ),
 semantic_search as (
   select
@@ -164,3 +188,10 @@ join candidate_pool cp on cp.id = f.id
 order by f.rrf_score desc, f.similarity desc, f.fts_rank desc
 limit greatest(match_count, 1);
 $$;
+
+revoke execute on function public.match_chunks_hybrid(
+  uuid, text, vector, text, integer, integer, double precision, double precision
+) from public, anon;
+grant execute on function public.match_chunks_hybrid(
+  uuid, text, vector, text, integer, integer, double precision, double precision
+) to authenticated;

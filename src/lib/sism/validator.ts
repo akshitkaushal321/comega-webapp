@@ -302,15 +302,22 @@ function filterAndRenumberUsedSources(
     return { body, sources, changed: false };
   }
 
+  // Keep every retrieved source: cited ones first (in citation order, so
+  // inline [n] markers resolve correctly), then the uncited remainder. The
+  // UI source cards are how users audit provenance — dropping uncited-but-
+  // relevant sources made cards vanish whenever the model cited only 1–2.
+  const allIds = sources.map((s, idx) => (typeof s.id === "number" ? s.id : idx + 1));
+  const orderedIds = [...citedOrder, ...allIds.filter((id) => !seen.has(id))];
+
   const oldToNew = new Map<number, number>();
-  const filteredSources = citedOrder.map((oldId, idx) => {
+  const filteredSources = orderedIds.map((oldId, idx) => {
     const newId = idx + 1;
     oldToNew.set(oldId, newId);
     return { ...sourceById.get(oldId)!, id: newId };
   });
 
-  const needsRenumber = citedOrder.some((oldId, idx) => oldId !== idx + 1);
-  const changed = needsRenumber || filteredSources.length !== sources.length;
+  const needsRenumber = orderedIds.some((oldId, idx) => oldId !== idx + 1);
+  const changed = needsRenumber || orderedIds.some((oldId, idx) => allIds[idx] !== oldId);
   if (!needsRenumber) {
     return { body, sources: filteredSources, changed };
   }
@@ -357,8 +364,11 @@ export function createValidatorSystem(): ValidatorSystem {
         })
         .join("");
 
-      body = body.replace(/```chart\s*([\s\S]*?)\s*```/g, (block, payload: string) => {
+      body = body.replace(/```(chart|comega-chart|json)\s*([\s\S]*?)\s*```/gi, (block, lang: string, payload: string) => {
         if (parseChartSpec(payload)) return block;
+        // A ```json fence that is not a chart spec is ordinary code — keep it.
+        // Only chart-intended blocks that fail validation are removed.
+        if (lang.toLowerCase() === "json" && !/"type"\s*:/.test(payload)) return block;
         violations.push({
           kind: "chart",
           detail: "Removed an invalid chart block",

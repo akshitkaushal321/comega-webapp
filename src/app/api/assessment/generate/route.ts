@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { generateTutorChat } from "@/lib/ai/groq";
+import { isAnyProviderConfigured } from "@/lib/ai/provider-router";
 import { EFFORT_PROFILES } from "@/lib/ai/effort";
 import { researchExternal } from "@/lib/ai/external-search";
 import { detectLanguage, languageDirective } from "@/lib/ai/nlp";
 import type { QuizQuestion, QuizDifficulty } from "@/types/assessment";
+import { authorizeApiRequest } from "@/lib/api-auth";
 
 const MAX_NOTES_CHARS = 20_000;
 
@@ -111,11 +113,14 @@ function normalizeQuestions(
 }
 
 export async function POST(req: Request) {
+  const auth = await authorizeApiRequest(req, { scope: "assessment-generate", limit: 10 });
+  if (!auth.ok) return auth.response;
+
   const parsed = RequestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request payload", details: parsed.error.issues }, { status: 400 });
   }
-  if (!process.env.GROQ_API_KEY) {
+  if (!isAnyProviderConfigured()) {
     return NextResponse.json({ error: "Assessment generation is not configured on this server.", code: "NOT_CONFIGURED" }, { status: 503 });
   }
 
@@ -186,7 +191,12 @@ JSON SHAPE:
     }
     return NextResponse.json({ questions, grounded });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Question generation failed";
-    return NextResponse.json({ error: message }, { status: 502 });
+    // Provider messages can contain account ids, quotas and raw JSON; keep
+    // them in server logs and return a stable, safe message to the client.
+    console.error("Assessment generation failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json(
+      { error: "Question generation failed. Please try again.", code: "PROVIDER_ERROR" },
+      { status: 502 }
+    );
   }
 }

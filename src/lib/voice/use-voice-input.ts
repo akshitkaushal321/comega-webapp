@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { sttEngine } from "./stt";
+import { getApiAuthHeaders } from "@/lib/api-auth-client";
 
 interface UseVoiceInputOptions {
   onTranscript: (newText: string) => void;
@@ -175,6 +176,7 @@ export function useVoiceInput({ onTranscript, currentInput }: UseVoiceInputOptio
 
           const res = await fetch("/api/voice/transcribe", {
             method: "POST",
+            headers: await getApiAuthHeaders(),
             body: formData,
           });
 

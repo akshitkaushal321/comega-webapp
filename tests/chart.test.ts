@@ -28,7 +28,8 @@ test("parses a valid chart block and ignores unsafe ones", () => {
 
 test("rejects malformed specs without throwing", () => {
   assert.equal(parseChartSpec("not json"), null);
-  assert.equal(parseChartSpec(JSON.stringify({ type: "donut", title: "x", data: [{ value: 1 }] })), null);
+  // Type aliases are normalised instead of rejected.
+  assert.equal(parseChartSpec(JSON.stringify({ type: "donut", title: "x", data: [{ label: "a", value: 1 }] }))?.type, "pie");
   assert.equal(parseChartSpec(JSON.stringify({ type: "bar", title: "x", data: [{ label: "a" }] })), null);
   assert.equal(parseChartSpec(JSON.stringify({ type: "bar", title: "x", data: [] })), null);
 });
@@ -39,7 +40,7 @@ test("detects streaming placeholders and strips partial blocks", () => {
   assert.equal(stripChartBlocks("Text\n```chart\n{\"type\":\"line\""), "Text");
 });
 
-test("removes claimed personal charts when no real data was supplied", () => {
+test("downgrades claimed personal charts to illustrative when no real data was supplied", () => {
   const text = `No data here.\n\n${chartBlock({
     type: "bar",
     title: "My scores",
@@ -53,10 +54,21 @@ test("removes claimed personal charts when no real data was supplied", () => {
   })}`;
 
   const stripped = sanitizeChartsInResponse(text, false);
-  assert.equal(parseChartSpecs(stripped).length, 1);
+  // The chart is kept but relabelled illustrative — never presented as the
+  // student's own data, and never silently deleted either.
+  const strippedSpecs = parseChartSpecs(stripped);
+  assert.equal(strippedSpecs.length, 2);
+  assert.equal(strippedSpecs[0].dataSource, "illustrative");
   assert.match(stripped, /Illustrative/);
-  assert.doesNotMatch(stripped, /My scores/);
 
   const kept = sanitizeChartsInResponse(text, true);
   assert.equal(parseChartSpecs(kept).length, 2);
+});
+
+test("tolerates near-JSON chart specs models actually emit", () => {
+  const spec = parseChartSpec('```chart\n{"type":"Bar","title":"Rainfall","data":[{"category":"Jan","value":"62",},{"category":"Feb","value":70,}],}\n```');
+  assert.ok(spec);
+  assert.equal(spec?.type, "bar");
+  assert.equal(spec?.data[0].label, "Jan");
+  assert.equal(spec?.data[0].value, 62);
 });

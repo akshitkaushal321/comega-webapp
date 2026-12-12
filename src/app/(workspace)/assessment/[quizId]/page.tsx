@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { recordQuizAttempt, getStoredQuizQuestions } from "@/lib/starter-data";
+import { persistQuizAttempt } from "@/lib/persistence/study-data";
 import { useAuth } from "@/components/auth/auth-provider";
 import { getStoredAssessments } from "@/lib/starter-data";
 import { getStoredSubjects } from "@/lib/subject-store";
@@ -111,7 +112,7 @@ export default function QuizExecutionPage() {
       const assessment = getStoredAssessments().find((item) => item.id === quizId) || getStoredAssessments()[0];
       const subject = getStoredSubjects().find((item) => item.id === subjectId) || (assessment?.subjectId ? getStoredSubjects().find((item) => item.id === assessment.subjectId) : undefined);
       const attemptId = `attempt-${Date.now()}`;
-      recordQuizAttempt({
+      const attempt = recordQuizAttempt({
         id: attemptId,
         assessmentId: quizId,
         userId: user?.id || (isTemporaryDashboardEnabled ? TEMPORARY_DASHBOARD_USER_ID : "guest"),
@@ -140,6 +141,8 @@ export default function QuizExecutionPage() {
             ? "Strong subject mastery"
             : "Review recommended key concepts",
       });
+      // Mirror the local attempt into Supabase for signed-in users.
+      if (user?.id && attempt[0]) void persistQuizAttempt(attempt[0], questions);
       if (user?.id || isTemporaryDashboardEnabled) void publishAssessmentEvent({
         userId: user?.id || TEMPORARY_DASHBOARD_USER_ID, type: "assessment_completed", subjectId, assessmentId: assessment?.id || quizId, attemptId,
         idempotencyKey: `assessment-complete:${attemptId}`,
@@ -175,6 +178,16 @@ export default function QuizExecutionPage() {
           Question {currentIdx + 1} of {total}
         </span>
       </div>
+
+      {searchParams.get("source") === "bank" && (
+        <div
+          role="status"
+          className="p-3 rounded-[10px] border border-[#FBBF24]/25 bg-[#FBBF24]/10 text-[12px] text-[#FCD34D]"
+        >
+          The AI generator was unavailable, so these questions come from the built-in
+          practice bank. They may not match your uploaded notes exactly.
+        </div>
+      )}
 
       {/* Progress Bar */}
       <div style={{ "--i": 1 } as React.CSSProperties} className="w-full bg-[#181818] h-1.5 rounded-full overflow-hidden border border-white/[0.08] cm-reveal">

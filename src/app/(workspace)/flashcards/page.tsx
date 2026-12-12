@@ -21,12 +21,12 @@ import {
   getStoredFlashcardDecks,
   saveFlashcardDeck,
   deleteFlashcardDeck,
-  generateLocalDeck,
 } from "@/lib/flashcards/flashcard-store";
 import { getStoredSubjects } from "@/lib/subject-store";
 import { Subject } from "@/types";
 import { getTemporaryDashboardSummary, isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
 import { getEffectiveResponseLanguage } from "@/lib/settings";
+import { getApiAuthHeaders } from "@/lib/api-auth-client";
 
 export default function FlashcardsHubPage() {
   const router = useRouter();
@@ -40,6 +40,7 @@ export default function FlashcardsHubPage() {
   const [deckTopic, setDeckTopic] = useState("");
   const [cardCount, setCardCount] = useState<5 | 10 | 15>(5);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -77,10 +78,11 @@ export default function FlashcardsHubPage() {
     const subjectTitle = matchedSubject?.title || "General Study";
 
     setIsGenerating(true);
+    setGenerationError(null);
     try {
       const res = await fetch("/api/flashcards/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getApiAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           subjectId: matchedSubject?.id || "general",
           subjectTitle,
@@ -91,39 +93,21 @@ export default function FlashcardsHubPage() {
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.deck) {
-          saveFlashcardDeck(data.deck);
-          setIsModalOpen(false);
-          setDeckTopic("");
-          router.push(`/flashcards/${data.deck.id}`);
-          return;
-        }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.deck) {
+        saveFlashcardDeck(data.deck);
+        setIsModalOpen(false);
+        setDeckTopic("");
+        router.push(`/flashcards/${data.deck.id}`);
+        return;
       }
-
-      // Fallback local deck
-      const local = generateLocalDeck({
-        subjectId: matchedSubject?.id || "general",
-        subjectTitle,
-        topic: deckTopic.trim(),
-        count: cardCount,
-      });
-      saveFlashcardDeck(local);
-      setIsModalOpen(false);
-      setDeckTopic("");
-      router.push(`/flashcards/${local.id}`);
+      // Never fabricate cards: report the real failure instead of generating a
+      // placeholder deck that looks like study content.
+      setGenerationError(
+        data?.error || "Could not generate flashcards right now. Please try again."
+      );
     } catch {
-      const local = generateLocalDeck({
-        subjectId: matchedSubject?.id || "general",
-        subjectTitle,
-        topic: deckTopic.trim(),
-        count: cardCount,
-      });
-      saveFlashcardDeck(local);
-      setIsModalOpen(false);
-      setDeckTopic("");
-      router.push(`/flashcards/${local.id}`);
+      setGenerationError("Could not reach the flashcard generator. Check your connection and try again.");
     } finally {
       setIsGenerating(false);
     }
@@ -131,10 +115,11 @@ export default function FlashcardsHubPage() {
 
   const handleGenerateWeaknessDeck = async (topic: string) => {
     setIsGenerating(true);
+    setGenerationError(null);
     try {
       const res = await fetch("/api/flashcards/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getApiAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           subjectId: "general",
           subjectTitle: "Weak Topic Review",
@@ -145,24 +130,17 @@ export default function FlashcardsHubPage() {
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.deck) {
-          saveFlashcardDeck(data.deck);
-          router.push(`/flashcards/${data.deck.id}`);
-          return;
-        }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.deck) {
+        saveFlashcardDeck(data.deck);
+        router.push(`/flashcards/${data.deck.id}`);
+        return;
       }
-
-      const local = generateLocalDeck({
-        subjectId: "general",
-        subjectTitle: "Weak Topic Review",
-        topic,
-        count: 5,
-        source: "cpie_weaknesses",
-      });
-      saveFlashcardDeck(local);
-      router.push(`/flashcards/${local.id}`);
+      setGenerationError(
+        data?.error || `Could not generate a review deck for ${topic}. Please try again.`
+      );
+    } catch {
+      setGenerationError("Could not reach the flashcard generator. Check your connection and try again.");
     } finally {
       setIsGenerating(false);
     }
@@ -192,6 +170,23 @@ export default function FlashcardsHubPage() {
             <span>Create Deck</span>
           </button>
         </div>
+
+        {generationError && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 p-3.5 rounded-[12px] border border-[#F87171]/30 bg-[#F87171]/10 text-[13px] text-[#FCA5A5]"
+          >
+            <span>{generationError}</span>
+            <button
+              type="button"
+              onClick={() => setGenerationError(null)}
+              className="text-[#FCA5A5] hover:text-white transition-colors cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* ── 2. CPIE Weakness Action Banner (if weak topics detected) ── */}
         {weakTopics.length > 0 && (

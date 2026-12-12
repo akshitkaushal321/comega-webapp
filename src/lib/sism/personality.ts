@@ -106,6 +106,7 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
       const isConversation = isCasualConversation({
         requestKind: analysis.requestKind,
         intent: analysis.intent,
+        resolvedQuestion: analysis.resolvedQuestion,
       });
       const requestedLength = analysis.verbosityRequest;
       // 1. Verbosity: explicit current request, then stable preference, then task.

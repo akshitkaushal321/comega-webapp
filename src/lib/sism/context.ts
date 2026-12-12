@@ -85,7 +85,7 @@ function compressSubjectExcerpt(
 
 export function createContextAwarenessSystem(): ContextAwarenessSystem {
   return {
-    build({ request, analysis, budgetChars }) {
+    build({ request, analysis, budgetChars, excerptBudgetChars }) {
       const entities = analysis.keyphrases.slice(0, 8);
       // Pass NLP's own signals into selection instead of re-deriving them here.
       const selection = selectRelevantHistoryWithReason(
@@ -108,7 +108,8 @@ export function createContextAwarenessSystem(): ContextAwarenessSystem {
 
       const subjectExcerpt = compressSubjectExcerpt(
         request.subjectContext?.files ?? [],
-        Math.max(0, budgetChars - selection.messages.reduce((sum, entry) => sum + entry.content.length, 0)),
+        excerptBudgetChars ??
+          Math.max(0, budgetChars - selection.messages.reduce((sum, entry) => sum + entry.content.length, 0)),
         entities,
         analysis.resolvedQuestion
       );

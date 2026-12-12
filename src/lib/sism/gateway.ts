@@ -1,93 +1,75 @@
 /**
  * SISM Provider Gateway
  *
- * The only layer allowed to call a model provider. Cheapest-first ordering,
- * key rotation and 429/TPD handling stay in the existing Groq helper; Gemini
- * is used only as a fallback. No prompt construction happens here.
+ * The only layer allowed to call a model provider from the SISM pipeline.
+ * Delegates to the shared provider router, which implements the
+ * Groq/NVIDIA architecture:
+ *  - Normal text → Groq `openai/gpt-oss-120b`, NVIDIA fallback on failure.
+ *  - Complex or high-effort reasoning → NVIDIA Nemotron, Groq fallback.
+ *  - Images → NVIDIA Nemotron VL (Groq GPT-OSS has no vision).
+ * Fallback only happens before the first token, so a partial answer is
+ * never regenerated. No prompt construction happens here.
  */
 
 import { EFFORT_PROFILES } from "@/lib/ai/effort";
-import { streamTutorChat as streamGroq } from "@/lib/ai/groq";
-import { streamTutorChat as streamGemini } from "@/lib/ai/gemini";
+import { streamRoutedChat, type RoutedMessage } from "@/lib/ai/provider-router";
 import type { ProviderGateway, SISMProviderFinish } from "@/types/sism";
 
 /**
- * Ordered from cheapest/smaller to larger. Passed as an explicit modelOrder so
- * the existing helper's default order is unchanged for other callers.
+ * @deprecated Provider-level routing replaced model-list ordering. Kept so
+ * existing imports keep working; values are the configured primary models.
  */
 export const CHEAP_FIRST_MODELS = [
-  "openai/gpt-oss-20b",
-  "qwen/qwen3.8-27b",
-  "openai/gpt-oss-120b",
+  process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+  process.env.NVIDIA_MODEL || "nvidia/nemotron-3.5-super-vl-120b-a12b",
 ] as const;
 
 export function createProviderGateway(): ProviderGateway {
   return {
-    async *stream({ messages, systemInstruction, effort, abortSignal }) {
-      const payload = messages.map(({ role, content }) => ({ role, content }));
+    async *stream({ messages, systemInstruction, effort, complexity, images, abortSignal }) {
       const profile = EFFORT_PROFILES[effort];
-      let activeModel: string = CHEAP_FIRST_MODELS[0];
-      let groqError: unknown = null;
-      let yieldedAny = false;
-
-      try {
-        const iterator = streamGroq({
-          messages: payload,
-          systemInstruction,
-          effort: profile,
-          abortSignal,
-          modelOrder: [...CHEAP_FIRST_MODELS],
-          onTrace: (event) => {
-            if (event.phase === "connection_open" || event.phase === "first_chunk") {
-              activeModel = event.model;
-              console.info("[sism-gateway]", JSON.stringify({ phase: event.phase, model: event.model }));
-            }
-          },
-        });
-
-        while (true) {
-          const step = await iterator.next();
-          if (step.done) break;
-          yieldedAny = true;
-          yield step.value;
-        }
-        return { finishReason: "stop", model: activeModel } satisfies SISMProviderFinish;
-      } catch (error) {
-        if (abortSignal?.aborted) throw error;
-        // Never restart on a second provider after partial output: the caller
-        // surfaces the partial text as an error instead of a doubled answer
-        // (mirrors the legacy path's yielded-guard in the tutor route).
-        if (yieldedAny) throw error;
-        groqError = error;
-        console.warn("[sism] Groq generation failed, trying Gemini fallback:", error);
+      const routed: RoutedMessage[] = messages.map(({ role, content }) => ({ role, content }));
+      if (images?.length && routed.length) {
+        const lastUser = [...routed].reverse().find((message) => message.role === "user") ?? routed[routed.length - 1];
+        lastUser.images = images;
       }
 
-      if (!process.env.GEMINI_API_KEY) {
-        throw groqError instanceof Error
-          ? groqError
-          : new Error("Every AI provider is unavailable right now. Please try again in a moment.");
-      }
-
-      let geminiModel = "gemini";
-      const iterator = streamGemini({
-        messages: payload,
+      const iterator = streamRoutedChat({
+        messages: routed,
         systemInstruction,
         effort: profile,
+        effortLevel: effort,
+        complexity,
+        requiresVision: Boolean(images?.length),
         abortSignal,
         onTrace: (event) => {
-          if (event.model) {
-            geminiModel = event.model;
-            console.info("[sism-gateway]", JSON.stringify({ phase: "gemini", model: event.model }));
+          if (event.phase === "route" || event.phase === "attempt_failed" || event.phase === "complete") {
+            console.info("[sism-gateway]", JSON.stringify({
+              phase: event.phase,
+              provider: event.provider,
+              model: event.model,
+              reason: event.reason,
+              status: event.status,
+            }));
           }
         },
       });
 
+      let finish: SISMProviderFinish | undefined;
       while (true) {
         const step = await iterator.next();
-        if (step.done) break;
+        if (step.done) {
+          finish = step.value;
+          break;
+        }
         yield step.value;
       }
-      return { finishReason: "stop", model: geminiModel } satisfies SISMProviderFinish;
+      return {
+        finishReason: finish?.finishReason ?? "stop",
+        model: finish?.model ?? "",
+        inputTokens: finish?.inputTokens,
+        outputTokens: finish?.outputTokens,
+      } satisfies SISMProviderFinish;
     },
   };
 }

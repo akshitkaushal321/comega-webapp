@@ -4,21 +4,23 @@
  * Owns ordering, parallel execution, budgets, degradation and tracing.
  * It never generates text itself and never calls an LLM directly.
  *
- * Step 3: wired to the seven systems via dependency injection, but NOT yet
- * connected to /api/tutor. The existing route remains authoritative.
+ * Wired to the seven systems via dependency injection and connected to
+ * /api/tutor (SISM is the streaming tutor path unless COMEGA_SISM_ENABLED=false).
  */
 
 import { DEFAULT_SISM_CONFIG } from "./config.ts";
+import { executeStudyTools } from "./tools.ts";
 import { createImageRetrievalSystem } from "./image-search.ts";
 import { classifyImagePermission } from "./image-permission.ts";
 import { createRateLimiter } from "./limits.ts";
+import { createTtlCache } from "./cache.ts";
 import { createContextAwarenessSystem } from "./context.ts";
 import { createIntelligenceSystem } from "./intelligence.ts";
 import { createKnowledgeSystem } from "./knowledge.ts";
 import { createMemorySystem } from "./memory.ts";
 import { createNLPSystem } from "./nlp.ts";
 import { createPersonalityAdaptationSystem } from "./personality.ts";
-import { createResponseArchitectureSystem } from "./planner.ts";
+import { createResponseArchitectureSystem, isChartRequest } from "./planner.ts";
 import { createValidatorSystem } from "./validator.ts";
 import type {
   ContextAwarenessSystem,
@@ -112,6 +114,13 @@ function fallbackImages(): SISMImageBundle {
   return { images: [], degraded: "images_unavailable" };
 }
 
+/**
+ * Process-wide evidence cache. Previously the orchestrator defaulted to a
+ * fresh Map per request, so the TTL cache could never hit across turns.
+ */
+const defaultEvidenceCache = createTtlCache<SISMEvidenceBundle>(DEFAULT_SISM_CONFIG.searchCacheTtlMs);
+const EFFORT_EVIDENCE_CHARS: Record<string, number> = { low: 4_000, medium: 8_000, high: 12_000 };
+
 export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISMOrchestrator {
   const nlp = deps.nlp ?? createNLPSystem();
   const contextSystem = deps.context ?? createContextAwarenessSystem();
@@ -123,7 +132,7 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
   const intelligence = deps.intelligence ?? createIntelligenceSystem();
   const validator = deps.validator ?? createValidatorSystem();
   const config = deps.config ?? DEFAULT_SISM_CONFIG;
-  const cache = deps.cache ?? new Map<string, SISMEvidenceBundle>();
+  const cache = deps.cache ?? defaultEvidenceCache;
   const limiter = deps.limiter ?? createRateLimiter(config);
 
   const trace = (
@@ -158,8 +167,10 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
         const estimatedTokens = Math.ceil(
           (request.message.length +
             (request.studentData?.length || 0) +
+            // Estimate from what is actually sent (the client excerpts files
+            // to ~10k chars), not the raw uploaded document size.
             (request.subjectContext?.files.reduce(
-              (total, file) => total + (file.content?.length || 0),
+              (total, file) => total + Math.min(file.content?.length || 0, 10_000),
               0
             ) || 0)) /
             4
@@ -189,8 +200,12 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
           recentQuestions,
           request.subjectContext?.subjectTitle || "",
           request.history,
-          request.effort
+          request.effort,
+          request.precomputedAnalysis
         );
+        if (request.responseLanguage && request.responseLanguage !== "auto") {
+          analysis.language = request.responseLanguage;
+        }
         if (request.emotionalContext) {
           analysis.emotion = request.emotionalContext.emotion;
           analysis.emotionalSignal = request.emotionalContext.emotionalSignal;
@@ -216,7 +231,7 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
         analysis,
         history: request.history,
       });
-      const wantsImages = imagePermission.allowed;
+      const wantsImages = imagePermission.allowed && !isChartRequest(request.message);
       // Use the context-resolved question so queries preserve the requested
       // process/relationship instead of flattening it to isolated entity names.
       const imageQuery = analysis.resolvedQuestion || request.message;
@@ -230,7 +245,12 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
       const retrievalStartedAt = performance.now();
       const [contextResult, memoryResult, knowledgeResult, imageResult] = await Promise.allSettled([
         Promise.resolve().then(() =>
-          contextSystem.build({ request, analysis, budgetChars: historyBudget })
+          contextSystem.build({
+            request,
+            analysis,
+            budgetChars: historyBudget,
+            excerptBudgetChars: config.documentCharBudget[request.effort],
+          })
         ),
         memory.recall({ userId: request.userId, query: analysis.resolvedQuestion, maxItems: config.maxMemoryItems }),
         knowledge.retrieve({
@@ -238,7 +258,9 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
           subjectContext: request.subjectContext,
           allowWeb: request.allowExternalResearch,
           effort: request.effort,
-          evidenceBudget: config.maxEvidenceChars,
+          evidenceBudget: EFFORT_EVIDENCE_CHARS[request.effort] ?? config.maxEvidenceChars,
+          userId: request.userId,
+          accessToken: request.accessToken,
           cache,
         }),
         wantsImages
@@ -329,6 +351,7 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
             yield event;
           } else if (event.type === "done") {
             receivedDone = true;
+            let finalEnvelope = event.envelope;
             // The deterministic validator just ran on the generated response —
             // surface the post-generation verification stage before handing the
             // (possibly sanitized) envelope back.
@@ -349,15 +372,36 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
               if (validation.sanitized.sources) {
                 yield { type: "sources", sources: validation.sanitized.sources };
               }
-              yield { type: "done", envelope: validation.sanitized };
+              finalEnvelope = validation.sanitized;
             } else if (validation.grounding) {
-              yield {
-                type: "done",
-                envelope: { ...event.envelope, grounding: validation.grounding },
-              };
-            } else {
-              yield event;
+              finalEnvelope = { ...event.envelope, grounding: validation.grounding };
             }
+
+            // Execute real tools after validation. The model's text can propose
+            // a note; only this step can actually persist one.
+            const toolResult = await executeStudyTools(finalEnvelope.resources, {
+              userId: request.userId,
+              accessToken: request.accessToken,
+              conversationId: request.conversationId,
+              subjectId: request.subjectContext?.subjectId,
+            });
+            if (toolResult.executions.length > 0) {
+              trace("persist", runStartedAt, requestId, {
+                tools: toolResult.executions.map((execution) => ({
+                  tool: execution.tool,
+                  ok: execution.ok,
+                  reason: execution.reason,
+                })),
+              });
+            }
+            yield {
+              type: "done",
+              envelope: {
+                ...finalEnvelope,
+                resources:
+                  toolResult.resources.length > 0 ? toolResult.resources : finalEnvelope.resources,
+              },
+            };
           } else {
             yield event;
           }

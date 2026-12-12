@@ -144,6 +144,8 @@ export interface SISMSubjectContext {
 export interface SISMRequest {
   requestId: string;
   userId?: string;
+  /** Verified Supabase access token for the current user, used for RLS-scoped RAG. */
+  accessToken?: string;
   conversationId: string;
   message: string;
   history: SISMHistoryEntry[];
@@ -159,6 +161,12 @@ export interface SISMRequest {
   systemContext?: string;
   /** Request-scoped emotional read from the shared NLP pass; never persisted. */
   emotionalContext?: Pick<QueryAnalysis, "emotion" | "emotionalSignal" | "adaptiveProfile">;
+  /**
+   * Route-level NLP result, computed once against the raw history. When
+   * present the orchestrator reuses it instead of re-analysing against an
+   * already-truncated history (which could lose a follow-up's antecedent).
+   */
+  precomputedAnalysis?: QueryAnalysis;
   abortSignal?: AbortSignal;
 }
 
@@ -485,7 +493,9 @@ export interface NLPSystem {
     recentTurns: string[],
     subjectTitle?: string,
     recentHistory?: SISMHistoryEntry[],
-    effort?: ReasoningEffort
+    effort?: ReasoningEffort,
+    /** Route-level analysis computed against raw history; skips re-analysis. */
+    precomputed?: QueryAnalysis
   ): SISMAnalysis;
 }
 
@@ -494,6 +504,8 @@ export interface ContextAwarenessSystem {
     request: SISMRequest;
     analysis: SISMAnalysis;
     budgetChars: number;
+    /** Separate subject-excerpt budget; defaults to the history-leftover behaviour. */
+    excerptBudgetChars?: number;
   }): SISMWorkingContext;
 }
 
@@ -517,6 +529,9 @@ export interface KnowledgeSystem {
     allowWeb: boolean;
     effort: ReasoningEffort;
     evidenceBudget: number;
+    /** Verified user identity for RLS-scoped database retrieval. */
+    userId?: string;
+    accessToken?: string;
     cache?: SISMCache<SISMEvidenceBundle>;
   }): Promise<SISMEvidenceBundle>;
 }
@@ -544,6 +559,10 @@ export interface ProviderGateway {
     systemInstruction: string;
     effort: ReasoningEffort;
     abortSignal?: AbortSignal;
+    /** Deterministic request complexity; complex turns route to NVIDIA. */
+    complexity?: "simple" | "moderate" | "complex";
+    /** Attached images; presence forces NVIDIA vision routing. */
+    images?: Array<{ mimeType: string; base64: string; name?: string }>;
   }): AsyncGenerator<string, SISMProviderFinish, unknown>;
 }
 

@@ -107,9 +107,30 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
 
   const xKey = useMemo(() => {
     if (spec.type === "scatter") return "x";
-    return spec.data[0] && "label" in spec.data[0] ? "label" : "name";
+    const first = spec.data[0] as Record<string, unknown> | undefined;
+    if (!first) return "label";
+    for (const key of ["label", "name", "category", "x", "period", "year", "month"]) {
+      if (key in first) return key;
+    }
+    return "label";
   }, [spec]);
-  const nameKey = useMemo(() => (spec.data[0] && "name" in spec.data[0] ? "name" : "label"), [spec]);
+  const nameKey = useMemo(() => {
+    const first = spec.data[0] as Record<string, unknown> | undefined;
+    if (!first) return "label";
+    for (const key of ["name", "label", "category", "x", "period", "year", "month"]) {
+      if (typeof first[key] === "string" || typeof first[key] === "number") return key;
+    }
+    return "label";
+  }, [spec]);
+  const valueKey = useMemo(() => {
+    const first = spec.data[0] as Record<string, unknown> | undefined;
+    if (!first) return "value";
+    if (typeof first.value === "number") return "value";
+    const declared = spec.series?.find((item) => typeof first[item.key] === "number");
+    if (declared) return declared.key;
+    const numeric = Object.entries(first).find(([key, val]) => key !== nameKey && typeof val === "number");
+    return numeric ? numeric[0] : "value";
+  }, [spec, nameKey]);
   const series = useMemo(
     () => spec.series?.filter((item) => spec.data.some((point) => typeof point[item.key] === "number")) ?? [],
     [spec]
@@ -204,7 +225,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
             <PieChart>
               <Pie
                 data={spec.data}
-                dataKey="value"
+                dataKey={valueKey}
                 nameKey={nameKey}
                 cx="50%"
                 cy="50%"
@@ -231,14 +252,14 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
               <XAxis dataKey={String(xKey)} stroke="rgba(255,255,255,0.14)" tick={axisStyle} interval="preserveStartEnd" />
               <YAxis stroke="rgba(255,255,255,0.14)" tick={axisStyle} width={42} label={spec.yLabel ? { value: spec.yLabel, angle: -90, position: "insideLeft", fill: "#8E8E9E", fontSize: 10 } : undefined} />
               {tooltip}
-              {(hasSeries ? series : [{ key: "value", name: spec.yLabel || "Value" }]).map((item, index) => (
+              {(hasSeries ? series : [{ key: valueKey, name: spec.yLabel || "Value" }]).map((item, index) => (
                 <Bar key={item.key} dataKey={item.key} name={item.name} fill={colorFor(index, item.color)} radius={[5, 5, 0, 0]} maxBarSize={38} isAnimationActive={!reduceMotion} />
               ))}
             </BarChart>
           ) : spec.type === "area" ? (
             <AreaChart data={spec.data} margin={{ top: 8, right: 12, bottom: 18, left: 0 }}>
               <defs>
-                {(hasSeries ? series : [{ key: "value", name: "Value", color: undefined }]).map((item, index) => (
+                {(hasSeries ? series : [{ key: valueKey, name: "Value", color: undefined }]).map((item, index) => (
                   <linearGradient key={item.key} id={`chat-area-${index}`} x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={colorFor(index, item.color)} stopOpacity={0.35} />
                     <stop offset="100%" stopColor={colorFor(index, item.color)} stopOpacity={0.02} />
@@ -249,7 +270,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
               <XAxis dataKey={String(xKey)} stroke="rgba(255,255,255,0.14)" tick={axisStyle} interval="preserveStartEnd" />
               <YAxis stroke="rgba(255,255,255,0.14)" tick={axisStyle} width={42} />
               {tooltip}
-              {(hasSeries ? series : [{ key: "value", name: spec.yLabel || "Value" }]).map((item, index) => (
+              {(hasSeries ? series : [{ key: valueKey, name: spec.yLabel || "Value" }]).map((item, index) => (
                 <Area key={item.key} type="monotone" dataKey={item.key} name={item.name} stroke={colorFor(index, item.color)} strokeWidth={2} fill={`url(#chat-area-${index})`} isAnimationActive={!reduceMotion} />
               ))}
             </AreaChart>
@@ -259,7 +280,7 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
               <XAxis dataKey={String(xKey)} stroke="rgba(255,255,255,0.14)" tick={axisStyle} interval="preserveStartEnd" />
               <YAxis stroke="rgba(255,255,255,0.14)" tick={axisStyle} width={42} />
               {tooltip}
-              {(hasSeries ? series : [{ key: "value", name: spec.yLabel || "Value" }]).map((item, index) => (
+              {(hasSeries ? series : [{ key: valueKey, name: spec.yLabel || "Value" }]).map((item, index) => (
                 <Line key={item.key} type="monotone" dataKey={item.key} name={item.name} stroke={colorFor(index, item.color)} strokeWidth={2} dot={{ r: 2.5, fill: colorFor(index, item.color) }} activeDot={{ r: 4 }} isAnimationActive={!reduceMotion} />
               ))}
             </LineChart>

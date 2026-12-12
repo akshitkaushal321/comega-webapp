@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import { createUserSupabaseClient } from "@/lib/api-auth";
 import {
   streamTutorChat,
   generateTutorChat,
   isTransientProviderError,
   TutorIncompleteError,
 } from "@/lib/ai/groq";
-import type { Part } from "@google/genai";
+import { isAnyProviderConfigured, isProviderConfigured, type ProviderImage } from "@/lib/ai/provider-router";
+import { extractPdfTextFromBase64 } from "@/lib/ai/pdf-extract";
 import { buildComegaSystemPrompt } from "@/lib/ai/system-prompt";
 import {
   ensureStudyNoteResource,
@@ -17,6 +18,7 @@ import {
 import { isSubjectContextRelevant, selectRelevantHistoryWithReason, topicsOverlap } from "@/lib/ai/conversation-context";
 import { normaliseHistory } from "@/lib/ai/history-normalizer";
 import { cpie } from "@/lib/cpie";
+import { persistComegaEvent } from "@/lib/cpie/event-store";
 import { EFFORT_PROFILES, resolveEffort } from "@/lib/ai/effort";
 import { researchExternal, shouldTriggerExternalResearch } from "@/lib/ai/external-search";
 import { analyseQuestion, classifyRequestKind, languageGuidance } from "@/lib/ai/nlp";
@@ -24,7 +26,7 @@ import { buildPersonalityPolicy } from "@/lib/ai/personality-policy";
 import { sanitizeChartsInResponse } from "@/lib/ai/chart-parser";
 import type { ComegaEvent, CpieUserContext } from "@/types/backend";
 import type { Message } from "@/types";
-import { createKnowledgeSystem, createProviderGateway, createSISMOrchestrator } from "@/lib/sism";
+import { createKnowledgeSystem, createMemorySystem, createProviderGateway, createSISMOrchestrator } from "@/lib/sism";
 import { isCasualConversation } from "@/lib/sism/conversation-mode";
 import { decomposeQuery } from "@/lib/sism/query-decomposer";
 import type { SISMRequest } from "@/types/sism";
@@ -93,18 +95,6 @@ function getMemoryMetrics() {
   };
 }
 
-let cachedServerAuthClient: ReturnType<typeof createClient> | null = null;
-function getServerSupabaseClient() {
-  if (!cachedServerAuthClient && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-    cachedServerAuthClient = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "",
-      { auth: { persistSession: false, autoRefreshToken: false } }
-    );
-  }
-  return cachedServerAuthClient;
-}
-
 export async function POST(req: Request) {
   const requestStartedAt = performance.now();
   const timingId = randomUUID();
@@ -117,13 +107,16 @@ export async function POST(req: Request) {
   const effort = EFFORT_PROFILES[effortLevel];
   const attachmentResult = parseTutorAttachments(parsed.data.attachments ?? []);
   if (!attachmentResult.ok) return NextResponse.json({ error: attachmentResult.error }, { status: 400 });
-  const attachmentParts = attachmentResult.parts;
-  let useGemini = attachmentResult.requiresGemini;
+  const attachmentImages = attachmentResult.images;
+  const attachmentPdfs = attachmentResult.pdfs;
+  // Images route to NVIDIA vision; PDFs are extracted to text first (no chat
+  // provider accepts raw PDF parts). Both keep the legacy non-SISM path.
+  let requiresMultimodalPath = attachmentImages.length > 0 || attachmentPdfs.length > 0;
 
   // ── Subject Knowledge Base (from client-side localStorage documents) ──
   const incomingSubjectCtx = parsed.data.subjectContext;
   let documentContent: string | undefined;
-  const subjectPdfParts: import("@google/genai").Part[] = [];
+  const subjectPdfs: Array<{ name: string; base64: string }> = [];
   const subjectPdfNames: string[] = [];
 
   if (incomingSubjectCtx?.files?.length) {
@@ -141,8 +134,8 @@ export async function POST(req: Request) {
         combinedChars += truncated.length;
         if (combinedChars >= MAX_COMBINED_CHARS) break;
       } else if (f.fileUrl && f.mimeType === "application/pdf") {
-        // PDF → inject as Gemini inline part. Guests send a base64 data URL;
-        // signed-in users send a short-lived signed URL from private storage.
+        // PDF → collected for text extraction below. Guests send a base64
+        // data URL; signed-in users send a short-lived signed URL.
         const match = f.fileUrl.match(/^data:([^;,]+);base64,([A-Za-z0-9+/=\r\n]+)$/i);
         let base64: string | null = match ? match[2].replace(/\s/g, "") : null;
         if (!base64 && /^https?:\/\//i.test(f.fileUrl)) {
@@ -156,10 +149,9 @@ export async function POST(req: Request) {
           }
         }
         if (base64) {
-          subjectPdfParts.push({ text: `Attached subject file (PDF): ${f.name}` });
-          subjectPdfParts.push({ inlineData: { mimeType: "application/pdf", data: base64 } });
+          subjectPdfs.push({ name: f.name, base64 });
           subjectPdfNames.push(f.name);
-          useGemini = true;
+          requiresMultimodalPath = true;
         }
       }
     }
@@ -168,8 +160,11 @@ export async function POST(req: Request) {
       documentContent = textBlocks.join("\n\n");
     }
   }
-  if (useGemini && !process.env.GEMINI_API_KEY) {
-    return NextResponse.json({ error: "Image and PDF analysis is not configured on this server yet." }, { status: 503 });
+  if (attachmentImages.length && !isProviderConfigured("nvidia")) {
+    return NextResponse.json({ error: "Image analysis is not configured on this server yet." }, { status: 503 });
+  }
+  if ((attachmentPdfs.length || subjectPdfs.length) && !process.env.GEMINI_API_KEY) {
+    return NextResponse.json({ error: "Document reading is not configured on this server yet." }, { status: 503 });
   }
   const rawHistory = normaliseHistory(parsed.data.history ?? []);
   const recentQuestions = rawHistory.filter((item) => item.role === "user").slice(-3).map((item) => item.content);
@@ -189,6 +184,8 @@ export async function POST(req: Request) {
   const isConversation = isCasualConversation({
     requestKind,
     intent: analysis.intent,
+    message,
+    resolvedQuestion: analysis.resolvedQuestion,
   });
   const personalityPolicy = buildPersonalityPolicy({ analysis });
   // Casual chat needs less context — keeping it small reduces token pressure.
@@ -215,7 +212,7 @@ export async function POST(req: Request) {
     }
   );
   const history = historySelection.messages;
-  if (!useGemini && !process.env.GROQ_API_KEY) return streamErrorResponse("Tutor generation is unavailable because the model is not configured.", 503);
+  if (!isAnyProviderConfigured()) return streamErrorResponse("Tutor generation is unavailable because the model is not configured.", 503);
 
   const conversationId = parsed.data.conversationId || randomUUID();
   // Long answers need a generous ceiling, but a silent stall must still fail
@@ -224,12 +221,15 @@ export async function POST(req: Request) {
   const stallController = new AbortController();
   let stalled = false;
   let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  // Higher-effort turns route to NVIDIA and legitimately take longer to
+  // produce the first token; the stall watchdog scales with the request.
+  const stallTimeoutMs = effortLevel === "high" ? 60_000 : effortLevel === "medium" ? 40_000 : 25_000;
   const armStallWatchdog = () => {
     if (stallTimer) clearTimeout(stallTimer);
     stallTimer = setTimeout(() => {
       stalled = true;
       stallController.abort();
-    }, 25_000);
+    }, stallTimeoutMs);
   };
   const clearStallWatchdog = () => {
     if (stallTimer) clearTimeout(stallTimer);
@@ -244,9 +244,42 @@ export async function POST(req: Request) {
   const preflightStartedAt = performance.now();
   let cpiePromise: Promise<void> = Promise.resolve();
 
+  // External research is the slowest preflight stage. Start it before the auth
+  // and subject lookups so provider latency overlaps with them instead of
+  // adding to the time before the first token.
+  const externalResearchAllowed = shouldTriggerExternalResearch({
+    useExternalResearch: parsed.data.useExternalResearch,
+    requestKind,
+    intent: analysis.intent,
+    question: message,
+  });
+  const initialSubjectTitle = incomingSubjectCtx?.subjectTitle || "";
+  const decomposition = externalResearchAllowed
+    ? decomposeQuery({
+        question: analysis.resolvedQuestion || message,
+        intent: analysis.intent,
+        keyphrases: analysis.keyphrases,
+        subjectTitle: initialSubjectTitle,
+      })
+    : null;
+  const preflightQueries = decomposition?.subQueries.map((sq) => sq.query);
+  const researchPromise = externalResearchAllowed
+    ? researchExternal({
+        question: message,
+        subjectTitle: initialSubjectTitle,
+        subjectId,
+        effort: resolveEffort(parsed.data.reasoningEffort),
+        recentQuestions,
+        analysis,
+        queries: preflightQueries,
+      })
+    : Promise.resolve(null);
+
   if (bearer && process.env.NEXT_PUBLIC_SUPABASE_URL) {
     try {
-      const authClient = getServerSupabaseClient();
+      // User-scoped client: queries below run as the caller, so RLS returns only
+      // rows this user owns (a cookie-less mobile Bearer request works too).
+      const authClient = createUserSupabaseClient(bearer);
       if (authClient) {
         const { data: { user } } = await authClient.auth.getUser(bearer);
         if (user) {
@@ -276,6 +309,9 @@ export async function POST(req: Request) {
             try {
               const intelligence = await cpie.orchestrate({ context: { ...context, topic: message.slice(0, 160) }, event });
               if (!intelligence.ok) return;
+              // Durable storage: the in-memory bus alone loses all CPIE history
+              // when the server instance restarts.
+              await persistComegaEvent(authClient, event);
 
               // Only include past topics if they directly match the CURRENT user prompt (prevents OS context bleeding into new topics)
               const topics = [...intelligence.data.context.relevantTopics,
@@ -293,9 +329,9 @@ export async function POST(req: Request) {
           // own, even if a client sends a crafted subjectContext.
           if (!subject && subjectId !== "chat-only" && incomingSubjectCtx?.files?.length) {
             documentContent = undefined;
-            subjectPdfParts.length = 0;
+            subjectPdfs.length = 0;
             subjectPdfNames.length = 0;
-            useGemini = attachmentResult.requiresGemini;
+            requiresMultimodalPath = attachmentImages.length > 0 || attachmentPdfs.length > 0;
           }
           // Only associate subjectTitle if the current user prompt actually relates to that subject
           // and the conversation is not an intentional topic change
@@ -308,11 +344,31 @@ export async function POST(req: Request) {
     } catch { /* Auth/context lookup is optional for guest and offline previews. */ }
   }
 
-  // CPIE adds optional learning context. Cap the wait so a slow orchestration
-  // can never delay the first token; if it beats the deadline we still use it.
-  await Promise.race([
-    cpiePromise,
-    new Promise<void>((resolve) => setTimeout(resolve, 600)),
+  // CPIE adds optional learning context and external research provides web
+  // sources. Both are capped so a slow provider can never delay the first
+  // token; they run in parallel, so the preflight costs one cap, not two. On
+  // timeout the answer streams without web sources and the underlying search
+  // keeps running harmlessly in the background.
+  const RESEARCH_WAIT_CAP_MS = effortLevel === "high" ? 20_000 : 12_000;
+  const [, research] = await Promise.all([
+    Promise.race([
+      cpiePromise,
+      new Promise<void>((resolve) => setTimeout(resolve, 600)),
+    ]),
+    Promise.race([
+      researchPromise.then(
+        (r) => ({ research: r, timedOut: false }),
+        () => ({ research: null, timedOut: false })
+      ),
+      new Promise<{ research: null; timedOut: boolean }>((resolve) =>
+        setTimeout(() => resolve({ research: null, timedOut: true }), RESEARCH_WAIT_CAP_MS)
+      ),
+    ]).then(({ research: r, timedOut }) => {
+      if (timedOut) {
+        console.info("[tutor-research]", JSON.stringify({ requestId: timingId, phase: "research_timeout", capMs: RESEARCH_WAIT_CAP_MS }));
+      }
+      return r;
+    }),
   ]);
   const preflightMs = Math.round(performance.now() - preflightStartedAt);
   console.info("[tutor-timing]", JSON.stringify({
@@ -326,55 +382,42 @@ export async function POST(req: Request) {
   }));
   console.info("[tutor-memory]", JSON.stringify({ requestId: timingId, phase: "preflight_complete", ...getMemoryMetrics() }));
 
+  // PDF attachments/subject files: extract text first (no chat provider
+  // accepts raw PDF parts — verified live against Groq and NVIDIA), then the
+  // extracted text flows through the normal routed generation.
+  let extractedAttachmentPdfText = "";
+  if (attachmentPdfs.length || subjectPdfs.length) {
+    try {
+      if (subjectPdfs.length) {
+        const blocks: string[] = [];
+        for (const pdf of subjectPdfs) {
+          const { text } = await extractPdfTextFromBase64(pdf.base64, pdf.name, { signal });
+          if (text) blocks.push(`--- [Subject PDF: ${pdf.name}] ---\n${text.slice(0, 60_000)}`);
+        }
+        if (blocks.length) {
+          documentContent = [documentContent, ...blocks].filter(Boolean).join("\n\n");
+        }
+      }
+      if (attachmentPdfs.length) {
+        const blocks: string[] = [];
+        for (const pdf of attachmentPdfs) {
+          const { text } = await extractPdfTextFromBase64(pdf.base64, pdf.name, { signal });
+          if (text) blocks.push(`Contents of attached PDF “${pdf.name}”:\n${text.slice(0, MAX_EXTRACTED_TEXT_CHARS)}`);
+        }
+        extractedAttachmentPdfText = blocks.join("\n\n");
+        if (!extractedAttachmentPdfText) {
+          return NextResponse.json({ error: "The attached PDF could not be read. Please try a text-based PDF or paste the relevant section." }, { status: 502 });
+        }
+      }
+    } catch (error) {
+      console.warn("[tutor] PDF text extraction failed:", error instanceof Error ? error.message : error);
+      return NextResponse.json({ error: "The attached PDF could not be read. Please try again or paste the relevant section." }, { status: 502 });
+    }
+  }
+
   if (!subjectTitle && incomingSubjectCtx?.subjectTitle) {
     subjectTitle = incomingSubjectCtx.subjectTitle;
   }
-  // Web RAG is on by default for every substantive request; only casual
-  // conversation and questions about the student's own material skip it.
-  const externalResearchAllowed = shouldTriggerExternalResearch({
-    useExternalResearch: parsed.data.useExternalResearch,
-    requestKind,
-    intent: analysis.intent,
-    question: message,
-  });
-  const decomposition = externalResearchAllowed
-    ? decomposeQuery({
-        question: analysis.resolvedQuestion || message,
-        intent: analysis.intent,
-        keyphrases: analysis.keyphrases,
-        subjectTitle: subjectTitle || "",
-      })
-    : null;
-  const preflightQueries = decomposition?.subQueries.map((sq) => sq.query);
-  // Cap the preflight research wait (mirrors the comega-ai client copy of
-  // this pipeline): unbounded provider cascades were adding seconds before
-  // the first token. On timeout the answer streams without web sources; the
-  // underlying search keeps running harmlessly in the background.
-  const RESEARCH_WAIT_CAP_MS = 8000;
-  const research = externalResearchAllowed
-    ? await Promise.race([
-        researchExternal({
-          question: message,
-          subjectTitle: subjectTitle || "",
-          subjectId,
-          effort: resolveEffort(parsed.data.reasoningEffort),
-          recentQuestions,
-          analysis,
-          queries: preflightQueries,
-        }).then(
-          (r) => ({ research: r, timedOut: false }),
-          () => ({ research: null, timedOut: false })
-        ),
-        new Promise<{ research: null; timedOut: boolean }>((resolve) =>
-          setTimeout(() => resolve({ research: null, timedOut: true }), RESEARCH_WAIT_CAP_MS)
-        ),
-      ]).then(({ research: r, timedOut }) => {
-        if (timedOut) {
-          console.info("[tutor-research]", JSON.stringify({ requestId: timingId, phase: "research_timeout", capMs: RESEARCH_WAIT_CAP_MS }));
-        }
-        return r;
-      })
-    : null;
   const sources = research?.sources ?? [];
   // An explicit request in the message ("reply in English") always wins; the
   // saved preference only overrides when the student did not ask for a switch.
@@ -437,7 +480,7 @@ VERIFIED IDENTITY (compact):
 
   const documentTitles = incomingSubjectCtx?.files?.map((f) => f.name);
   const documentAttachmentsNote = subjectPdfNames.length
-    ? `These PDF files from the student's subject library are attached to this message: ${subjectPdfNames.join(", ")}. Read them directly and treat them as the primary source for this subject.`
+    ? `These PDF files from the student's subject library were provided with this turn: ${subjectPdfNames.join(", ")}. Their extracted text is included in the subject knowledge base above; treat it as the primary source for this subject.`
     : undefined;
 
   const systemInstruction = `${buildComegaSystemPrompt({ subjectTitle, subjectDescription, documentTitles, documentContent, documentAttachmentsNote, angle: regenerateAngle })}${identityContext}${learningContext}${userDataContext}${externalContext}${conversationGuidance}
@@ -466,11 +509,11 @@ ${analysis.secondaryIntents?.length ? `SECONDARY INTENTS: ${analysis.secondaryIn
 ${generationEffort.promptGuidance}`;
 
   // ── SISM path ────────────────────────────────────────────────────────────
-  // Text-only streaming runs through the seven SISM systems. Attachment/PDF
-  // requests keep the existing Gemini-multimodal path below because SISM's
-  // provider contract carries text messages only. Set COMEGA_SISM_ENABLED=false
-  // to fall back to the legacy orchestration entirely.
-  if (!useGemini && stream && process.env.COMEGA_SISM_ENABLED !== "false") {
+  // Text-only streaming runs through the seven SISM systems. Image attachments
+  // (NVIDIA vision) and PDF turns (extracted text) keep the routed legacy
+  // path below because SISM's provider contract carries text messages only.
+  // Set COMEGA_SISM_ENABLED=false to fall back to the legacy path entirely.
+  if (!requiresMultimodalPath && stream && process.env.COMEGA_SISM_ENABLED !== "false") {
     const sismKnowledge = createKnowledgeSystem({
       initialSources: sources,
       initialQueries: preflightQueries,
@@ -478,9 +521,15 @@ ${generationEffort.promptGuidance}`;
     const sismRequest: SISMRequest = {
       requestId: timingId,
       userId: authenticatedUserId,
+      accessToken: bearer,
       conversationId,
       message,
-      history,
+      // SISM reuses the route analysis (computed against raw history) and
+      // performs its own budgeted history selection from the raw history —
+      // analysing a second time against truncated history could lose a
+      // follow-up's antecedent exchange.
+      history: rawHistory,
+      precomputedAnalysis: analysis,
       subjectContext: incomingSubjectCtx
         ? {
             subjectId: incomingSubjectCtx.subjectId,
@@ -508,6 +557,7 @@ ${generationEffort.promptGuidance}`;
     const orchestrator = createSISMOrchestrator({
       gateway: createProviderGateway(),
       knowledge: sismKnowledge,
+      memory: createMemorySystem({ accessToken: bearer }),
     });
     const encoder = new TextEncoder();
 
@@ -627,8 +677,8 @@ ${generationEffort.promptGuidance}`;
     ...history.map(({ role, content }) => ({ role, content })),
     {
       role: "user" as const,
-      content: `${message}${attachmentResult.textContent ? `\n\n${attachmentResult.textContent}` : ""}`,
-      ...((attachmentParts.length || subjectPdfParts.length) ? { parts: [...subjectPdfParts, ...attachmentParts] } : {}),
+      content: `${message}${attachmentResult.textContent ? `\n\n${attachmentResult.textContent}` : ""}${extractedAttachmentPdfText ? `\n\n${extractedAttachmentPdfText}` : ""}`,
+      ...(attachmentImages.length ? { images: attachmentImages } : {}),
     },
   ];
 
@@ -636,37 +686,21 @@ ${generationEffort.promptGuidance}`;
     messages,
     systemInstruction,
     effort: generationEffort,
+    effortLevel,
+    complexity: analysis.complexity,
     abortSignal: signal,
   };
   const trace = (event: { phase: string; elapsedMs: number; model: string; error?: string }) =>
     console.info("[tutor-timing]", JSON.stringify({ requestId: timingId, ...event }));
 
-  /** If Groq is exhausted across every key/model, try Gemini as a last resort. */
+  /** Routed generation: Groq↔NVIDIA fallback happens inside the router,
+   *  before the first token only. No second generation is ever started here. */
   async function generateWithFallback(): Promise<string> {
-    if (!useGemini) {
-      try {
-        return await generateTutorChat(generationParams);
-      } catch (error) {
-        if (!isTransientProviderError(error) || !process.env.GEMINI_API_KEY) throw error;
-      }
-    }
-    return (await import("@/lib/ai/gemini")).generateTutorChat(generationParams);
+    return generateTutorChat(generationParams);
   }
 
   async function* tokensWithFallback(): AsyncGenerator<string, void, unknown> {
-    if (!useGemini) {
-      let yielded = false;
-      try {
-        for await (const token of streamTutorChat({ ...generationParams, onTrace: trace })) {
-          yielded = true;
-          yield token;
-        }
-        return;
-      } catch (error) {
-        if (yielded || !isTransientProviderError(error) || !process.env.GEMINI_API_KEY) throw error;
-      }
-    }
-    yield* (await import("@/lib/ai/gemini")).streamTutorChat({ ...generationParams, onTrace: trace });
+    yield* streamTutorChat({ ...generationParams, onTrace: trace });
   }
 
   if (!stream) {
@@ -713,7 +747,7 @@ ${generationEffort.promptGuidance}`;
         try {
           const streamStartedAt = performance.now();
           if (attempt === 1 && sources.length) controller.enqueue(encoder.encode(eventFrame({ type: "sources", sources })));
-          console.info("[tutor-timing]", JSON.stringify({ requestId: timingId, phase: `${useGemini ? "gemini" : "groq"}_stream_start`, attempt, elapsedMs: Math.round(streamStartedAt - requestStartedAt), attachmentCount: attachmentResult.count }));
+          console.info("[tutor-timing]", JSON.stringify({ requestId: timingId, phase: "routed_stream_start", attempt, elapsedMs: Math.round(streamStartedAt - requestStartedAt), attachmentCount: attachmentResult.count }));
           armStallWatchdog();
           for await (const token of tokensWithFallback()) {
             if (signal.aborted) break;
@@ -836,13 +870,13 @@ function safeError(error: unknown, signal: AbortSignal) {
 }
 
 function parseTutorAttachments(attachments: Array<z.infer<typeof AttachmentSchema>>):
-  | { ok: true; parts: Part[]; textContent: string; requiresGemini: boolean; count: number }
+  | { ok: true; images: ProviderImage[]; pdfs: Array<{ name: string; base64: string }>; textContent: string; count: number }
   | { ok: false; error: string } {
-  const parts: Part[] = [];
+  const images: ProviderImage[] = [];
+  const pdfs: Array<{ name: string; base64: string }> = [];
   const textContents: string[] = [];
   let totalBytes = 0;
   let extractedTextChars = 0;
-  let requiresGemini = false;
   const supportedTextTypes = new Set(["text/plain", "text/markdown", "text/csv", "application/json"]);
   const supportedImageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 
@@ -860,10 +894,12 @@ function parseTutorAttachments(attachments: Array<z.infer<typeof AttachmentSchem
       return { ok: false, error: "Attachments must be 8 MB or smaller each and 12 MB or smaller in total." };
     }
 
-    if (mimeType === "application/pdf" || supportedImageTypes.has(mimeType)) {
-      requiresGemini = true;
-      parts.push({ text: `Attached file: ${attachment.name}` });
-      parts.push({ inlineData: { mimeType, data: base64 } });
+    if (mimeType === "application/pdf") {
+      pdfs.push({ name: attachment.name, base64 });
+      continue;
+    }
+    if (supportedImageTypes.has(mimeType)) {
+      images.push({ mimeType, base64, name: attachment.name });
       continue;
     }
 
@@ -889,5 +925,5 @@ function parseTutorAttachments(attachments: Array<z.infer<typeof AttachmentSchem
     };
   }
 
-  return { ok: true, parts, textContent: textContents.join("\n\n"), requiresGemini, count: attachments.length };
+  return { ok: true, images, pdfs, textContent: textContents.join("\n\n"), count: attachments.length };
 }

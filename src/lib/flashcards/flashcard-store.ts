@@ -1,6 +1,7 @@
 import type { Flashcard, FlashcardDeck, FlashcardConfidence } from "@/types/flashcard";
 import { isTemporaryDashboardEnabled, recordTemporaryDashboardEvent } from "@/lib/services/temporary-dashboard";
 import { getStoredSubjects } from "@/lib/subject-store";
+import { deleteFlashcardDeckRemote, persistFlashcardDeck } from "@/lib/persistence/study-data";
 
 export const FLASHCARD_STORAGE_KEY = "comega_flashcard_decks";
 
@@ -165,6 +166,8 @@ export function saveFlashcardDeck(deck: FlashcardDeck): FlashcardDeck[] {
     const updated = [deck, ...decks.filter((d) => d.id !== deck.id)];
     localStorage.setItem(FLASHCARD_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent("comega_flashcards_updated"));
+    // Mirror the deck to Supabase for signed-in users; failures only warn.
+    void persistFlashcardDeck(deck);
     return updated;
   } catch {
     return [deck];
@@ -178,6 +181,7 @@ export function deleteFlashcardDeck(id: string): FlashcardDeck[] {
     const updated = decks.filter((d) => d.id !== id);
     localStorage.setItem(FLASHCARD_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent("comega_flashcards_updated"));
+    void deleteFlashcardDeckRemote(id);
     return updated;
   } catch {
     return [];

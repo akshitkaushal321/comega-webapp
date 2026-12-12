@@ -110,6 +110,8 @@ export function createIntelligenceSystem(): IntelligenceSystem {
       const conversationalTurn = isCasualConversation({
         requestKind: analysis.requestKind,
         intent: analysis.intent,
+        resolvedQuestion: analysis.resolvedQuestion,
+        message: request.message,
       });
       const codingQuery = !conversationalTurn && isCodingQuery(analysis.resolvedQuestion);
       const now = new Date();
@@ -127,6 +129,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         `CURRENT RUNTIME DATE: ${runtimeDate} (Year ${runtimeYear}). Use the retrieved ${runtimeYear} evidence above directly; never default to a 2024 cutoff.`,
         languageGuidance({
           language: analysis.language,
+          compact: conversationalTurn,
           isFollowUp: analysis.isFollowUp,
           followUpKind: analysis.followUpKind,
           ambiguousFollowUp: analysis.ambiguousFollowUp,
@@ -150,6 +153,9 @@ export function createIntelligenceSystem(): IntelligenceSystem {
               .join("\n")}`
           : "",
         `RESPONSE PLAN: ${plan.sections.join(" → ")}. Depth: ${plan.depth}.`,
+        plan.formatFlags.chart
+          ? "CHART: This turn explicitly calls for data visualisation. Emit exactly one ```chart block with strict JSON before the final resource block: {\"type\":\"bar|line|pie|scatter\",\"title\":\"...\",\"dataSource\":\"illustrative|computed\",\"data\":[{\"label\":\"...\",\"value\":0}]} (scatter uses numeric \"x\" and \"y\"). Never use dataSource \"user\" unless STUDENT DATA above actually supplies those numbers. Then explain what the chart shows. Do not rely on web images for this — the chart itself is the visual."
+          : "",
         `REQUEST COMPLEXITY: ${analysis.complexity || "moderate"}. Target depth: ${analysis.responseDepth || "balanced"}.`,
         plan.subQuestions?.length
           ? `MULTI-STEP: This question needs several reasoning steps. Answer each sub-question in the order listed, reusing earlier answers instead of repeating them.\n${plan.subQuestions.map((subQuestion, index) => `${index + 1}. ${subQuestion}`).join("\n")}`
@@ -175,7 +181,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         (evidence.sufficient === false || evidence.missingEntities?.length || evidence.degraded)
           ? `EVIDENCE GAPS (${evidence.degraded ?? "partial_coverage"}${evidence.missingEntities?.length ? `; missing: ${evidence.missingEntities.join(", ")}` : ""}): Never invent illustrative or placeholder numbers. Include a concise "What we know vs. What we don't know" block for any unverified sub-query.`
           : "",
-        plan.formatFlags.images
+        plan.formatFlags.images && !plan.formatFlags.chart
           ? images?.images?.length
             ? `IMAGES: Two relevant web images were retrieved for this answer. Use them as the visual anchor of the answer — for diagrams explain what the image shows, for photographs tie it to the concept, for comparisons pair the two retrieved images with the two compared subjects.`
             : "IMAGES: Retrieval ran but no image was accepted. Do not invent or reference an image."
@@ -225,6 +231,7 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
           messages,
           systemInstruction,
           effort: request.effort,
+          complexity: analysis.complexity,
           abortSignal: request.abortSignal,
         });
 
@@ -243,9 +250,23 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
         return { body: raw, finishReason: null };
       }
 
+      // A length-truncated answer must never be presented as complete: the
+      // stream visibly ends mid-thought, and the mandatory resource fence /
+      // chart blocks are exactly what gets cut. Surface it as an error with
+      // the partial text attached (legacy path throws the same way).
+      if (finish?.finishReason === "length") {
+        yield {
+          type: "error",
+          error: "The answer was cut off before it finished. Please ask again or switch to a higher effort.",
+          partialText: raw,
+          retryable: false,
+        };
+        return { body: raw, finishReason: "length" };
+      }
+
       const sanitizedRaw = sanitizeChartsInResponse(raw, Boolean(context.studentSnapshot));
       // Drop any chart block that still fails to parse (no half-written charts).
-      const cleanRaw = sanitizedRaw.replace(/```chart\s*([\s\S]*?)\s*```/g, (block, payload) =>
+      const cleanRaw = sanitizedRaw.replace(/```(?:chart|comega-chart)\s*([\s\S]*?)\s*```/gi, (block, payload) =>
         parseChartSpec(payload) ? block : ""
       );
       const { cleanText, resources: parsedResources } = extractResourcesFromResponse(

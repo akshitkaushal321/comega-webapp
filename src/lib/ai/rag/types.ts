@@ -51,6 +51,10 @@ export interface SimilaritySearchResult {
 export interface RAGSearchQuery {
   query: string;
   subjectId: string;
+  /** Verified user id. Database retrieval is disabled without it. */
+  userId?: string;
+  /** Verified user access token; RLS is evaluated with this identity. */
+  accessToken?: string;
   limit?: number;
   similarityThreshold?: number;
 }
@@ -64,4 +68,6 @@ export interface RAGContext {
     pageLocator: string;
     quote: string;
   }[];
+  /** Set when database retrieval could not run; callers must not pretend it did. */
+  degraded?: "not_authenticated" | "rpc_failed";
 }

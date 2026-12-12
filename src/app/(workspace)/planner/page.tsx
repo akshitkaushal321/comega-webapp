@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { PageTransition } from "@/components/layout/page-transition";
 import { useAuth } from "@/components/auth/auth-provider";
+import { getApiAuthHeaders } from "@/lib/api-auth-client";
 import {
   createAssessmentQuiz,
   evaluateExplainItBack,
@@ -313,7 +314,7 @@ export default function PlannerPage() {
       ).payload;
       const response = await fetch("/api/assessment/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await getApiAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           subjectId: subject.id,
           subjectTitle: subject.title,

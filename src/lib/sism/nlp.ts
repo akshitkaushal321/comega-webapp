@@ -36,9 +36,10 @@ export function createNLPSystem(): NLPSystem {
       recentTurns: string[],
       subjectTitle = "",
       recentHistory: SISMHistoryEntry[] = [],
-      effort: ReasoningEffort = "medium"
+      effort: ReasoningEffort = "medium",
+      precomputed?: QueryAnalysis
     ): SISMAnalysis {
-      const base = analyseQuestion(query, subjectTitle, recentTurns, recentHistory, effort);
+      const base = precomputed ?? analyseQuestion(query, subjectTitle, recentTurns, recentHistory, effort);
       const language = base.language;
       const confidence = confidenceFor(base);
       const requestKind: SISMRequestKind = classifyRequestKind(query, base);
