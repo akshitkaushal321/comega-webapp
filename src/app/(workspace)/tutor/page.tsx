@@ -612,7 +612,7 @@ function getSessionGreetingIndex(): number {
 function getGreetingLines(index: number, userName: string): string[][] {
   void index;
   const safeName = userName.trim();
-  return safeName ? [["Let's build,"], [safeName]] : [["Let's build,"]];
+  return safeName ? [["Let's", "build,", safeName]] : [["Let's", "build,"]];
 }
 
 interface SplitTextGreetingProps {
@@ -628,9 +628,9 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
   const lines = getGreetingLines(greetingIndex, userName);
 
   return (
-    <div className="flex flex-col items-start justify-start gap-y-0 px-1 text-left">
+    <div className="flex items-baseline justify-start gap-x-[0.24em] whitespace-nowrap px-1 text-left">
       {lines.map((line, lineIdx) => (
-        <span key={lineIdx} className="inline-flex items-baseline gap-x-[0.24em] leading-[1.12]">
+        <span key={lineIdx} className="inline-flex min-w-0 items-baseline gap-x-[0.24em] leading-[1.12]">
           {line.map((word) => {
             const idx = wordIndex++;
             const isEmoji = /\p{Extended_Pictographic}/u.test(word);
@@ -1927,7 +1927,7 @@ export default function TutorPage() {
       >
         <div className="tutor-glow-inner">
           <div className="tutor-glow-breathe">
-            {/* Primary: Green → Yellow */}
+            {/* Primary: dark green */}
             <div
               className="absolute"
               style={{
@@ -1940,10 +1940,10 @@ export default function TutorPage() {
                 transform: "translate3d(-50%, -50%, 0)",
                 backfaceVisibility: "hidden",
                 background:
-                  "radial-gradient(circle at 45% 45%, rgba(52, 211, 153, 0.20) 0%, rgba(34, 197, 94, 0.12) 40%, rgba(16, 185, 129, 0.05) 65%, rgba(9,9,13,0) 85%)",
+                  "radial-gradient(circle at 45% 45%, rgba(20, 83, 45, 0.42) 0%, rgba(20, 83, 45, 0.24) 40%, rgba(5, 46, 22, 0.10) 65%, rgba(9,9,13,0) 85%)",
               }}
             />
-            {/* Secondary: Yellow → Blue */}
+            {/* Secondary: deep emerald */}
             <div
               className="absolute"
               style={{
@@ -1956,10 +1956,10 @@ export default function TutorPage() {
                 transform: "translate3d(-50%, -50%, 0)",
                 backfaceVisibility: "hidden",
                 background:
-                  "radial-gradient(circle at 50% 50%, rgba(234, 179, 8, 0.16) 0%, rgba(245, 158, 11, 0.09) 40%, rgba(59, 130, 246, 0.07) 60%, rgba(9,9,13,0) 85%)",
+                  "radial-gradient(circle at 50% 50%, rgba(6, 78, 59, 0.30) 0%, rgba(6, 78, 59, 0.16) 40%, rgba(4, 47, 46, 0.07) 60%, rgba(9,9,13,0) 85%)",
               }}
             />
-            {/* Tertiary: Blue → Pink */}
+            {/* Tertiary: dark teal-green */}
             <div
               className="absolute"
               style={{
@@ -1972,7 +1972,7 @@ export default function TutorPage() {
                 transform: "translate3d(-50%, -50%, 0)",
                 backfaceVisibility: "hidden",
                 background:
-                  "radial-gradient(circle at 40% 55%, rgba(59, 130, 246, 0.14) 0%, rgba(99, 102, 241, 0.08) 45%, rgba(236, 72, 153, 0.05) 70%, rgba(9,9,13,0) 85%)",
+                  "radial-gradient(circle at 40% 55%, rgba(4, 47, 46, 0.26) 0%, rgba(20, 83, 45, 0.13) 45%, rgba(5, 46, 22, 0.06) 70%, rgba(9,9,13,0) 85%)",
               }}
             />
           </div>
@@ -1994,9 +1994,9 @@ export default function TutorPage() {
         ) : !hasMessages ? (
           /* Welcome Screen */
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex flex-col items-center min-h-0 w-full cm-reveal">
-            <div className="w-full max-w-[640px] mx-auto px-1 pb-5 text-left sm:pb-6">
+            <div className="w-full max-w-[640px] mx-auto overflow-hidden px-1 pb-5 text-left sm:pb-6">
               <div
-                className="text-[30px] sm:text-[34px] font-medium tracking-[-0.02em] text-white"
+                className="text-[26px] sm:text-[34px] font-medium tracking-[-0.02em] text-white"
                 style={{ lineHeight: 1.12 }}
               >
                 <SplitTextGreeting greetingIndex={greetingIndex} userName={userFirstName} />
@@ -2051,46 +2051,6 @@ export default function TutorPage() {
               )}
 
               <div ref={messagesEndRef} />
-            </div>
-          </div>
-        )}
-
-        {/* Action cards above the composer (welcome state only) */}
-        {!isLoadingHistory && !hasMessages && (
-          <div style={{ "--i": 1 } as React.CSSProperties} className="cm-reveal z-20 mx-auto w-full max-w-[640px] px-1 pb-3">
-            <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <ActionCard
-                icon={<SummaryIcon />}
-                title="Summary"
-                subtitle="Shorten an article or document"
-                isSelected={selectedCardTitle === "Summary"}
-                delayMs={40}
-                onClick={() => handleCardClick("Summary")}
-              />
-              <ActionCard
-                icon={<CodeIcon />}
-                title="Write Code"
-                subtitle="Build, fix or explain a function"
-                isSelected={selectedCardTitle === "Write Code"}
-                delayMs={80}
-                onClick={() => handleCardClick("Write Code")}
-              />
-              <ActionCard
-                icon={<PdfIcon />}
-                title="Generate PDF"
-                subtitle="Turn your notes into a PDF"
-                isSelected={selectedCardTitle === "Generate PDF"}
-                delayMs={120}
-                onClick={() => handleCardClick("Generate PDF")}
-              />
-              <ActionCard
-                icon={<ResearchIcon />}
-                title="Deep Research"
-                subtitle="Research any topic with sources"
-                isSelected={selectedCardTitle === "Deep Research"}
-                delayMs={160}
-                onClick={() => handleCardClick("Deep Research")}
-              />
             </div>
           </div>
         )}
@@ -2488,6 +2448,46 @@ export default function TutorPage() {
             </p>
           )}
         </div>
+
+        {/* Action cards below the composer (welcome state only) */}
+        {!isLoadingHistory && !hasMessages && (
+          <div style={{ "--i": 3 } as React.CSSProperties} className="cm-reveal z-20 mx-auto w-full max-w-[640px] px-1 mt-2.5">
+            <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <ActionCard
+                icon={<SummaryIcon />}
+                title="Summary"
+                subtitle="Shorten an article or document"
+                isSelected={selectedCardTitle === "Summary"}
+                delayMs={40}
+                onClick={() => handleCardClick("Summary")}
+              />
+              <ActionCard
+                icon={<CodeIcon />}
+                title="Write Code"
+                subtitle="Build, fix or explain a function"
+                isSelected={selectedCardTitle === "Write Code"}
+                delayMs={80}
+                onClick={() => handleCardClick("Write Code")}
+              />
+              <ActionCard
+                icon={<PdfIcon />}
+                title="Generate PDF"
+                subtitle="Turn your notes into a PDF"
+                isSelected={selectedCardTitle === "Generate PDF"}
+                delayMs={120}
+                onClick={() => handleCardClick("Generate PDF")}
+              />
+              <ActionCard
+                icon={<ResearchIcon />}
+                title="Deep Research"
+                subtitle="Research any topic with sources"
+                isSelected={selectedCardTitle === "Deep Research"}
+                delayMs={160}
+                onClick={() => handleCardClick("Deep Research")}
+              />
+            </div>
+          </div>
+        )}
 
       </div>
       <CodeRunnerPanel />
