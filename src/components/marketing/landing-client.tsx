@@ -34,6 +34,23 @@ export function LandingClient() {
     }
   }, []);
 
+  // CTA hrefs are absolute production URLs (matching the reference). On a
+  // local dev/preview host, rewrite them to same-origin paths so "Try
+  // Comega" tests against localhost instead of jumping to production.
+  // Production rendering is unchanged (the effect no-ops there).
+  useEffect(() => {
+    const host = window.location.hostname;
+    if (host !== "localhost" && host !== "127.0.0.1" && host !== "::1") return;
+    document
+      .querySelectorAll<HTMLAnchorElement>(
+        'a[href^="https://comega.online/"], a[href^="https://www.comega.online/"]'
+      )
+      .forEach((a) => {
+        const url = new URL(a.href);
+        a.href = `${url.pathname}${url.search}${url.hash}`;
+      });
+  }, []);
+
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
