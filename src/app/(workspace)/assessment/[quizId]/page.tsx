@@ -216,7 +216,7 @@ export default function QuizExecutionPage() {
                 value={writtenAnswers[currentIdx] ?? ""}
                 onChange={(e) => setWrittenAnswers((prev) => ({ ...prev, [currentIdx]: e.target.value }))}
                 placeholder="Explain the concept in your own words. Cover the definition, the mechanism, and why it matters..."
-                className="w-full p-3.5 sm:p-4 rounded-[10px] bg-[#181818]/80 border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-y"
+                className="w-full p-3.5 sm:p-4 rounded-[10px] bg-[#0a0a0b] border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-y"
               />
               <p className="text-[11px] text-[#71717A]">
                 Long-form response — write at least a few sentences. You will see a model answer after submitting.
@@ -308,7 +308,7 @@ export default function QuizExecutionPage() {
               return (
                 <div
                   key={q.id}
-                  className="p-3.5 sm:p-4 rounded-[10px] bg-[#181818]/80 border border-white/[0.08] space-y-2.5"
+                  className="p-3.5 sm:p-4 rounded-[10px] bg-[#0a0a0b] border border-white/[0.08] space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="text-[13px] sm:text-[14px] font-medium text-[#E5E5E5] leading-relaxed">

@@ -148,7 +148,7 @@ export function QuestionView({
 
       {/* ── Paused Overlay ── */}
       {isPaused ? (
-        <div className="p-8 sm:p-12 rounded-[14px] bg-[#242424]/90 border border-white/[0.1] text-center space-y-3">
+        <div className="p-8 sm:p-12 rounded-[14px] bg-[#0a0a0b] border border-white/[0.1] text-center space-y-3">
           <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center mx-auto text-[#E8C65A]">
             <Pause className="w-5 h-5 fill-current" />
           </div>
@@ -216,7 +216,7 @@ export function QuestionView({
           </div>
 
           {/* ── Confidence Selector (Metacognitive Calibration) ── */}
-          <div className="p-3 sm:p-3.5 rounded-[10px] bg-[#161616] border border-white/[0.06] space-y-2">
+          <div className="p-3 sm:p-3.5 rounded-[10px] bg-[#0a0a0b] border border-white/[0.06] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-medium text-[#A1A1AA] flex items-center gap-1.5">
                 <HelpCircle className="w-3.5 h-3.5 text-[#579BFF]" /> How confident are you in this answer?

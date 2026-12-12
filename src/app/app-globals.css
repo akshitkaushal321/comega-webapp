@@ -1,9 +1,11 @@
 /* Tailwind is imported once by styles.css (loaded before this file in the root layout). */
 @theme {
   --color-canvas: #050505;
-  --color-surface: #181818;
-  --color-surface-elevated: #242424;
-  --color-surface-hover: #282828;
+  --color-surface: #0a0a0b;
+  --color-surface-elevated: rgba(10, 10, 11, 0.85);
+  --color-surface-hover: #181818;
+  --color-card-bg: rgba(10, 10, 11, 0.85);
+  --color-card-border: rgba(255, 255, 255, 0.12);
   --color-sidebar: #171717;
   --color-border-subtle: rgba(255, 255, 255, 0.08);
   --color-border-hover: rgba(255, 255, 255, 0.18);

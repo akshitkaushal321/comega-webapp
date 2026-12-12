@@ -58,7 +58,7 @@ export function ExplainItBackView({
   return (
     <div className="space-y-4 font-sans">
       {/* Concept Header */}
-      <div className="p-4 sm:p-5 rounded-[12px] bg-[#1a1a1a]/80 border border-white/[0.08] space-y-2">
+      <div className="p-4 sm:p-5 rounded-[12px] bg-[#0a0a0b] border border-white/[0.08] space-y-2">
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-[5px] bg-[#579BFF]/10 text-[#579BFF] border border-[#579BFF]/20">
             Feynman Technique • Explain It Back
@@ -82,7 +82,7 @@ export function ExplainItBackView({
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder="Start explaining in your own words here... What is it? How does it work? Why is it important?"
-              className="w-full p-4 rounded-[12px] bg-[#141414] border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-none transition-colors"
+              className="w-full p-4 rounded-[12px] bg-[#0a0a0b] border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-none transition-colors"
             />
             <div className="absolute right-3 bottom-3 text-[11px] text-[#71717A] font-medium tabular-nums">
               {wordCount} {wordCount === 1 ? "word" : "words"}
@@ -115,7 +115,7 @@ export function ExplainItBackView({
         </div>
       ) : (
         /* Evaluation Results Display */
-        <div className="p-4 sm:p-5 rounded-[14px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] space-y-4 animate-fade-in shadow-sm">
+        <div className="p-4 sm:p-5 rounded-[14px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] space-y-4 animate-fade-in shadow-sm">
           {/* Header Score Row */}
           <div className="flex items-center justify-between pb-3 border-b border-white/[0.06]">
             <div>
@@ -148,7 +148,7 @@ export function ExplainItBackView({
           </div>
 
           {/* Feedback */}
-          <div className="p-3 rounded-[10px] bg-[#141414] border border-white/[0.06] space-y-1">
+          <div className="p-3 rounded-[10px] bg-[#0a0a0b] border border-white/[0.06] space-y-1">
             <span className="text-[11px] text-[#579BFF] font-medium uppercase tracking-wider flex items-center gap-1">
               <Sparkles className="w-3 h-3" /> AI Mentor Feedback
             </span>
@@ -189,7 +189,7 @@ export function ExplainItBackView({
           </div>
 
           {/* Suggested Model Explanation */}
-          <div className="p-3.5 rounded-[10px] bg-[#181818]/90 border border-white/[0.06] space-y-1 text-[12px] leading-relaxed">
+          <div className="p-3.5 rounded-[10px] bg-[#0a0a0b] border border-white/[0.06] space-y-1 text-[12px] leading-relaxed">
             <span className="text-[#A1A1AA] font-medium flex items-center gap-1.5 text-[11px]">
               <Lightbulb className="w-3.5 h-3.5 text-[#E8C65A]" /> Model Reference Explanation:
             </span>

@@ -76,7 +76,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
     <div className="space-y-5 font-sans">
       {/* ── Summary Metrics Bar ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-[12px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] shadow-sm">
+        <div className="p-4 rounded-[12px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] shadow-sm">
           <span className="text-[11px] text-[#A1A1AA] uppercase tracking-wider font-medium">Total Tracked</span>
           <div className="text-[22px] sm:text-[24px] font-bold text-[#E5E5E5] mt-1 tabular-nums">
             {mistakes.length}
@@ -84,7 +84,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
           <span className="text-[11px] text-[#71717A] mt-0.5 block">Across all quiz attempts</span>
         </div>
 
-        <div className="p-4 rounded-[12px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] shadow-sm">
+        <div className="p-4 rounded-[12px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] shadow-sm">
           <span className="text-[11px] text-[#A1A1AA] uppercase tracking-wider font-medium">To Review</span>
           <div className="text-[22px] sm:text-[24px] font-bold text-[#E05252] mt-1 tabular-nums">
             {unresolvedCount}
@@ -92,7 +92,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
           <span className="text-[11px] text-[#71717A] mt-0.5 block">Unresolved errors</span>
         </div>
 
-        <div className="p-4 rounded-[12px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] shadow-sm">
+        <div className="p-4 rounded-[12px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] shadow-sm">
           <span className="text-[11px] text-[#A1A1AA] uppercase tracking-wider font-medium">Repeated Mistakes</span>
           <div className="text-[22px] sm:text-[24px] font-bold text-[#E8C65A] mt-1 tabular-nums">
             {repeatedCount}
@@ -100,7 +100,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
           <span className="text-[11px] text-[#71717A] mt-0.5 block">Missed multiple times</span>
         </div>
 
-        <div className="p-4 rounded-[12px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] shadow-sm flex flex-col justify-between">
+        <div className="p-4 rounded-[12px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] shadow-sm flex flex-col justify-between">
           <div>
             <span className="text-[11px] text-[#A1A1AA] uppercase tracking-wider font-medium">Targeted Drill</span>
             <div className="text-[13px] font-medium text-[#E5E5E5] mt-1 truncate">
@@ -121,7 +121,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
 
       {/* ── Filters & Search ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-1 p-0.5 rounded-[10px] bg-[#141414] border border-white/[0.08] w-fit">
+        <div className="flex items-center gap-1 p-0.5 rounded-[10px] bg-[#0a0a0b] border border-white/[0.08] w-fit">
           <button
             type="button"
             onClick={() => setFilter("unresolved")}
@@ -162,7 +162,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
             <select
               value={selectedSubject}
               onChange={(e) => setSelectedSubject(e.target.value)}
-              className="px-2.5 py-1.5 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[12px] text-[#E5E5E5] focus:outline-none focus:border-white/20"
+              className="px-2.5 py-1.5 rounded-[10px] bg-[#0a0a0b] border border-white/[0.08] text-[12px] text-[#E5E5E5] focus:outline-none focus:border-white/20"
             >
               <option value="all">All Subjects</option>
               {subjects.map((s) => (
@@ -180,7 +180,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
               placeholder="Search mistakes..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-3 py-1.5 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[12px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/20 w-full sm:w-48"
+              className="pl-8 pr-3 py-1.5 rounded-[10px] bg-[#0a0a0b] border border-white/[0.08] text-[12px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/20 w-full sm:w-48"
             />
           </div>
         </div>
@@ -188,7 +188,7 @@ export function MistakeNotebookView({ mistakes, onMistakesUpdated }: MistakeNote
 
       {/* ── Mistake Cards List ── */}
       {filteredMistakes.length === 0 ? (
-        <div className="p-8 sm:p-10 rounded-[14px] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] text-center space-y-3">
+        <div className="p-8 sm:p-10 rounded-[14px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] text-center space-y-3">
           <div className="w-10 h-10 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto text-[#71717A]">
             <CheckCircle2 className="w-5 h-5 text-[#55C98A]" />
           </div>

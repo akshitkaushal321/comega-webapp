@@ -39,6 +39,7 @@ import { ResourcePreviewModal } from "@/components/tutor/resource-preview-modal"
 import { SaveToLibraryModal, SaveTargetResource } from "@/components/tutor/save-to-library-modal";
 import { CameraCaptureModal } from "@/components/tutor/camera-capture-modal";
 import { VoiceModeOverlay } from "@/components/tutor/voice-mode-overlay";
+import { HomeGlobe } from "@/components/tutor/home-globe";
 import { isResourceSaved } from "@/lib/library-service";
 import { recordIntelligenceEvent } from "@/lib/intelligence-sharing";
 import { isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
@@ -511,7 +512,7 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
           <div
             role="menu"
             aria-label={menuLabel}
-            className={`absolute bottom-[calc(100%+10px)] left-0 z-50 max-w-[calc(100vw-32px)] overflow-x-auto rounded-[10px] border border-white/[0.1] bg-[#242424] p-1 shadow-xl shadow-black/40 animate-fade-in origin-bottom-left ${menuWidthClassName}`}
+            className={`absolute bottom-[calc(100%+10px)] left-0 z-50 max-w-[calc(100vw-32px)] overflow-x-auto rounded-[10px] border border-white/[0.1] bg-[#0a0a0b] p-1 shadow-xl shadow-black/40 animate-fade-in origin-bottom-left ${menuWidthClassName}`}
           >
             {children}
           </div>
@@ -633,7 +634,7 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
   const fullText = lines.flat().join(" ");
 
   useEffect(() => {
-    if (cycleCount >= 2) return;
+    if (cycleCount >= 1) return;
 
     let timer: ReturnType<typeof setTimeout>;
 
@@ -645,10 +646,10 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
 
         if (next === fullText.length) {
           setIsDeleting(true);
-          timer = setTimeout(step, 1800);
+          timer = setTimeout(step, 1200);
           return;
         }
-        timer = setTimeout(step, 70);
+        timer = setTimeout(step, 35);
       } else {
         const next = charIndex - 1;
         setCharIndex(next);
@@ -657,14 +658,14 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
         if (next === 0) {
           setIsDeleting(false);
           setCycleCount((c) => c + 1);
-          timer = setTimeout(step, 1000);
+          timer = setTimeout(step, 800);
           return;
         }
-        timer = setTimeout(step, 35);
+        timer = setTimeout(step, 18);
       }
     };
 
-    timer = setTimeout(step, 250);
+    timer = setTimeout(step, 150);
     return () => clearTimeout(timer);
   }, [isDeleting, charIndex, fullText, cycleCount]);
 
@@ -2006,6 +2007,7 @@ export default function TutorPage() {
         ) : !hasMessages ? (
           /* Welcome Screen */
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex flex-col items-center min-h-0 w-full cm-reveal">
+            <HomeGlobe />
             <div className="px-4 sm:px-0 ml-1.5 sm:ml-0 mb-[22px] w-full max-w-[640px] overflow-hidden text-left">
               <div
                 className="text-[clamp(32px,5vw,46px)] font-medium tracking-[-0.035em] text-[#eef4f0]"
@@ -2176,7 +2178,7 @@ export default function TutorPage() {
                       onClick={() => setAttachMenuOpen(false)}
                       aria-hidden="true"
                     />
-                    <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 w-[172px] max-w-[calc(100vw-32px)] rounded-[10px] bg-[#242424] border border-white/[0.1] shadow-xl shadow-black/40 overflow-hidden animate-fade-in origin-bottom-left">
+                    <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 w-[172px] max-w-[calc(100vw-32px)] rounded-[10px] bg-[#0a0a0b] border border-white/[0.1] shadow-xl shadow-black/40 overflow-hidden animate-fade-in origin-bottom-left">
                       <button
                         type="button"
                         onClick={() => {
