@@ -523,10 +523,14 @@ svg.lucide {
 .tutor-composer-surface.tutor-composer-collapsed button:hover { color: #fff; }
 .tutor-composer-surface.tutor-composer-open button { color: #fff; }
 .tutor-composer-surface.tutor-composer-open button:hover { color: #fff; }
-.tutor-composer-surface.tutor-composer-collapsed button[aria-label="Open composer to send a message"],
-.tutor-composer-surface.tutor-composer-open button[aria-label="Send"] {
+.tutor-composer-surface.tutor-composer-open button[aria-label="Send"]:not(:disabled) {
   color: #121212;
   background-color: #fff;
+}
+.tutor-composer-surface.tutor-composer-collapsed button[aria-label="Open composer to send a message"],
+.tutor-composer-surface.tutor-composer-open button[aria-label="Send"]:disabled {
+  color: #141416;
+  background-color: #4c4c55;
 }
 
 /* Keep the prompt above and all controls anchored to the same bottom row as

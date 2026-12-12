@@ -4,11 +4,11 @@ import { memo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bookmark,
   CalendarDays,
-  ClipboardCheck,
+  CircleCheck,
   Layers3,
-  LayoutDashboard,
-  LibraryBig,
+  LayoutGrid,
   PanelLeft,
 } from "lucide-react";
 import { ComegaIcon } from "@/components/ui/comega-icons";
@@ -21,7 +21,7 @@ interface TopNavProps {
 // Ordered left-to-right — used to compute nav direction for slide transitions.
 // A nav item whose index is HIGHER than the current route is "forward" (slide right→left).
 // A nav item whose index is LOWER is "backward" (slide left→right).
-const NAV_ORDER = ["/tutor", "/library", "/dashboard", "/assessment", "/flashcards", "/planner", "/settings"];
+const NAV_ORDER = ["/tutor", "/library", "/dashboard", "/assessment", "/planner", "/flashcards", "/settings"];
 
 function getNavIndex(pathname: string): number {
   for (let i = 0; i < NAV_ORDER.length; i++) {
@@ -41,12 +41,12 @@ export function navTransitionTypes(currentPathname: string, targetHref: string):
 }
 
 const MOBILE_NAV_ITEMS = [
-  { href: "/tutor", title: "AI Tutor", Icon: ComegaIcon },
-  { href: "/library", title: "Study Library", Icon: LibraryBig },
-  { href: "/dashboard", title: "Dashboard", Icon: LayoutDashboard },
-  { href: "/assessment", title: "Skill Assessment", Icon: ClipboardCheck },
-  { href: "/flashcards", title: "Flashcards", Icon: Layers3 },
-  { href: "/planner", title: "Planner", Icon: CalendarDays },
+  { href: "/tutor", title: "AI Tutor", shortLabel: "Chat", Icon: ComegaIcon },
+  { href: "/library", title: "Study Library", shortLabel: "Library", Icon: Bookmark },
+  { href: "/dashboard", title: "Dashboard", shortLabel: "Home", Icon: LayoutGrid },
+  { href: "/assessment", title: "Skill Assessment", shortLabel: "Assess", Icon: CircleCheck },
+  { href: "/planner", title: "Planner", shortLabel: "Plan", Icon: CalendarDays },
+  { href: "/flashcards", title: "Flashcards", shortLabel: "Cards", Icon: Layers3 },
 ];
 
 export const TopNav = memo(function TopNav({ onToggleSidebar }: TopNavProps) {
@@ -72,21 +72,24 @@ export const TopNav = memo(function TopNav({ onToggleSidebar }: TopNavProps) {
 
       {/* Center: Compact Floating Pill Navigation Bar — all primary destinations */}
       <nav className="pointer-events-auto flex min-w-0 items-center gap-0.5 p-1 rounded-full bg-[#171717]/90 backdrop-blur-md border border-white/[0.08] shadow-lg shadow-black/30">
-        {MOBILE_NAV_ITEMS.map(({ href, title, Icon }) => (
+        {MOBILE_NAV_ITEMS.map(({ href, title, shortLabel, Icon }) => (
           <Link
             key={href}
             href={href}
             transitionTypes={navTransitionTypes(pathname, href)}
-            className={`flex h-10 w-7 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
+            className={`flex h-8 shrink-0 items-center justify-center rounded-full transition-all duration-200 ${
               isActive(href)
-                ? "bg-white/[0.1] text-[#E5E5E5] shadow-sm"
-                : "text-[#8E8E9E] hover:text-[#E5E5E5] hover:bg-white/[0.04]"
+                ? "gap-1.5 bg-white/[0.1] px-2.5 text-white shadow-sm"
+                : "w-8 text-[#8E8E9E] hover:text-[#E5E5E5] hover:bg-white/[0.04]"
             }`}
             title={title}
             aria-label={title}
             aria-current={isActive(href) ? "page" : undefined}
           >
-            <Icon className="w-3.5 h-3.5" />
+            <Icon className="h-4 w-4 shrink-0" />
+            {isActive(href) && (
+              <span className="text-[12px] font-medium leading-none">{shortLabel}</span>
+            )}
           </Link>
         ))}
       </nav>
