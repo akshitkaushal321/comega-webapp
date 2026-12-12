@@ -4,11 +4,9 @@ import { useState, useEffect, useCallback, memo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  MessageSquare,
   MoreVertical,
   Pencil,
   Trash2,
-  Plus,
   Loader2,
   Check,
   X,
@@ -147,56 +145,33 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
     if (onItemClick) onItemClick();
   };
 
-  const handleNewChat = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (onItemClick) onItemClick();
-    startNewChat();
-    router.push("/tutor");
-  };
-
   return (
     <div className="space-y-2 pt-4">
-      {/* Header with + New Chat and Clear History shortcut */}
-      <div className="flex items-center justify-between px-3">
-        <span className="text-[11px] sm:text-[12px] font-medium text-[#B5B5BE] uppercase tracking-[0.06em]">
+      {/* Header with Clear History shortcut */}
+      <div className="flex items-center justify-between px-3.5">
+        <span className="text-[13px] font-normal text-[#8e8e96]">
           Chat History
         </span>
-        <div className="flex items-center gap-1.5">
-          {conversations.length > 0 && (
-            <button
-              onClick={() => setIsConfirmClearAll(true)}
-              className="text-[11px] font-medium text-[#71717A] hover:text-[#E05252] transition-colors py-0.5 px-1.5 rounded hover:bg-white/[0.04]"
-              title="Clear all chat history"
-            >
-              Clear
-            </button>
-          )}
+        {conversations.length > 0 && (
           <button
-            onClick={handleNewChat}
-            className="group relative flex items-center gap-1 text-[12px] font-medium text-[#D4D4D8] hover:text-white transition-colors duration-200 py-1 px-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] hover:border-white/[0.12] overflow-hidden focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
-            title="Start new conversation"
+            onClick={() => setIsConfirmClearAll(true)}
+            className="text-[12px] font-normal text-[#8e8e96] hover:text-[#E05252] transition-colors py-0.5 px-1.5 rounded hover:bg-white/[0.04]"
+            title="Clear all chat history"
           >
-            <span aria-hidden="true" className="sidebar-reveal-highlight" />
-            <Plus className="relative z-10 w-3 h-3 text-[#D4D4D8] group-hover:text-white transition-colors duration-200" />
-            <span className="relative z-10">New</span>
+            Clear
           </button>
-        </div>
+        )}
       </div>
 
       {/* Conversations List */}
-      <div className="space-y-0.5 max-h-[220px] overflow-y-auto custom-scrollbar px-1">
+      <div className="space-y-0.5 max-h-[220px] overflow-y-auto custom-scrollbar">
         {loading ? (
           <div className="flex items-center justify-center py-6 text-gray-500 gap-2">
             <Loader2 className="w-3.5 h-3.5 animate-spin text-[#E5E5E5]" />
             <span className="text-xs">Loading history...</span>
           </div>
         ) : conversations.length === 0 ? (
-          <div className="py-4 px-3 text-center rounded-xl bg-white/[0.02] border border-white/[0.04]">
-            <p className="text-[13px] text-gray-400 font-normal">No previous chats</p>
-            <p className="text-[11px] text-gray-500 mt-0.5 font-normal">
-              Ask anything to start your study history
-            </p>
-          </div>
+          <p className="px-3.5 py-1.5 text-[13px] text-[#71717a]">No previous chats</p>
         ) : (
           conversations.map((conv) => {
             const isActive = pathname === `/tutor/${conv.id}`;
@@ -206,15 +181,12 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
             return (
               <div
                 key={conv.id}
-                className={`group relative flex items-center justify-between rounded-xl px-2.5 py-2 transition-all duration-200 ${
+                className={`group relative flex items-center justify-between rounded-[10px] px-3.5 py-2.5 transition-colors ${
                   isActive
-                    ? "bg-white/[0.08] text-[#E5E5E5] border border-white/[0.12] shadow-sm"
-                    : "text-[#D4D4D8] hover:text-white border border-transparent hover:border-white/[0.06]"
+                    ? "bg-[#232327] text-white"
+                    : "text-[#ededf0] hover:bg-white/[0.04] hover:text-white"
                 }`}
               >
-                {!isActive && !isEditing && (
-                  <span aria-hidden="true" className="sidebar-reveal-highlight" />
-                )}
 
                 {isEditing ? (
                   <form
@@ -250,17 +222,10 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
                     <Link
                       href={`/tutor/${conv.id}`}
                       onClick={onItemClick}
-                      className="relative z-10 flex items-center gap-2.5 flex-1 min-w-0 pr-2 focus-visible:outline-none"
+                      className="relative z-10 flex flex-1 min-w-0 pr-2 focus-visible:outline-none"
                       title={conv.title}
                     >
-                      <MessageSquare
-                        className={`w-3.5 h-3.5 shrink-0 transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          isActive ? "text-[#E5E5E5]" : "text-[#D4D4D8] group-hover:text-white"
-                        }`}
-                      />
-                      <span className={`truncate text-[13px] sm:text-[14px] font-normal leading-normal transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                        isActive ? "text-[#E5E5E5]" : "text-[#D4D4D8] group-hover:text-white"
-                      }`}>
+                      <span className="truncate text-[14px] font-normal leading-normal">
                         {conv.title}
                       </span>
                     </Link>
@@ -273,8 +238,8 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
                           e.stopPropagation();
                           setActiveMenuId(isMenuOpen ? null : conv.id);
                         }}
-                        className={`p-1 rounded-md text-[#D4D4D8] hover:text-white hover:bg-white/10 transition-colors ${
-                          isMenuOpen ? "opacity-100 bg-white/10 text-white" : "opacity-0 group-hover:opacity-100"
+                        className={`p-1.5 rounded-md text-[#8e8e96] hover:text-white hover:bg-white/10 transition-colors ${
+                          isMenuOpen ? "bg-white/10 text-white" : ""
                         }`}
                         aria-label="Chat options"
                       >
