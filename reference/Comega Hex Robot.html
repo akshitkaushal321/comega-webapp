@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Comega Hex Robot</title>
+<meta name="claude:search" content="An interactive 3D robot mascot built entirely from hexagons: white hexagonal head and body, a dark glass visor with glowing pink eyes, a floating hexagon antenna and a pink elongated hexagon arm. Drag to rotate; the head follows the cursor. Inspired by a hexagon-based brand logo.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--fg:#f4e9f0;--muted:#b79ab0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 50% 42%,#3a1030 0%,#180a22 48%,#08060f 100%);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.hint{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom,0px));text-align:center;font-size:13px;color:var(--muted);pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hint">Drag to rotate · move your cursor and he’ll look at you</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+var PINK=0xED2180;
+var canvas=document.getElementById('c');
+var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+var scene=new THREE.Scene();
+var camera=new THREE.PerspectiveCamera(35,1,0.1,100);
+camera.position.set(0,0.3,12);
+var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+scene.add(new THREE.HemisphereLight(0xffe8f4,0x3a1040,0.95));
+var key=new THREE.DirectionalLight(0xffffff,0.9);key.position.set(3,5,7);scene.add(key);
+var rimP=new THREE.PointLight(PINK,2.2,25);rimP.position.set(-5,2,-3);scene.add(rimP);
+var rimW=new THREE.PointLight(0x9fd8ff,1.1,25);rimW.position.set(5,-1,-2);scene.add(rimW);
+
+function std(c,o){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.25,metalness:0.12},o||{}));}
+function basic(c){return new THREE.MeshBasicMaterial({color:c});}
+
+function hexShape(r){var s=new THREE.Shape();for(var i=0;i<6;i++){var a=i*Math.PI/3;var x=r*Math.cos(a),y=r*Math.sin(a);if(i)s.lineTo(x,y);else s.moveTo(x,y);}s.closePath();return s;}
+function polyShape(pts,k,cx,cy){var s=new THREE.Shape();pts.forEach(function(p,i){var x=(p[0]-cx)*k,y=-(p[1]-cy)*k;if(i)s.lineTo(x,y);else s.moveTo(x,y);});s.closePath();return s;}
+function ext(shape,depth,bev){var g=new THREE.ExtrudeGeometry(shape,{depth:depth,bevelEnabled:true,bevelThickness:bev,bevelSize:bev,bevelSegments:5,curveSegments:4});g.center();return g;}
+function add(parent,g,m,p){var x=new THREE.Mesh(g,m);if(p)x.position.set(p[0],p[1],p[2]);parent.add(x);return x;}
+
+var white=std(0xffffff),dark=std(0x14091f,{roughness:0.05,metalness:0.7}),pink=std(PINK,{roughness:0.3,emissive:PINK,emissiveIntensity:0.35});
+var robot=new THREE.Group();scene.add(robot);
+
+// head: big flat-top hexagon like the logo
+var head=new THREE.Group();head.position.y=0.9;robot.add(head);
+add(head,ext(hexShape(1.5),0.9,0.1),white);
+add(head,ext(hexShape(1.2),0.08,0.03),dark,[0,0,0.55]);
+var eyeG=new THREE.SphereGeometry(1,24,24);
+var eyeL=add(head,eyeG,basic(PINK),[-0.52,0.12,0.66]);eyeL.scale.set(0.14,0.24,0.05);
+var eyeR=add(head,eyeG,basic(PINK),[0.52,0.12,0.66]);eyeR.scale.set(0.14,0.24,0.05);
+var mouth=add(head,new THREE.BoxGeometry(0.42,0.06,0.04),basic(PINK),[0,-0.38,0.66]);
+
+// side "ear" hexes
+[-1,1].forEach(function(s){add(head,ext(hexShape(0.28),0.3,0.04),pink,[s*1.62,0,0.0]);});
+
+// floating antenna hex (top hex of the logo)
+var top=new THREE.Group();top.position.set(0,2.8,0);robot.add(top);
+add(top,ext(hexShape(0.42),0.3,0.06),white);
+var topCore=add(top,ext(hexShape(0.2),0.1,0.02),pink,[0,0,0.2]);
+
+// body hex
+var body=new THREE.Group();body.position.y=-1.5;robot.add(body);
+add(body,ext(hexShape(1.05),0.7,0.1),white);
+var core=add(body,ext(hexShape(0.32),0.08,0.02),pink,[0,0.05,0.44]);
+
+// left arm: small white hex (bottom-left hex of the logo)
+var armL=new THREE.Group();armL.position.set(-2.15,-1.35,0);robot.add(armL);
+add(armL,ext(hexShape(0.55),0.5,0.08),white);
+
+// right arm: the elongated pink hex from the logo
+var armR=new THREE.Group();armR.position.set(2.1,-1.35,0);robot.add(armR);
+var pp=[[1113,710],[1410,710],[1855,1477],[1708,1733],[1410,1733],[966,965]];
+add(armR,ext(polyShape(pp,0.0013,1410,1221),0.5,0.07),pink);
+
+// ground glow
+var cv=document.createElement('canvas');cv.width=cv.height=128;
+var cx=cv.getContext('2d'),gr=cx.createRadialGradient(64,64,4,64,64,62);
+gr.addColorStop(0,'rgba(237,33,128,0.55)');gr.addColorStop(1,'rgba(237,33,128,0)');
+cx.fillStyle=gr;cx.fillRect(0,0,128,128);
+var shadow=new THREE.Mesh(new THREE.PlaneGeometry(4.2,4.2),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));
+shadow.position.y=-3.2;shadow.rotation.x=-Math.PI/2;scene.add(shadow);
+
+// floating mini hexes
+var bits=[];
+for(var i=0;i<14;i++){
+  var m=new THREE.Mesh(ext(hexShape(0.1+Math.random()*0.12),0.06,0.015),new THREE.MeshStandardMaterial({color:i%3?0xffffff:PINK,emissive:i%3?0x000000:PINK,emissiveIntensity:0.4,transparent:true,opacity:0.75,roughness:0.3}));
+  m.position.set((Math.random()-0.5)*10,(Math.random()-0.5)*7,-1-Math.random()*3);
+  m.userData={s:Math.random()*2+0.5,o:Math.random()*6};scene.add(m);bits.push(m);
+}
+
+var tx=0,ty=0,rotY=0,velY=0,drag=false,lastX=0;
+addEventListener('pointermove',function(e){
+  tx=(e.clientX/innerWidth-0.5)*2;ty=(e.clientY/innerHeight-0.5)*2;
+  if(drag){velY=(e.clientX-lastX)*0.01;rotY+=velY;lastX=e.clientX;}
+});
+canvas.addEventListener('pointerdown',function(e){drag=true;lastX=e.clientX;});
+addEventListener('pointerup',function(){drag=false;});
+
+function resize(){
+  var w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);
+  camera.aspect=w/h;camera.position.z=w<h?17:12;camera.updateProjectionMatrix();
+}
+addEventListener('resize',resize);resize();
+
+var clock=new THREE.Clock(),nextBlink=2;
+function tick(){
+  var t=clock.getElapsedTime(),a=reduce?0:1;
+  robot.position.y=Math.sin(t*1.4)*0.12*a;
+  head.position.y=0.9+Math.sin(t*1.4+0.6)*0.05*a;
+  top.position.y=2.8+Math.sin(t*1.8)*0.12*a;top.rotation.z=Math.sin(t*0.8)*0.15*a;
+  armL.position.y=-1.35+Math.sin(t*1.4+1.2)*0.08*a;
+  armR.position.y=-1.35+Math.sin(t*1.4+2)*0.08*a;
+  shadow.scale.setScalar(1-Math.sin(t*1.4)*0.06*a);
+  var pulse=1+Math.sin(t*3)*0.12*a;core.scale.setScalar(pulse);topCore.scale.setScalar(pulse);
+  if(!drag){velY*=0.95;rotY+=velY;rotY+=(0-rotY)*0.02;}
+  robot.rotation.y=rotY;
+  head.rotation.y+=(tx*0.45-head.rotation.y)*0.08;
+  head.rotation.x+=(ty*0.25-head.rotation.x)*0.08;
+  bits.forEach(function(b){b.rotation.z=t*0.2*a*b.userData.s;b.rotation.y=t*0.3*a;b.position.y+=Math.sin(t*b.userData.s+b.userData.o)*0.002*a;});
+  if(t>nextBlink){var k=(t-nextBlink)/0.14;var s=k<1?1-k:(k<2?k-1:1);
+    eyeL.scale.y=eyeR.scale.y=0.24*Math.max(0.08,s);
+    if(k>=2){nextBlink=t+2+Math.random()*3;eyeL.scale.y=eyeR.scale.y=0.24;}}
+  renderer.render(scene,camera);
+  requestAnimationFrame(tick);
+}
+tick();
+})();
+</script>
+</body>
+</html>

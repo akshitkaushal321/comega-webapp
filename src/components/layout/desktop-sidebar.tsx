@@ -181,7 +181,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               className="flex shrink-0 items-center justify-center"
             >
               <div className="flex items-center gap-3">
-                <ComegaLogo height={24} />
+                <ComegaLogo height={28} />
               </div>
             </Link>
             <div className="ml-auto flex items-center gap-1.5">

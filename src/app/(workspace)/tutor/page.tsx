@@ -624,45 +624,72 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
   greetingIndex,
   userName,
 }: SplitTextGreetingProps) {
-  let wordIndex = 0;
+  const [typed, setTyped] = useState("");
+  const [charIndex, setCharIndex] = useState(0);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [cycleCount, setCycleCount] = useState(0);
+
   const lines = getGreetingLines(greetingIndex, userName);
+  const fullText = lines.flat().join(" ");
+
+  useEffect(() => {
+    if (cycleCount >= 2) return;
+
+    let timer: ReturnType<typeof setTimeout>;
+
+    const step = () => {
+      if (!isDeleting) {
+        const next = charIndex + 1;
+        setCharIndex(next);
+        setTyped(fullText.slice(0, next));
+
+        if (next === fullText.length) {
+          setIsDeleting(true);
+          timer = setTimeout(step, 1800);
+          return;
+        }
+        timer = setTimeout(step, 70);
+      } else {
+        const next = charIndex - 1;
+        setCharIndex(next);
+        setTyped(fullText.slice(0, next));
+
+        if (next === 0) {
+          setIsDeleting(false);
+          setCycleCount((c) => c + 1);
+          timer = setTimeout(step, 1000);
+          return;
+        }
+        timer = setTimeout(step, 35);
+      }
+    };
+
+    timer = setTimeout(step, 250);
+    return () => clearTimeout(timer);
+  }, [isDeleting, charIndex, fullText, cycleCount]);
 
   return (
-    <div className="flex items-baseline justify-start gap-x-[0.24em] whitespace-nowrap text-left">
-      {lines.map((line, lineIdx) => (
-        <span key={lineIdx} className="inline-flex min-w-0 items-baseline gap-x-[0.24em] leading-[1.12]">
-          {line.map((word) => {
-            const idx = wordIndex++;
-            const isEmoji = /\p{Extended_Pictographic}/u.test(word);
-            const isHighlightedUser =
-              Boolean(userName) &&
-              (word === userName ||
-                word === `${userName}?` ||
-                word === `${userName},` ||
-                word.startsWith(userName));
-
-            return (
-              <span
-                key={idx}
-                className="word-reveal"
-                style={{ animationDelay: `${idx * 65}ms` }}
-              >
-                {isEmoji ? (
-                  <span className="welcome-emoji">{word}</span>
-                ) : isHighlightedUser ? (
-                  <span className="text-[#eef4f0] font-medium">
-                    {word}
-                  </span>
-                ) : (
-                  <span className="text-[#eef4f0] font-medium">
-                    {word}
-                  </span>
-                )}
-              </span>
-            );
-          })}
-        </span>
-      ))}
+    <div
+      className="text-[clamp(32px,5vw,46px)] font-medium tracking-[-0.035em] text-[#eef4f0]"
+      style={{ lineHeight: 1.12, textShadow: "0 2px 24px #000" }}
+    >
+      <span className="relative inline-block">
+        {typed
+          .split("")
+          .map((char, i) => (
+            <span
+              key={i}
+              className="word-reveal inline-block"
+              style={{ animationDelay: `${i * 28}ms` }}
+            >
+              {char === " " ? "\u00A0" : char}
+            </span>
+          ))}
+        <span
+          className="inline-block w-[2px] h-full bg-[#63f2a8] animate-pulse ml-[1px]"
+          aria-hidden="true"
+        />
+      </span>
     </div>
   );
 });
@@ -1914,12 +1941,12 @@ export default function TutorPage() {
 .cm-home-orb{animation:cm-home-breathe 9s ease-in-out infinite alternate}
 @keyframes cm-home-breathe{to{transform:translateY(-14px)}}
 @media (prefers-reduced-motion: reduce){.cm-home-orb{animation:none}}
-.tutor-stage.tutor-home-scope .tutor-composer-surface{border-radius:28px !important;background:rgba(22,22,24,.82) !important;border:1px solid rgba(255,255,255,.09) !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:18px 14px 14px !important;min-height:0 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 30px 70px -20px #000}
-.tutor-stage.tutor-home-scope .tutor-composer-surface:focus-within{border-color:rgba(255,255,255,.24) !important}
+.tutor-stage.tutor-home-scope .tutor-composer-surface{border-radius:28px !important;background:rgba(10,10,11,0.9) !important;border:1px solid rgba(255,255,255,.12) !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:18px 14px 14px !important;min-height:0 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 30px 70px -20px #000}
+.tutor-stage.tutor-home-scope .tutor-composer-surface:focus-within{border-color:rgba(255,255,255,.28) !important}
 .tutor-stage.tutor-home-scope .tutor-composer-surface button[aria-label="Send"]{width:38px;height:38px;background:#f2f2f3 !important;color:#0a0a0b !important;border:0 !important}
 .tutor-stage.tutor-home-scope .tutor-composer-surface button[aria-label="Send"]:disabled{background:#29292c !important;color:#93939a !important}
 .tutor-stage.tutor-home-scope .tutor-composer-surface button[aria-label="Open composer to send a message"]{width:38px;height:38px;background:#29292c !important;color:#93939a !important;border:0 !important}
-.tutor-home-scope .tutor-home-acts>button{background:rgba(22,22,24,.82);border:1px solid rgba(255,255,255,.09);border-radius:18px !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tutor-home-scope .tutor-home-acts>button{background:rgba(10,10,11,0.85);border:1px solid rgba(255,255,255,.12);border-radius:18px !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .tutor-home-scope .tutor-home-acts>button svg{stroke:#d6d6da}
 .tutor-home-scope button:focus-visible{outline:2px solid #63f2a8;outline-offset:2px}
       `}</style>
@@ -1979,7 +2006,7 @@ export default function TutorPage() {
         ) : !hasMessages ? (
           /* Welcome Screen */
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex flex-col items-center min-h-0 w-full cm-reveal">
-            <div className="ml-1.5 mb-[22px] w-full max-w-[680px] mx-auto overflow-hidden text-left">
+            <div className="px-4 sm:px-0 ml-1.5 sm:ml-0 mb-[22px] w-full max-w-[640px] overflow-hidden text-left">
               <div
                 className="text-[clamp(32px,5vw,46px)] font-medium tracking-[-0.035em] text-[#eef4f0]"
                 style={{ lineHeight: 1.12, textShadow: "0 2px 24px #000" }}
@@ -2057,7 +2084,7 @@ export default function TutorPage() {
             ref={composerSurfaceRef}
             onClick={() => { if (composerCollapsed) expandComposer(); }}
             onBlur={() => { /* Keep the expanded composer stable after the first click. */ }}
-          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[24px] bg-[#141416]
+          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[24px] bg-[#0a0a0b]
               border border-white/[0.08] shadow-xl flex flex-col gap-1.5
               focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
               ${composerCollapsed ? "tutor-composer-collapsed" : "tutor-composer-open"}`}
