@@ -264,14 +264,22 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
           cache,
         }),
         wantsImages
-          ? imageSearch.search({
-              query: imageQuery,
-              count: imageCount,
-              abortSignal: request.abortSignal,
-              requiredGroups: imagePermission.entityGroups,
-              visualKind: imagePermission.visualKind,
-              effort: request.effort,
-            })
+          ? // Images are decorative: never let slow image providers delay the
+            // first text token. Race the search against a short budget; the
+            // underlying search keeps running harmlessly in the background.
+            Promise.race([
+              imageSearch.search({
+                query: imageQuery,
+                count: imageCount,
+                abortSignal: request.abortSignal,
+                requiredGroups: imagePermission.entityGroups,
+                visualKind: imagePermission.visualKind,
+                effort: request.effort,
+              }),
+              new Promise<SISMImageBundle>((resolve) =>
+                setTimeout(() => resolve({ images: [], degraded: "images_unavailable" }), 2500)
+              ),
+            ])
           : Promise.resolve<SISMImageBundle>({ images: [] }),
       ]);
 

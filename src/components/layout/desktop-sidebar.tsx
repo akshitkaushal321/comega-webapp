@@ -4,20 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Bookmark,
-  CalendarDays,
-  CircleCheck,
-  Layers3,
-  LayoutGrid,
-  Settings,
-  LogOut,
-  LogIn,
   ExternalLink,
   Plus,
-  BookOpen,
   Trash2,
   AlertTriangle,
-  Pencil,
   Check,
   X,
   ChevronDown,
@@ -25,6 +15,17 @@ import {
   PanelLeftOpen,
   type LucideIcon,
 } from "lucide-react";
+import {
+  PikaBadgeCheck,
+  PikaBookMarked,
+  PikaCalendarClock,
+  PikaGalleryVerticalEnd,
+  PikaLayoutGrid,
+  PikaLogIn,
+  PikaLogOut,
+  PikaSettings,
+  PikaSquarePen,
+} from "@/components/ui/pika-icons";
 import { ComegaIcon, ComegaLogo } from "@/components/ui/comega-icons";
 import { getStoredSubjects } from "@/lib/subject-store";
 import { resolveSubjectColor } from "@/lib/ui/subject-color";
@@ -47,12 +48,12 @@ interface DesktopSidebarProps {
 
 const NAV_ITEMS = [
   { label: "AI Tutor", href: "/tutor", icon: ComegaIcon },
-  { label: "Study Library", href: "/library", icon: Bookmark },
-  { label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
-  { label: "Skill Assessment", href: "/assessment", icon: CircleCheck },
-  { label: "Planner", href: "/planner", icon: CalendarDays },
-  { label: "AI Flashcards", href: "/flashcards", icon: Layers3 },
-  { label: "Settings", href: "/settings", icon: Settings },
+  { label: "Study Library", href: "/library", icon: PikaBookMarked },
+  { label: "Dashboard", href: "/dashboard", icon: PikaLayoutGrid },
+  { label: "Skill Assessment", href: "/assessment", icon: PikaBadgeCheck },
+  { label: "Planner", href: "/planner", icon: PikaCalendarClock },
+  { label: "AI Flashcards", href: "/flashcards", icon: PikaGalleryVerticalEnd },
+  { label: "Settings", href: "/settings", icon: PikaSettings },
 ];
 
 export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: DesktopSidebarProps) {
@@ -151,7 +152,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
 
   return (
     <aside
-      className={`desktop-sidebar hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col overflow-hidden border-r border-white/\[0.08\] bg-[#050505] transition-[width] duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`desktop-sidebar hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col overflow-hidden border-r border-white/\[0.08\] bg-[rgba(13,13,15,0.82)] backdrop-blur-xl transition-[width] duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isCollapsed ? "w-[68px]" : "w-[264px]"
       }`}
     >
@@ -217,7 +218,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               title="New Chat"
               className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-[12px] text-white transition-colors hover:bg-white/[0.06]"
             >
-              <Pencil className="h-[18px] w-[18px]" strokeWidth={1.6} />
+              <PikaSquarePen className="h-[18px] w-[18px]" strokeWidth={1.6} />
             </button>
           ) : (
             <button
@@ -225,7 +226,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               onClick={handleNewChat}
               className="mb-5 flex h-11 w-full items-center gap-3 rounded-[14px] border border-white/[0.08] bg-[#161618] px-4 text-[15px] font-medium text-white transition-colors hover:bg-[#1e1e21] active:scale-[0.99]"
             >
-              <Pencil className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
+              <PikaSquarePen className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
               New chat
             </button>
           )}
@@ -236,7 +237,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
           )}
           <nav className="space-y-1" aria-label="Main navigation">
             {NAV_ITEMS.map((item) => {
-              const Icon = item.icon as LucideIcon;
+              const Icon = item.icon as unknown as LucideIcon;
               const isActive =
                 pathname === item.href ||
                 (item.href !== "/dashboard" && pathname.startsWith(item.href + "/"));
@@ -293,7 +294,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                     href={`/library/${subject.id}`}
                     className="flex items-center gap-3.5 rounded-[12px] px-3.5 py-2.5 text-[14px] text-[#ededf0] transition-colors hover:bg-white/[0.04] hover:text-white"
                   >
-                    <BookOpen
+                    <PikaBookMarked
                       className="h-[18px] w-[18px] shrink-0"
                       strokeWidth={1.6}
                       style={{ color: resolveSubjectColor(subject.id, subject.title, subject.color) }}
@@ -390,7 +391,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                                 title="Rename chat"
                                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[#71717A] opacity-0 transition-opacity hover:bg-[#1A1A1A] hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
                               >
-                                <Pencil className="h-3.5 w-3.5" />
+                                <PikaSquarePen className="h-3.5 w-3.5" strokeWidth={1.6} />
                               </button>
                               <button
                                 type="button"
@@ -424,7 +425,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               title="Settings"
               className="flex h-10 w-10 items-center justify-center rounded-[10px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
             >
-              <Settings className="h-5 w-5" strokeWidth={1.6} />
+              <PikaSettings className="h-5 w-5" strokeWidth={1.6} />
             </Link>
             <Link
               href="/settings"
@@ -451,7 +452,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   {user ? user.email : "Guest mode"}
                 </span>
               </span>
-              <Settings className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+              <PikaSettings className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
             </Link>
 
             {user ? (
@@ -460,7 +461,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 onClick={() => void signOut()}
                 className="flex w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-[14px] font-normal text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
               >
-                <LogOut className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+                <PikaLogOut className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
                 Sign out
               </button>
             ) : (
@@ -469,7 +470,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 onClick={() => router.push("/login")}
                 className="flex w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-[14px] font-normal text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
               >
-                <LogIn className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+                <PikaLogIn className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
                 Sign in / Create account
               </button>
             )}

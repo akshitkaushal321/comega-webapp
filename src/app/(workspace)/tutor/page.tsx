@@ -866,6 +866,7 @@ export default function TutorPage() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [effortMenuOpen, setEffortMenuOpen] = useState(false);
   const [activeModelId, setActiveModelId] = useState<string>(MODEL_OPTIONS[0].id);
   const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>("medium");
   // Backend-driven research activity stage, surfaced over the tutor SSE stream.
@@ -2234,6 +2235,7 @@ export default function TutorPage() {
                     onToggle={() => {
                       setSubjectMenuOpen((open) => !open);
                       setModelMenuOpen(false);
+                      setEffortMenuOpen(false);
                     }}
                     menuLabel="Select subject context"
                     menuWidthClassName="min-w-[200px] max-w-[260px]"
@@ -2289,17 +2291,17 @@ export default function TutorPage() {
                   </ComposerMenuButton>
                 )}
 
-                {/* Model + reasoning share one compact trigger; both menus stay
-                    available inside it. */}
+                {/* Model and reasoning are separate pills, each with its own menu. */}
                 <ComposerMenuButton
-                  label={`${activeModelLabel} · ${reasoningLabel}`}
+                  label={activeModelLabel}
                   icon={<span className="h-1.5 w-1.5 rounded-full bg-[#579BFF]" aria-hidden="true" />}
                   open={modelMenuOpen}
                   onToggle={() => {
                     setModelMenuOpen((open) => !open);
+                    setEffortMenuOpen(false);
                     setSubjectMenuOpen(false);
                   }}
-                  menuLabel="Select model and reasoning"
+                  menuLabel="Select model"
                   menuWidthClassName="min-w-[190px]"
                 >
                   <ComposerMenuHeading>Model</ComposerMenuHeading>
@@ -2317,7 +2319,19 @@ export default function TutorPage() {
                   <div className="px-2.5 pb-1 pt-2 text-[10.5px] leading-snug text-[#71717A]">
                     More models coming soon
                   </div>
-                  <div className="h-px bg-white/[0.06] mx-2" />
+                </ComposerMenuButton>
+
+                <ComposerMenuButton
+                  label={reasoningLabel}
+                  open={effortMenuOpen}
+                  onToggle={() => {
+                    setEffortMenuOpen((open) => !open);
+                    setModelMenuOpen(false);
+                    setSubjectMenuOpen(false);
+                  }}
+                  menuLabel="Select reasoning effort"
+                  menuWidthClassName="min-w-[150px]"
+                >
                   <ComposerMenuHeading>Reasoning</ComposerMenuHeading>
                   {REASONING_OPTIONS.map((option) => (
                     <ComposerMenuItem
@@ -2326,7 +2340,7 @@ export default function TutorPage() {
                       active={option.id === reasoningLevel}
                       onSelect={() => {
                         setReasoningLevel(option.id);
-                        setModelMenuOpen(false);
+                        setEffortMenuOpen(false);
                       }}
                     />
                   ))}
@@ -2426,16 +2440,11 @@ export default function TutorPage() {
             </>
             )}
           </div>
-          {!hasMessages && !isLoadingHistory && (
-            <p className="my-3 text-center text-[12px] leading-none text-[#93939a]">
-              Comega is AI and can make mistakes.
-            </p>
-          )}
         </div>
 
         {/* Action cards below the composer (welcome state only) */}
         {!isLoadingHistory && !hasMessages && (
-          <div style={{ "--i": 3 } as React.CSSProperties} className="cm-reveal z-20 mx-auto w-full max-w-[680px] px-1 mt-2.5">
+          <div style={{ "--i": 3 } as React.CSSProperties} className="cm-reveal z-20 mx-auto w-full max-w-[680px] px-1 mt-1.5">
             <div className="tutor-home-acts grid grid-cols-2 gap-[10px] min-[601px]:grid-cols-4">
               <ActionCard
                 icon={<SummaryIcon />}

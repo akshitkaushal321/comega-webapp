@@ -32,6 +32,12 @@ export interface KnowledgeSystemDeps {
   initialSources?: ExternalSource[];
   /** Optional pre-fetched external queries (e.g. from tutor route preflight). */
   initialQueries?: string[];
+  /**
+   * True when the route preflight already ran web research and timed out.
+   * Knowledge then skips its own duplicate search instead of making the
+   * user wait through a second full provider budget before generation.
+   */
+  initialSearchAttempted?: boolean;
 }
 
 const MIN_LOCAL_EVIDENCE_SCORE = 0.015;
@@ -449,6 +455,7 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       const shouldRunWeb =
         analysis.requestKind === "research" &&
         bundle.sources.length === 0 &&
+        !deps.initialSearchAttempted &&
         (allowWeb || (correctiveFallbackNeeded && allowWeb));
 
       if (shouldRunWeb) {
@@ -543,7 +550,7 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
         }
 
         // 4b. Targeted web retry for missing entities or primary-source verification
-        if (allowWeb && (sufficiency.missingEntities.length > 0 || sufficiency.lowTierOnly)) {
+        if (allowWeb && !deps.initialSearchAttempted && (sufficiency.missingEntities.length > 0 || sufficiency.lowTierOnly)) {
           retried = true;
           const year = String(new Date().getUTCFullYear());
           const retryQueries =

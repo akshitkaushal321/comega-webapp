@@ -349,7 +349,8 @@ export async function POST(req: Request) {
   // token; they run in parallel, so the preflight costs one cap, not two. On
   // timeout the answer streams without web sources and the underlying search
   // keeps running harmlessly in the background.
-  const RESEARCH_WAIT_CAP_MS = effortLevel === "high" ? 20_000 : 12_000;
+  const RESEARCH_WAIT_CAP_MS = effortLevel === "high" ? 14_000 : 9_000;
+  let researchTimedOut = false;
   const [, research] = await Promise.all([
     Promise.race([
       cpiePromise,
@@ -365,6 +366,7 @@ export async function POST(req: Request) {
       ),
     ]).then(({ research: r, timedOut }) => {
       if (timedOut) {
+        researchTimedOut = true;
         console.info("[tutor-research]", JSON.stringify({ requestId: timingId, phase: "research_timeout", capMs: RESEARCH_WAIT_CAP_MS }));
       }
       return r;
@@ -517,6 +519,9 @@ ${generationEffort.promptGuidance}`;
     const sismKnowledge = createKnowledgeSystem({
       initialSources: sources,
       initialQueries: preflightQueries,
+      // The route preflight already spent its full wait budget; a second
+      // identical search inside SISM would only delay the first token.
+      initialSearchAttempted: researchTimedOut,
     });
     const sismRequest: SISMRequest = {
       requestId: timingId,

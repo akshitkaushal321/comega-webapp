@@ -4,21 +4,22 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Bookmark,
-  CalendarDays,
-  CircleCheck,
-  Layers3,
-  LayoutGrid,
   X,
   Sparkles,
-  BookOpen,
-  Pencil,
   Plus,
-  Settings,
-  LogIn,
-  LogOut,
   type LucideIcon,
 } from "lucide-react";
+import {
+  PikaBadgeCheck,
+  PikaBookMarked,
+  PikaCalendarClock,
+  PikaGalleryVerticalEnd,
+  PikaLayoutGrid,
+  PikaLogIn,
+  PikaLogOut,
+  PikaSettings,
+  PikaSquarePen,
+} from "@/components/ui/pika-icons";
 import { ComegaIcon, ComegaLogo } from "@/components/ui/comega-icons";
 import { getStoredSubjects } from "@/lib/subject-store";
 import { Subject } from "@/types";
@@ -106,7 +107,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
 
       {/* Drawer Panel with smooth horizontal translateX sliding transition */}
       <div
-        className={`relative w-80 max-w-[85vw] h-full bg-[#050505] border-r border-white/[0.08] flex flex-col justify-between z-10 shadow-2xl transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform motion-reduce:transition-none ${
+        className={`relative w-80 max-w-[85vw] h-full bg-[rgba(13,13,15,0.85)] backdrop-blur-xl border-r border-white/[0.08] flex flex-col justify-between z-10 shadow-2xl transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform motion-reduce:transition-none ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -132,7 +133,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
             }}
             className="flex h-11 w-full items-center gap-3 rounded-[14px] border border-white/[0.08] bg-[#161618] px-4 text-[15px] font-medium text-white transition-colors hover:bg-[#1e1e21] active:scale-[0.99]"
           >
-            <Pencil className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
+            <PikaSquarePen className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
             New chat
           </button>
 
@@ -144,14 +145,14 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
 
             {[
               { label: "AI Tutor", href: "/tutor", icon: ComegaIcon },
-              { label: "Study Library", href: "/library", icon: Bookmark },
-              { label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
-              { label: "Skill Assessment", href: "/assessment", icon: CircleCheck },
-              { label: "Planner", href: "/planner", icon: CalendarDays },
-              { label: "AI Flashcards", href: "/flashcards", icon: Layers3 },
-              { label: "Settings", href: "/settings", icon: Settings },
+              { label: "Study Library", href: "/library", icon: PikaBookMarked },
+              { label: "Dashboard", href: "/dashboard", icon: PikaLayoutGrid },
+              { label: "Skill Assessment", href: "/assessment", icon: PikaBadgeCheck },
+              { label: "Planner", href: "/planner", icon: PikaCalendarClock },
+              { label: "AI Flashcards", href: "/flashcards", icon: PikaGalleryVerticalEnd },
+              { label: "Settings", href: "/settings", icon: PikaSettings },
             ].map((item) => {
-              const Icon = item.icon as LucideIcon;
+              const Icon = item.icon as unknown as LucideIcon;
               const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
 
               return (
@@ -202,7 +203,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                     onClick={onClose}
                     className="group relative flex items-center gap-3.5 px-3 py-2.5 rounded-[12px] text-[14px] font-normal text-[#ededf0] hover:bg-white/[0.04] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
                   >
-                    <BookOpen className="relative z-10 h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
+                    <PikaBookMarked className="relative z-10 h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
                     <span className="relative z-10 truncate">{sub.title}</span>
                   </Link>
                 ))
@@ -242,7 +243,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                 {user ? user.email || "Signed in" : "Guest mode"}
               </p>
             </div>
-            <Settings className="relative z-10 h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+            <PikaSettings className="relative z-10 h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
           </Link>
 
           {user ? (
@@ -254,7 +255,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               }}
               className="w-full py-2.5 px-3.5 rounded-[12px] hover:bg-white/[0.04] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors"
             >
-              <LogOut className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+              <PikaLogOut className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
               Sign out
             </button>
           ) : (
@@ -263,7 +264,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               onClick={onClose}
               className="w-full py-2.5 px-3.5 rounded-[12px] hover:bg-white/[0.04] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors"
             >
-              <LogIn className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+              <PikaLogIn className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
               Sign in / Create account
             </Link>
           )}
