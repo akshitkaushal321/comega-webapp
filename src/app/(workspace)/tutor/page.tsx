@@ -39,7 +39,6 @@ import { ResourcePreviewModal } from "@/components/tutor/resource-preview-modal"
 import { SaveToLibraryModal, SaveTargetResource } from "@/components/tutor/save-to-library-modal";
 import { CameraCaptureModal } from "@/components/tutor/camera-capture-modal";
 import { VoiceModeOverlay } from "@/components/tutor/voice-mode-overlay";
-import { HomeGlobe } from "@/components/tutor/home-globe";
 import { isResourceSaved } from "@/lib/library-service";
 import { recordIntelligenceEvent } from "@/lib/intelligence-sharing";
 import { isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
@@ -485,8 +484,8 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
         title={title}
         className={`inline-flex items-center whitespace-nowrap transition-colors duration-200 ${
           roomy
-            ? "gap-1.5 h-[38px] rounded-full border border-white/[0.09] bg-white/[0.04] px-3 text-[13px] font-medium leading-none hover:bg-white/[0.08]"
-            : "gap-1.5 h-[38px] rounded-full border border-white/10 bg-white/[0.04] px-2.5 text-[13px] font-medium text-[#eef4f0] hover:bg-white/[0.08]"
+            ? "gap-1.5 h-[38px] rounded-full border border-white/[0.09] bg-[var(--card-bg)] px-3 text-[13px] font-medium leading-none hover:bg-[var(--card-bg)]"
+            : "gap-1.5 h-[38px] rounded-full border border-white/10 bg-[var(--card-bg)] px-2.5 text-[13px] font-medium text-[#eef4f0] hover:bg-[var(--card-bg)]"
         } ${
           tone === "chatOnly"
             ? "text-[#579BFF] hover:text-[#8DBBFF]"
@@ -512,7 +511,7 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
           <div
             role="menu"
             aria-label={menuLabel}
-            className={`absolute bottom-[calc(100%+10px)] left-0 z-50 max-w-[calc(100vw-32px)] overflow-x-auto rounded-[10px] border border-white/[0.1] bg-[#0a0a0b] p-1 shadow-xl shadow-black/40 animate-fade-in origin-bottom-left ${menuWidthClassName}`}
+            className={`absolute bottom-[calc(100%+10px)] left-0 z-50 max-w-[calc(100vw-32px)] overflow-x-auto rounded-[10px] border border-white/[0.1] bg-[var(--card-bg)] p-1 shadow-xl shadow-black/40 animate-fade-in origin-bottom-left ${menuWidthClassName}`}
           >
             {children}
           </div>
@@ -646,7 +645,7 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
 
         if (next === fullText.length) {
           setIsDeleting(true);
-          timer = setTimeout(step, 1200);
+          timer = setTimeout(step, 900);
           return;
         }
         timer = setTimeout(step, 35);
@@ -658,10 +657,10 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
         if (next === 0) {
           setIsDeleting(false);
           setCycleCount((c) => c + 1);
-          timer = setTimeout(step, 800);
+          timer = setTimeout(step, 400);
           return;
         }
-        timer = setTimeout(step, 18);
+        timer = setTimeout(step, 20);
       }
     };
 
@@ -733,7 +732,7 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="w-[38px] h-[38px] shrink-0 flex items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.03] text-white transition-colors hover:bg-white/[0.07]"
+          className="w-[38px] h-[38px] shrink-0 flex items-center justify-center rounded-full border border-white/[0.14] bg-[var(--card-bg)] text-white transition-colors hover:bg-[var(--card-bg)]"
           aria-label="Attach file or photo"
         >
           <Plus className="w-[18px] h-[18px] stroke-[1.8]" />
@@ -741,7 +740,7 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 text-[13px] font-medium text-[#eef4f0] transition-colors hover:bg-white/[0.08]"
+          className="inline-flex h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-[var(--card-bg)] px-2.5 text-[13px] font-medium text-[#eef4f0] transition-colors hover:bg-[var(--card-bg)]"
           title="Model and reasoning settings appear when the composer opens"
         >
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#579BFF]" aria-hidden="true" />
@@ -751,7 +750,7 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="inline-flex h-[38px] shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/[0.04] px-2.5 text-[13px] font-medium text-[#eef4f0] transition-colors hover:bg-white/[0.08]"
+          className="inline-flex h-[38px] shrink-0 items-center gap-1 rounded-full border border-white/10 bg-[var(--card-bg)] px-2.5 text-[13px] font-medium text-[#eef4f0] transition-colors hover:bg-[var(--card-bg)]"
           title="Reasoning effort — adjustable when the composer opens"
         >
           <span className="max-w-[40px] truncate sm:max-w-[100px]">{effortLabel}</span>
@@ -761,7 +760,7 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="w-[38px] h-[38px] shrink-0 flex items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white transition-colors hover:bg-white/[0.08]"
+          className="w-[38px] h-[38px] shrink-0 flex items-center justify-center rounded-full border border-white/10 bg-[var(--card-bg)] text-white transition-colors hover:bg-[var(--card-bg)]"
           aria-label="Voice input"
           title="Voice input (Hindi, English, Hinglish)"
         >
@@ -2007,7 +2006,6 @@ export default function TutorPage() {
         ) : !hasMessages ? (
           /* Welcome Screen */
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex flex-col items-center min-h-0 w-full cm-reveal">
-            <HomeGlobe />
             <div className="px-4 sm:px-0 ml-1.5 sm:ml-0 mb-[22px] w-full max-w-[640px] overflow-hidden text-left">
               <div
                 className="text-[clamp(32px,5vw,46px)] font-medium tracking-[-0.035em] text-[#eef4f0]"
@@ -2058,7 +2056,7 @@ export default function TutorPage() {
               ))}
 
               {isTyping && messages[messages.length - 1]?.role === "user" && (
-                <div className="flex items-center gap-2.5 p-3 rounded-[10px] bg-white/[0.03] border border-white/[0.07] text-[13px] text-[#9CA3AF] w-fit animate-fade-in shadow-sm">
+                <div className="flex items-center gap-2.5 p-3 rounded-[10px] bg-[var(--card-bg)] border border-white/[0.07] text-[13px] text-[#9CA3AF] w-fit animate-fade-in shadow-sm">
                   <div className="cm-typing"><span /><span /><span /></div>
                   <span className="leading-none font-normal">Comega is finding answers in your notes...</span>
                 </div>
@@ -2101,7 +2099,7 @@ export default function TutorPage() {
                 {attachments.map((att) => (
                   <div
                     key={att.id}
-                    className="relative flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-[8px] bg-white/[0.06] border border-white/[0.1] max-w-[180px] group animate-fade-in"
+                    className="relative flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-[8px] bg-[var(--card-bg)] border border-white/[0.1] max-w-[180px] group animate-fade-in"
                   >
                     {att.isImage ? (
                       <img
@@ -2159,10 +2157,10 @@ export default function TutorPage() {
                   type="button"
                   onClick={() => setAttachMenuOpen((v) => !v)}
                   disabled={attachments.length >= 5}
-                  className={`w-[38px] h-[38px] flex items-center justify-center rounded-full border border-white/[0.14] bg-white/[0.03] transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`w-[38px] h-[38px] flex items-center justify-center rounded-full border border-white/[0.14] bg-[var(--card-bg)] transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
                     attachMenuOpen
-                      ? "text-white rotate-45 bg-white/[0.06]"
-                      : "text-white hover:text-white hover:bg-white/[0.06]"
+                      ? "text-white rotate-45 bg-[var(--card-bg)]"
+                      : "text-white hover:text-white hover:bg-[var(--card-bg)]"
                   }`}
                   aria-label="Attach file or photo"
                   aria-expanded={attachMenuOpen}
@@ -2178,7 +2176,7 @@ export default function TutorPage() {
                       onClick={() => setAttachMenuOpen(false)}
                       aria-hidden="true"
                     />
-                    <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 w-[172px] max-w-[calc(100vw-32px)] rounded-[10px] bg-[#0a0a0b] border border-white/[0.1] shadow-xl shadow-black/40 overflow-hidden animate-fade-in origin-bottom-left">
+                    <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 w-[172px] max-w-[calc(100vw-32px)] rounded-[10px] bg-[#242424] border border-white/[0.1] shadow-xl shadow-black/40 overflow-hidden animate-fade-in origin-bottom-left">
                       <button
                         type="button"
                         onClick={() => {
@@ -2198,7 +2196,7 @@ export default function TutorPage() {
                           setAttachMenuOpen(false);
                           fileInputRef.current?.click();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#E5E5E5] hover:bg-white/[0.06] transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
                       >
                         <FileText className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
                         Upload files
@@ -2210,7 +2208,7 @@ export default function TutorPage() {
                           setAttachMenuOpen(false);
                           photoInputRef.current?.click();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#E5E5E5] hover:bg-white/[0.06] transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
                       >
                         <ImageIcon className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
                         Add photos

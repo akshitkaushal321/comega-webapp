@@ -45,7 +45,7 @@ export function SourceBar({ sources }: SourceBarProps) {
                 src={source.favicon}
                 alt=""
                 aria-hidden="true"
-                className="h-[14px] w-[14px] shrink-0 rounded-full border border-white/[0.08] bg-[#0a0a0b] object-contain p-[1px]"
+                className="h-[14px] w-[14px] shrink-0 rounded-full border border-white/[0.08] bg-[var(--card-surface)] object-contain p-[1px]"
                 onError={(event) => { event.currentTarget.style.visibility = "hidden"; }}
               />
             ) : (

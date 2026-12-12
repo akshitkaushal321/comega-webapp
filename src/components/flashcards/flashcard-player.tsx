@@ -136,7 +136,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
 
     return (
       <div className="mx-auto max-w-xl space-y-5 px-1 pt-4 text-center font-sans animate-gemini-in">
-        <div className="space-y-5 rounded-[18px] border border-white/[0.08] bg-[#0a0a0b] p-6 backdrop-blur-md shadow-xl sm:p-8">
+        <div className="space-y-5 rounded-[18px] border border-white/[0.08] bg-[var(--card-bg)] p-6 backdrop-blur-md shadow-xl sm:p-8">
           <div className="mx-auto grid h-14 w-14 place-items-center rounded-full border border-[#55C98A]/20 bg-[#55C98A]/10">
             <Award className="h-7 w-7 text-[#55C98A]" />
           </div>
@@ -148,7 +148,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
           </div>
           <div className="grid grid-cols-3 gap-2.5">
             {(["hard", "good", "easy"] as const).map((rating) => (
-              <div key={rating} className="rounded-[12px] border border-white/[0.06] bg-[#0a0a0b] p-3.5">
+              <div key={rating} className="rounded-[12px] border border-white/[0.06] bg-[var(--card-surface)] p-3.5">
                 <div className={`text-[10px] font-semibold uppercase tracking-wider ${rating === "hard" ? "text-[#E05252]" : rating === "good" ? "text-[#E8C65A]" : "text-[#55C98A]"}`}>
                   {RATING_HINTS[rating].label}
                 </div>
@@ -158,7 +158,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
               </div>
             ))}
           </div>
-          <div className="flex items-center justify-between gap-4 rounded-[12px] border border-white/[0.06] bg-[#0a0a0b] p-4 text-left">
+          <div className="flex items-center justify-between gap-4 rounded-[12px] border border-white/[0.06] bg-[var(--card-bg)] p-4 text-left">
             <div>
               <div className="text-[12px] text-[#A1A1AA]">Session mastery rate</div>
               <div className="mt-0.5 text-[12px] text-[#8E8E9E]">Recorded to your CPIE profile</div>
@@ -206,7 +206,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
           <ArrowLeft className="h-3.5 w-3.5" /> Exit
         </Link>
         <div className="flex items-center gap-2">
-          <span className="rounded-[7px] border border-white/[0.08] bg-[#0a0a0b] px-2.5 py-1 text-[12px] font-medium tabular-nums text-[#E5E5E5]">
+          <span className="rounded-[7px] border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[12px] font-medium tabular-nums text-[#E5E5E5]">
             Card {currentIdx + 1} of {total}
           </span>
           <button
@@ -214,7 +214,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
             onClick={handleShuffle}
             aria-label="Shuffle cards"
             title="Shuffle cards"
-            className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-[#0a0a0b] text-[#A1A1AA] transition-colors hover:bg-white/[0.09] hover:text-white"
+            className="grid h-8 w-8 place-items-center rounded-[8px] border border-white/[0.08] bg-white/[0.04] text-[#A1A1AA] transition-colors hover:bg-white/[0.09] hover:text-white"
           >
             <Shuffle className="h-3.5 w-3.5" />
           </button>
@@ -223,7 +223,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
 
       {/* ── Progress ── */}
       <div className="space-y-1.5">
-        <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/[0.08] bg-[#181818]">
+        <div className="h-1.5 w-full overflow-hidden rounded-full border border-white/[0.08] bg-[var(--card-surface)">
           <div
             className="h-full rounded-full bg-[#579BFF] transition-all duration-300"
             style={{ width: `${progress}%` }}
@@ -243,7 +243,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
         className="block min-h-[260px] w-full cursor-pointer rounded-[16px] text-left perspective-[1200px] transition-transform duration-200 active:scale-[0.995] sm:min-h-[300px]"
       >
         <span
-          className="relative block h-full min-h-[260px] w-full rounded-[16px] border border-white/[0.09] bg-[#242424]/85 shadow-xl shadow-black/30 transition-transform duration-500 sm:min-h-[300px]"
+          className="relative block h-full min-h-[260px] w-full rounded-[16px] border border-white/[0.09] bg-[var(--card-bg)] shadow-xl shadow-black/30 transition-transform duration-500 sm:min-h-[300px]"
           style={{
             transformStyle: "preserve-3d",
             transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
@@ -252,7 +252,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
         >
           {/* Front */}
           <span
-            className="absolute inset-0 flex flex-col rounded-[16px] bg-[#242424]/95 p-5 backdrop-blur-md sm:p-8"
+            className="absolute inset-0 flex flex-col rounded-[16px] bg-[var(--card-bg)] p-5 backdrop-blur-md sm:p-8"
             style={{ backfaceVisibility: "hidden" }}
           >
             <span className="flex items-start justify-between gap-3">
@@ -270,7 +270,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
 
           {/* Back */}
           <span
-            className="absolute inset-0 flex flex-col rounded-[16px] bg-[#222228]/95 p-5 backdrop-blur-md sm:p-8"
+            className="absolute inset-0 flex flex-col rounded-[16px] bg-[var(--card-bg)] p-5 backdrop-blur-md sm:p-8"
             style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
           >
             <span className="flex min-w-0 items-center justify-between gap-2">
@@ -286,7 +286,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
                 {card.back}
               </span>
               {card.explanation && (
-                <span className="block rounded-[10px] border border-white/[0.06] bg-[#0a0a0b] p-3 text-center text-[12px] leading-relaxed text-[#D1D5DB]">
+                <span className="block rounded-[10px] border border-white/[0.06] bg-[var(--card-surface)] p-3 text-center text-[12px] leading-relaxed text-[#D1D5DB]">
                   {card.explanation}
                 </span>
               )}
@@ -300,7 +300,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#8E8E9E]">
           <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
           Tap the card or press
-          <kbd className="rounded border border-white/[0.12] bg-[#0a0a0b] px-1.5 py-0.5 text-[10px] font-semibold text-white">Space</kbd>
+          <kbd className="rounded border border-white/[0.12] bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-semibold text-white">Space</kbd>
           to flip
         </div>
       )}
@@ -341,7 +341,7 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
             type="button"
             onClick={handlePrevious}
             disabled={currentIdx === 0}
-            className="inline-flex h-11 items-center justify-center gap-1 rounded-[10px] border border-white/[0.08] bg-[#0a0a0b] text-[12.5px] font-medium text-[#C4C4CA] transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-30"
+            className="inline-flex h-11 items-center justify-center gap-1 rounded-[10px] border border-white/[0.08] bg-white/[0.03] text-[12.5px] font-medium text-[#C4C4CA] transition-colors hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-30"
           >
             <ChevronLeft className="h-4 w-4" /> Previous
           </button>

@@ -330,7 +330,7 @@ export default function SubjectDetailPage({
       </Link>
 
       {/* ── 1. Subject Header ── */}
-      <div style={{ "--i": 1 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:border-white/[0.16] cm-card cm-reveal">
+      <div style={{ "--i": 1 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:border-white/[0.16] cm-card cm-reveal">
         <div>
           <div className="flex items-center gap-2">
             <span
@@ -338,7 +338,7 @@ export default function SubjectDetailPage({
               style={{ backgroundColor: subject.color || "#579BFF" }}
             />
             {subject.code && (
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded-[6px] bg-[#0a0a0b] border border-white/[0.08] text-[#A1A1AA]">
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-[6px] bg-[var(--card-bg)] border border-white/[0.08] text-[#A1A1AA]">
                 {subject.code}
               </span>
             )}
@@ -375,10 +375,10 @@ export default function SubjectDetailPage({
           handleFilesAdded(e.dataTransfer.files);
         }}
         onClick={() => fileInputRef.current?.click()}
-        className={`p-6 rounded-[var(--radius-card-outer)] bg-[#0a0a0b] backdrop-blur-md border border-dashed transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col items-center justify-center text-center cursor-pointer group ${
+        className={`p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-dashed transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col items-center justify-center text-center cursor-pointer group ${
           isDragging
             ? "bg-[#579BFF]/10 border-[#579BFF]/60 scale-[0.995]"
-            : "border-white/[0.12] hover:border-white/[0.25] hover:bg-[#1a1a1a] shadow-sm hover:shadow-md"
+            : "border-white/[0.12] hover:border-white/[0.25] hover:bg-[var(--card-bg)] shadow-sm hover:shadow-md"
         }`}
       >
         <input
@@ -421,7 +421,7 @@ export default function SubjectDetailPage({
             </h3>
           </div>
 
-          <div className="rounded-[var(--radius-card-outer)] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
+          <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
             {docs.length === 0 ? (
               <div className="p-8 text-center space-y-2 animate-fade-in">
                 <UploadCloud className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
@@ -443,12 +443,12 @@ export default function SubjectDetailPage({
                   <div
                     key={doc.id}
                     onClick={() => setPreviewDoc(doc)}
-                    className={`grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-4 sm:gap-y-0 sm:px-4.5 sm:py-3.5 hover:bg-white/[0.05] transition-colors cursor-pointer group ${
+                    className={`grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-4 sm:gap-y-0 sm:px-4.5 sm:py-3.5 hover:bg-[var(--card-bg)] transition-colors cursor-pointer group ${
                       isBeingDeleted ? "animate-row-delete" : "animate-filter-item"
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-white/[0.08] bg-[#0a0a0b] transition-transform duration-200 group-hover:scale-105">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-white/[0.08] bg-[var(--card-bg)] transition-transform duration-200 group-hover:scale-105">
                         {getFileIcon(doc.filename)}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -457,7 +457,7 @@ export default function SubjectDetailPage({
                             {doc.filename}
                           </p>
                           {doc.pageCount && doc.pageCount > 0 && (
-                            <span className="hidden sm:inline-block text-[10px] text-[#A1A1AA] px-1.5 py-0.5 rounded bg-[#0a0a0b] border border-white/[0.06]">
+                            <span className="hidden sm:inline-block text-[10px] text-[#A1A1AA] px-1.5 py-0.5 rounded bg-[var(--card-bg)] border border-white/[0.06]">
                               {doc.pageCount}p
                             </span>
                           )}
@@ -474,7 +474,7 @@ export default function SubjectDetailPage({
                           <span className="text-[11px] text-[#A1A1AA] tabular-nums">
                             {uploadState?.progress}%
                           </span>
-                          <div className="w-16 bg-[#0a0a0b] h-1 rounded-full overflow-hidden">
+                          <div className="w-16 bg-[var(--card-bg)] h-1 rounded-full overflow-hidden">
                             <div
                               className="bg-[#579BFF] h-full transition-all duration-150 cm-grow"
                               style={{ width: `${uploadState?.progress}%` }}
@@ -564,7 +564,7 @@ export default function SubjectDetailPage({
           </div>
 
           {notes.length === 0 ? (
-            <div className="app-empty-state bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] space-y-2.5 py-10 animate-fade-in">
+            <div className="app-empty-state bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] space-y-2.5 py-10 animate-fade-in">
               <BotMessageSquare className="w-7 h-7 text-[#71717A] mx-auto opacity-75 cm-float" />
               <p className="text-[14px] font-medium text-[#E5E5E5]">No notes saved for this subject yet</p>
               <p className="text-[12px] text-[#A1A1AA] max-w-sm mx-auto font-normal leading-relaxed">
@@ -572,7 +572,7 @@ export default function SubjectDetailPage({
               </p>
               <Link
                 href={`/tutor?subjectId=${encodeURIComponent(subject.id)}`}
-                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] bg-[#0a0a0b] hover:bg-white/[0.1] text-[#E5E5E5] text-[12px] font-medium border border-white/[0.08] transition-colors"
+                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] bg-[var(--card-bg)] hover:bg-[var(--card-bg)] text-[#E5E5E5] text-[12px] font-medium border border-white/[0.08] transition-colors"
               >
                 <BotMessageSquare className="w-3.5 h-3.5 text-[#579BFF]" />
                 Open AI Tutor for {subject.title}
@@ -588,7 +588,7 @@ export default function SubjectDetailPage({
                   <div
                     key={note.id}
                     onClick={() => setSelectedNote(note)}
-                    className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[#141414] shadow-sm cm-card cm-spot ${
+                    className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[var(--card-bg)] shadow-sm cm-card cm-spot ${
                       isBeingDeleted ? "animate-row-delete" : "animate-filter-item"
                     }`}
                   >

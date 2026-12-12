@@ -189,7 +189,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 href="/"
                 aria-label="Back to website"
                 title="Back to website"
-                className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
+                className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[#8e8e96] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
               >
                 <ExternalLink className="h-4 w-4" />
               </Link>
@@ -198,7 +198,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 onClick={onToggleCollapse}
                 aria-label="Close sidebar"
                 title="Close sidebar"
-                className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
+                className="w-8 h-8 rounded-[9px] flex items-center justify-center text-[#8e8e96] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
               >
                 <PanelLeftClose className="h-4 w-4 stroke-[2]" />
               </button>
@@ -224,7 +224,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
             <button
               type="button"
               onClick={handleNewChat}
-              className="mb-5 flex h-11 w-full items-center gap-3 rounded-[14px] border border-white/[0.08] bg-[#161618] px-4 text-[15px] font-medium text-white transition-colors hover:bg-[#1e1e21] active:scale-[0.99]"
+              className="mb-5 flex h-11 w-full items-center gap-3 rounded-[14px] border border-white/[0.08] bg-[var(--card-surface)] px-4 text-[15px] font-medium text-white transition-colors hover:bg-[var(--card-bg)] active:scale-[0.99]"
             >
               <PikaSquarePen className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
               New chat
@@ -253,8 +253,8 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                     isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3.5 px-3.5 py-2.5"
                   } ${
                     isActive
-                      ? "bg-[#232327] font-medium text-white"
-                      : "font-normal text-[#ededf0] hover:bg-white/[0.04] hover:text-white"
+                      ? "bg-[var(--card-surface)] font-medium text-white"
+                      : "font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white"
                   }`}
                 >
                   {item.href === "/tutor" ? (
@@ -280,7 +280,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               {subjects.length === 0 ? (
                 <Link
                   href="/library"
-                  className="flex items-center gap-3 rounded-[12px] px-3 py-2.5 text-[14px] text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
+                  className="flex items-center gap-3 rounded-[12px] px-3 py-2.5 text-[14px] text-[#c9c9ce] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
                 >
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
                     <Plus className="h-3 w-3" />
@@ -292,7 +292,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   <Link
                     key={subject.id}
                     href={`/library/${subject.id}`}
-                    className="flex items-center gap-3.5 rounded-[12px] px-3.5 py-2.5 text-[14px] text-[#ededf0] transition-colors hover:bg-white/[0.04] hover:text-white"
+                    className="flex items-center gap-3.5 rounded-[12px] px-3.5 py-2.5 text-[14px] text-[#ededf0] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
                   >
                     <PikaBookMarked
                       className="h-[18px] w-[18px] shrink-0"
@@ -341,7 +341,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                         <div
                           key={chat.id}
                           className={`group flex items-center gap-1.5 rounded-[10px] px-3.5 py-2.5 transition-colors ${
-                            isActive ? "bg-[#232327]" : "hover:bg-white/[0.04]"
+                            isActive ? "bg-[var(--card-surface)]" : "hover:bg-[var(--card-bg)]"
                           }`}
                         >
                           {isEditing ? (
@@ -355,7 +355,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                                   if (event.key === "Escape") setEditingId(null);
                                 }}
                                 aria-label="Chat title"
-                                className="min-w-0 flex-1 rounded-[6px] border border-white/10 bg-[#0F0F0F] px-2 py-1 text-[12px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
+                                className="min-w-0 flex-1 rounded-[6px] border border-white/10 bg-[var(--card-surface)] px-2 py-1 text-[12px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
                               />
                               <button
                                 type="button"
@@ -423,7 +423,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               href="/settings"
               aria-label="Settings"
               title="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-[10px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-[10px] text-[#8e8e96] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
             >
               <PikaSettings className="h-5 w-5" strokeWidth={1.6} />
             </Link>
@@ -431,7 +431,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               href="/settings"
               aria-label={displayName}
               title={displayName}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#2a2a2e] text-[12px] font-semibold text-white"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[12px] font-semibold text-white"
             >
               {displayName.charAt(0).toUpperCase()}
             </Link>
@@ -441,9 +441,9 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
             {/* Profile row */}
             <Link
               href="/settings"
-              className="flex items-center gap-3 rounded-[12px] px-3.5 py-2.5 transition-colors hover:bg-white/[0.04]"
+              className="flex items-center gap-3 rounded-[12px] px-3.5 py-2.5 transition-colors hover:bg-[var(--card-bg)]"
             >
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#2a2a2e] text-[13px] font-semibold text-white">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[13px] font-semibold text-white">
                 {displayName.charAt(0).toUpperCase()}
               </span>
               <span className="min-w-0 flex-1">
@@ -459,7 +459,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="flex w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-[14px] font-normal text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
+                className="flex w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-[14px] font-normal text-[#c9c9ce] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
               >
                 <PikaLogOut className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
                 Sign out
@@ -468,7 +468,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               <button
                 type="button"
                 onClick={() => router.push("/login")}
-                className="flex w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-[14px] font-normal text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
+                className="flex w-full items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-[14px] font-normal text-[#c9c9ce] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
               >
                 <PikaLogIn className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
                 Sign in / Create account
@@ -489,7 +489,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
           }}
         >
           <div
-            className="w-full max-w-sm rounded-[14px] bg-[#181818] border border-white/[0.12] p-4 shadow-2xl space-y-4"
+            className="w-full max-w-sm rounded-[14px] bg-[var(--card-bg)] border border-white/[0.12] p-4 shadow-2xl space-y-4"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center gap-3">

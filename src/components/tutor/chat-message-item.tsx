@@ -109,7 +109,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               setShowUserActions((value) => !value);
             }
           }}
-          className="cursor-pointer touch-manipulation p-3.5 sm:p-4 rounded-tl-[12px] rounded-tr-[12px] rounded-bl-[12px] rounded-br-[3px] text-[15px] sm:text-[16px] leading-[1.6] font-normal bg-[#0a0a0b] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
+          className="cursor-pointer touch-manipulation p-3.5 sm:p-4 rounded-tl-[12px] rounded-tr-[12px] rounded-bl-[12px] rounded-br-[3px] text-[15px] sm:text-[16px] leading-[1.6] font-normal bg-[var(--card-surface)] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
         >
           {msg.attachments && msg.attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached files">

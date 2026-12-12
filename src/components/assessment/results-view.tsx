@@ -63,7 +63,7 @@ export function ResultsView({
   return (
     <div className="space-y-6 font-sans max-w-2xl mx-auto animate-fade-in">
       {/* ── 1. Hero Score Banner ── */}
-      <div className="p-6 sm:p-7 rounded-[14px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] shadow-sm text-center space-y-3">
+      <div className="p-6 sm:p-7 rounded-[14px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] shadow-sm text-center space-y-3">
         <div
           className={`inline-flex items-center justify-center w-10 h-10 rounded-[10px] border mb-1 ${
             score >= 80
@@ -112,7 +112,7 @@ export function ResultsView({
       </div>
 
       {/* ── 2. Metacognitive Calibration Matrix ── */}
-      <div className="p-5 rounded-[14px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] space-y-3.5 shadow-sm">
+      <div className="p-5 rounded-[14px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] space-y-3.5 shadow-sm">
         <div className="flex items-center justify-between">
           <span className="text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
             Metacognitive Confidence Analysis
@@ -165,7 +165,7 @@ export function ResultsView({
 
       {/* ── 3. Topic-Wise Performance Breakdown ── */}
       {Object.keys(topicAccuracy).length > 0 && (
-        <div className="p-5 rounded-[14px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] space-y-3 shadow-sm">
+        <div className="p-5 rounded-[14px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] space-y-3 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
               Topic Performance
@@ -207,7 +207,7 @@ export function ResultsView({
 
       {/* ── 4. AI Diagnostic Guidance & Mistake Notebook Link ── */}
       {weakTopics.length > 0 && (
-        <div className="p-4 sm:p-5 rounded-[14px] bg-[#0a0a0b] backdrop-blur-md border border-white/[0.08] flex items-start justify-between gap-4 shadow-sm">
+        <div className="p-4 sm:p-5 rounded-[14px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] flex items-start justify-between gap-4 shadow-sm">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#E8C65A] uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5 text-[#E8C65A]" />
@@ -248,7 +248,7 @@ export function ResultsView({
             return (
               <div
                 key={q.id}
-                className="p-4 sm:p-5 rounded-[12px] bg-[#0a0a0b] border border-white/[0.07] space-y-3 shadow-sm"
+                className="p-4 sm:p-5 rounded-[12px] bg-[var(--card-bg)] border border-white/[0.07] space-y-3 shadow-sm"
               >
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3">

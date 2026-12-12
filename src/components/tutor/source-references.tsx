@@ -46,7 +46,7 @@ export function SourceReferences({ sources }: SourceReferencesProps) {
               initial={{ opacity: 0, scale: 0.7 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.18, delay: idx * 0.04 }}
-              className="h-[18px] w-[18px] rounded-full border border-[#171719] bg-[#0a0a0b] object-contain p-[2px]"
+              className="h-[18px] w-[18px] rounded-full border border-[#171719] bg-[var(--card-surface)] object-contain p-[2px]"
               whileHover={{ scale: 1.12 }}
               onError={(event) => { event.currentTarget.style.visibility = "hidden"; }}
             />

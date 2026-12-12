@@ -1,11 +1,9 @@
 /* Tailwind is imported once by styles.css (loaded before this file in the root layout). */
 @theme {
   --color-canvas: #050505;
-  --color-surface: #0a0a0b;
-  --color-surface-elevated: rgba(10, 10, 11, 0.85);
-  --color-surface-hover: #181818;
-  --color-card-bg: rgba(10, 10, 11, 0.85);
-  --color-card-border: rgba(255, 255, 255, 0.12);
+  --color-surface: #181818;
+  --color-surface-elevated: #242424;
+  --color-surface-hover: #282828;
   --color-sidebar: #171717;
   --color-border-subtle: rgba(255, 255, 255, 0.08);
   --color-border-hover: rgba(255, 255, 255, 0.18);
@@ -45,6 +43,10 @@
   --foreground: #e5e5e5;
   /* Set from Settings → Accent Color. Neutral/white is the default. */
   --comega-accent: #f4f4f5;
+  /* Unified card/surface background matching the composer & suggestion cards */
+  --card-bg: rgba(10, 10, 11, 0.85);
+  --card-border: rgba(255, 255, 255, 0.12);
+  --card-surface: #0a0a0b;
 }
 
 /* ── Settings: preference effects ───────────────────────────────────────── */

@@ -68,7 +68,7 @@ export function QuestionView({
       <div className="flex items-center justify-between pb-3 border-b border-white/[0.08] text-[12px]">
         {/* Timer */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[#141414] border border-white/[0.08] text-[#E5E5E5] tabular-nums font-medium">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-[var(--card-surface)] border border-white/[0.08] text-[#E5E5E5] tabular-nums font-medium">
             <Clock className="w-3.5 h-3.5 text-[#579BFF]" />
             <span>
               {timeRemaining !== null && timeRemaining !== undefined
@@ -128,7 +128,7 @@ export function QuestionView({
                   : hasFlag
                   ? "bg-[#E8C65A]/20 text-[#E8C65A] border border-[#E8C65A]/30"
                   : isAnswered
-                  ? "bg-[#282828] text-[#E5E5E5] border border-white/[0.14]"
+                  ? "bg-[var(--card-surface)] text-[#E5E5E5] border border-white/[0.14]"
                   : "bg-white/[0.03] text-[#71717A] border border-white/[0.06] hover:text-[#A1A1AA]"
               }`}
             >
@@ -148,7 +148,7 @@ export function QuestionView({
 
       {/* ── Paused Overlay ── */}
       {isPaused ? (
-        <div className="p-8 sm:p-12 rounded-[14px] bg-[#0a0a0b] border border-white/[0.1] text-center space-y-3">
+        <div className="p-8 sm:p-12 rounded-[14px] bg-[var(--card-bg)] border border-white/[0.1] text-center space-y-3">
           <div className="w-10 h-10 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center mx-auto text-[#E8C65A]">
             <Pause className="w-5 h-5 fill-current" />
           </div>
@@ -167,7 +167,7 @@ export function QuestionView({
         </div>
       ) : (
         /* ── Active Question Card ── */
-        <div className="p-5 sm:p-6 rounded-[14px] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm animate-fade-in">
+        <div className="p-5 sm:p-6 rounded-[14px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm animate-fade-in">
           {/* Topic & Difficulty Header */}
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold tracking-wider text-[#579BFF] uppercase">
@@ -196,15 +196,15 @@ export function QuestionView({
                   onClick={() => onSelectOption(idx)}
                   className={`w-full p-3.5 sm:p-4 rounded-[10px] border text-left text-[13px] sm:text-[14px] transition-all duration-200 flex items-start gap-3 ${
                     isChosen
-                      ? "bg-[#282828] border-white/30 text-white shadow-sm ring-1 ring-white/10"
-                      : "bg-[#181818]/80 border-white/[0.08] text-[#D1D5DB] hover:text-[#E5E5E5] hover:border-white/[0.18] hover:bg-[#202020]"
+                      ? "bg-[var(--card-surface)] border-white/30 text-white shadow-sm ring-1 ring-white/10"
+                      : "bg-[var(--card-bg)] border-white/[0.08] text-[#D1D5DB] hover:text-[#E5E5E5] hover:border-white/[0.18] hover:bg-[#202020]"
                   }`}
                 >
                   <span
                     className={`w-5 h-5 rounded-[6px] border flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5 transition-colors ${
                       isChosen
                         ? "bg-[#E5E5E5] text-[#121212] border-[#E5E5E5]"
-                        : "border-white/[0.1] bg-[#141414] text-[#A1A1AA]"
+                        : "border-white/[0.1] bg-[var(--card-surface)] text-[#A1A1AA]"
                     }`}
                   >
                     {String.fromCharCode(65 + idx)}
@@ -216,7 +216,7 @@ export function QuestionView({
           </div>
 
           {/* ── Confidence Selector (Metacognitive Calibration) ── */}
-          <div className="p-3 sm:p-3.5 rounded-[10px] bg-[#0a0a0b] border border-white/[0.06] space-y-2">
+          <div className="p-3 sm:p-3.5 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.06] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-medium text-[#A1A1AA] flex items-center gap-1.5">
                 <HelpCircle className="w-3.5 h-3.5 text-[#579BFF]" /> How confident are you in this answer?
