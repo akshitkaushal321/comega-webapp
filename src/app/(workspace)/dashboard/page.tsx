@@ -210,7 +210,7 @@ export default function DashboardPage() {
 
   return (
     <PageTransition>
-      <div className="app-page dashboard-page-layout font-sans">
+      <div className="app-page dashboard-page-layout workspace-jet-page font-sans">
         {/* ── 1. Welcome Banner ── */}
         <div style={{ "--i": 0 } as React.CSSProperties} className="order-1 col-span-12 relative overflow-hidden p-5 min-[1200px]:min-h-[120px] rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex items-center gap-4 flex-wrap transition-colors duration-200 hover:border-white/[0.16] cm-reveal">
           <div aria-hidden className="absolute inset-0 -z-10">

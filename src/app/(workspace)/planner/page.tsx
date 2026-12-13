@@ -404,7 +404,7 @@ export default function PlannerPage() {
   if (!mounted) {
     return (
       <PageTransition>
-        <div className="app-page font-sans">
+        <div className="app-page workspace-jet-page font-sans">
           <div className="h-12 rounded-[var(--radius-card-outer)] bg-white/[0.03] cm-skeleton" />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="h-28 rounded-[var(--radius-card-outer)] bg-white/[0.03] cm-skeleton" />
@@ -421,7 +421,7 @@ export default function PlannerPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans">
+      <div className="app-page workspace-jet-page font-sans">
         {/* Header */}
         <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header cm-reveal">
           <div>

@@ -153,7 +153,7 @@ export default function QuizExecutionPage() {
 
   if (!question || questions.length === 0) {
     return (
-      <div className="max-w-xl mx-auto space-y-5 pt-8 text-center font-sans">
+      <div className="workspace-jet-page max-w-xl mx-auto space-y-5 pt-8 text-center font-sans">
         <h2 className="text-[18px] font-semibold text-[#E5E5E5]">No questions found</h2>
         <p className="text-[13px] text-[#A1A1AA]">This assessment has no questions configured yet.</p>
         <Link href="/assessment" className="inline-flex items-center gap-1.5 text-[13px] text-[#579BFF] hover:underline">
@@ -164,7 +164,7 @@ export default function QuizExecutionPage() {
   }
 
   return (
-    <div className="max-w-xl mx-auto space-y-5 pt-1 animate-fade-in font-sans">
+    <div className="workspace-jet-page max-w-xl mx-auto space-y-5 pt-1 animate-fade-in font-sans">
       {/* Top Header */}
       <div style={{ "--i": 0 } as React.CSSProperties} className="flex items-center justify-between pb-3 border-b border-white/[0.08] cm-reveal">
         <Link

@@ -46,7 +46,7 @@ export default function FlashcardStudySessionPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans max-w-4xl pt-2">
+      <div className="app-page workspace-jet-page font-sans max-w-4xl pt-2">
         <FlashcardPlayer deck={deck} />
       </div>
     </PageTransition>

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { Subject, StudyDocument, StudyOutput } from "@/types";
 import { AddSubjectModal } from "@/components/library/add-subject-modal";
+import { ImportCuimsModal } from "@/components/library/import-cuims-modal";
 import { DocumentPreviewModal } from "@/components/library/document-preview-modal";
 import { NotePreviewModal } from "@/components/library/note-preview-modal";
 import { DeleteConfirmModal } from "@/components/library/delete-confirm-modal";
@@ -79,6 +80,7 @@ export default function LibraryPage() {
   const [activeTab, setActiveTab] = useState<"all" | "materials" | "outputs">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<StudyDocument | null>(null);
   const [selectedNote, setSelectedNote] = useState<StudyOutput | null>(null);
 
@@ -158,6 +160,12 @@ export default function LibraryPage() {
     },
     [user]
   );
+
+  const handleImported = useCallback(() => {
+    setSubjects(getStoredSubjects());
+    setDocuments(getStoredDocuments());
+    setOutputs(getStoredOutputs());
+  }, []);
 
   const filteredDocs = useMemo(() => {
     if (!searchQuery.trim()) return documents;
@@ -318,7 +326,7 @@ export default function LibraryPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans flex flex-col gap-6">
+      <div className="app-page workspace-jet-page font-sans flex flex-col gap-6">
         {/* ── 1. Clean Header ── */}
         <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header cm-reveal">
           <div>
@@ -349,6 +357,20 @@ export default function LibraryPage() {
               <Plus className="w-3.5 h-3.5 text-[#121212]" />
               Add Subject
             </button>
+
+            <button
+              onClick={() => setIsImportModalOpen(true)}
+              title="Import Subjects from CUIMS"
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 px-4 rounded-[10px] bg-white/[0.04] border border-white/[0.12] hover:bg-white/[0.08] hover:border-white/[0.2] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium transition-all duration-200 active:scale-95 cm-sheen"
+            >
+              <img
+                src="/cuims-logo.png"
+                alt=""
+                aria-hidden="true"
+                className="w-4 h-4 rounded-[4px] object-contain"
+              />
+              Import from CUIMS
+            </button>
           </div>
         </div>
 
@@ -376,13 +398,27 @@ export default function LibraryPage() {
               <p className="text-[13px] text-[#A1A1AA] max-w-[400px] mx-auto mb-6 font-normal leading-relaxed">
                 Create your first subject to start organizing your files, study notes, and quizzes.
               </p>
-              <button
-                onClick={() => setIsAddModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
-              >
-                <Plus className="w-3.5 h-3.5 text-[#121212]" />
-                Add Subject
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
+                >
+                  <Plus className="w-3.5 h-3.5 text-[#121212]" />
+                  Add Subject
+                </button>
+                <button
+                  onClick={() => setIsImportModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-white/[0.04] border border-white/[0.12] hover:bg-white/[0.08] hover:border-white/[0.2] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium transition-all duration-200 active:scale-95"
+                >
+                  <img
+                    src="/cuims-logo.png"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-4 h-4 rounded-[4px] object-contain"
+                  />
+                  Import from CUIMS
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -408,11 +444,18 @@ export default function LibraryPage() {
                           style={{ color: sub.color || "#579BFF" }}
                         />
 
-                        {sub.code && (
-                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-[6px] bg-white/[0.03] border border-white/[0.08] text-[#A1A1AA] transition-colors duration-200 group-hover:border-white/[0.14]">
-                            {sub.code}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {sub.semester && (
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-[6px] bg-[#579BFF]/10 border border-[#579BFF]/20 text-[#8FBEFF]">
+                              Sem {sub.semester}
+                            </span>
+                          )}
+                          {sub.code && (
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-[6px] bg-white/[0.03] border border-white/[0.08] text-[#A1A1AA] transition-colors duration-200 group-hover:border-white/[0.14]">
+                              {sub.code}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <h3 className="text-[14px] sm:text-[15px] font-medium text-[#E5E5E5] group-hover:text-white transition-colors duration-200 truncate">
@@ -428,6 +471,9 @@ export default function LibraryPage() {
                     <div className="relative z-10 flex items-center justify-between text-[12px] text-[#A1A1AA] mt-3.5 pt-2.5 border-t border-white/[0.06]">
                       <span>
                         {totalDocs} {totalDocs === 1 ? "file" : "files"}
+                        {sub.syllabus?.units?.length
+                          ? ` · ${sub.syllabus.units.length} unit${sub.syllabus.units.length === 1 ? "" : "s"}`
+                          : ""}
                       </span>
                       <div className="flex items-center gap-2">
                         <ArrowRight className="w-3.5 h-3.5 text-[#71717A] group-hover:text-white group-hover:translate-x-1 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]" />
@@ -724,6 +770,12 @@ export default function LibraryPage() {
           isOpen={isAddModalOpen}
           onClose={() => setIsAddModalOpen(false)}
           onSubjectCreated={handleSubjectCreated}
+        />
+
+        <ImportCuimsModal
+          isOpen={isImportModalOpen}
+          onClose={() => setIsImportModalOpen(false)}
+          onImported={handleImported}
         />
 
         {/* Document Preview Modal */}

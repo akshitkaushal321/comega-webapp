@@ -26,6 +26,8 @@ import {
 } from "@/lib/subject-store";
 import { getStoredOutputs, deleteStoredOutput } from "@/lib/starter-data";
 import { extractFileContent } from "@/lib/library/file-extractor";
+import { validateUploadSize } from "@/lib/documents/limits";
+import { toast } from "sonner";
 import { DocumentPreviewModal } from "@/components/library/document-preview-modal";
 import { NotePreviewModal } from "@/components/library/note-preview-modal";
 import { DeleteConfirmModal } from "@/components/library/delete-confirm-modal";
@@ -129,6 +131,11 @@ export default function SubjectDetailPage({
       const timestamp = new Date().toISOString();
 
       Array.from(fileList).forEach((file, idx) => {
+        const sizeCheck = validateUploadSize(file.size, file.name);
+        if (!sizeCheck.ok) {
+          toast.error(sizeCheck.error ?? "That file is too large to upload.");
+          return;
+        }
         const docId = `doc-${Date.now()}-${idx}`;
         const newDoc: StudyDocument = {
           id: docId,
@@ -319,7 +326,7 @@ export default function SubjectDetailPage({
   const showNotes = activeTab === "all" || activeTab === "notes";
 
   return (
-    <div className="space-y-6 pt-1 max-w-4xl mx-auto font-sans">
+    <div className="workspace-jet-page space-y-6 pt-1 max-w-4xl mx-auto font-sans">
       <Link
         href="/library"
         style={{ "--i": 0 } as React.CSSProperties}
@@ -342,6 +349,11 @@ export default function SubjectDetailPage({
                 {subject.code}
               </span>
             )}
+            {subject.semester && (
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-[6px] bg-[#579BFF]/10 border border-[#579BFF]/20 text-[#8FBEFF]">
+                Semester {subject.semester}
+              </span>
+            )}
           </div>
           <h1 className="text-[22px] sm:text-[24px] font-semibold tracking-[-0.02em] text-[#E5E5E5] mt-1.5 leading-tight">
             {subject.title}
@@ -361,6 +373,49 @@ export default function SubjectDetailPage({
           Study in Tutor
         </Link>
       </div>
+
+      {/* ── 2. Syllabus outline (imported or manual) ── */}
+      {subject.syllabus?.units?.length ? (
+        <div
+          style={{ "--i": 2 } as React.CSSProperties}
+          className="p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] shadow-sm cm-card cm-reveal"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[14px] sm:text-[15px] font-medium text-[#E5E5E5]">Syllabus</h2>
+            <span className="text-[11px] text-[#A1A1AA]">
+              {subject.syllabus.units.length} unit{subject.syllabus.units.length === 1 ? "" : "s"}
+              {subject.semester ? ` · Semester ${subject.semester}` : ""}
+            </span>
+          </div>
+
+          <div className="mt-3 space-y-3">
+            {subject.syllabus.units.map((unit) => (
+              <div key={unit.id} className="rounded-[10px] border border-white/[0.06] bg-white/[0.02] p-3">
+                <p className="text-[13px] font-medium text-[#E5E5E5]">{unit.title}</p>
+                {unit.topics.length > 0 && (
+                  <ul className="mt-2 space-y-1.5">
+                    {unit.topics.map((topic) => (
+                      <li key={topic.id}>
+                        <span className="text-[12px] text-[#C7CBD1]">{topic.title}</span>
+                        {topic.subtopics.length > 0 && (
+                          <ul className="mt-1 ml-3.5 space-y-1">
+                            {topic.subtopics.map((sub) => (
+                              <li key={sub.id} className="flex items-start gap-1.5">
+                                <span className="mt-1.5 w-1 h-1 rounded-full bg-[#525252] shrink-0" />
+                                <span className="text-[11.5px] text-[#A1A1AA]">{sub.title}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {/* ── 2. Upload Dropzone ── */}
       <div

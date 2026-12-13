@@ -239,7 +239,7 @@ export default function AssessmentLandingPage() {
 
   return (
     <PageTransition>
-      <div className="app-page assessment-page-layout font-sans">
+      <div className="app-page assessment-page-layout workspace-jet-page font-sans">
         {!ready ? (
           <div className="space-y-4" aria-busy="true">
             <div className="h-14 rounded-[14px] bg-white/[0.03] cm-skeleton" />

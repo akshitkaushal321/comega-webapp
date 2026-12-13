@@ -134,6 +134,15 @@ body {
   padding-inline: 24px;
 }
 .dashboard-page-layout .ui-card { padding: 20px; }
+/* Pure jet-black background across the six main workspace sections.
+   Scoped via :has(.workspace-jet-page) so other pages are unaffected;
+   the sidebar keeps its own surface colour. */
+html:has(.workspace-jet-page),
+body:has(.workspace-jet-page),
+.workspace-root:has(.workspace-jet-page),
+.workspace-root:has(.workspace-jet-page) .workspace-main {
+  background-color: #000;
+}
 /* Assessment 12-col layout: 24px below the header divider, sticky create card. */
 .assessment-page-layout .app-page-header { margin-bottom: 8px; }
 .assessment-page-layout .assess-qhead { margin: 14px 0; }

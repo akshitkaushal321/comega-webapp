@@ -150,7 +150,7 @@ export default function FlashcardsHubPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans">
+      <div className="app-page workspace-jet-page font-sans">
         {/* ── 1. Header ── */}
         <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header cm-reveal">
           <div>
