@@ -209,7 +209,7 @@ export default function DashboardPage() {
           {/* Dark core so the copy stays readable over the glow. */}
           <div aria-hidden className="dashboard-aurora-veil pointer-events-none absolute inset-0" />
           <div className="relative min-w-0 space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-2 py-px rounded-[8px] bg-[#55C98A]/10 border border-[#55C98A]/20 text-[#55C98A] text-[11px] font-medium transition-transform duration-200 hover:scale-[1.03] cursor-default cm-pop">
+            <div className="inline-flex items-center gap-1.5 px-2 py-px rounded-[8px] bg-[#1a1a1a] border border-[#55C98A]/20 text-[#55C98A] text-[11px] font-medium transition-transform duration-200 hover:scale-[1.03] cursor-default cm-pop">
               <Flame className="w-3 h-3 fill-[#55C98A] animate-streak-pop" />
               <span>{useTempDashboard ? `Test data · ${studyStreakDays}-day streak` : studyStreakDays > 0 ? `${studyStreakDays}-day study streak` : "Start a study streak"}</span>
             </div>
@@ -241,16 +241,16 @@ export default function DashboardPage() {
           <div className="relative ml-auto flex items-center gap-2.5 shrink-0 flex-wrap ui-action-card">
             <Link
               href="/tutor"
-              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
+              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[#E5E5E5] hover:text-white hover:border-white/[0.16] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#579BFF] animate-ai-tutor-sparkle" />
               Comega AI
             </Link>
             <Link
               href="/assessment"
-              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium transition-all duration-200 active:scale-95 cm-glow cm-sheen"
+              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[#E5E5E5] hover:text-white hover:border-white/[0.16] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
             >
-              <FileQuestion className="w-3.5 h-3.5 text-[#E5E5E5]" />
+              <FileQuestion className="w-3.5 h-3.5 text-[#A1A1AA]" />
               Practice Quiz
             </Link>
           </div>
