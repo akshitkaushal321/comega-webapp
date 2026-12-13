@@ -177,16 +177,9 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
             <Link
               href="/tutor"
               aria-label="Comega home"
-              className="flex shrink-0 items-center justify-center group"
+              className="flex shrink-0 items-center justify-center"
             >
-              <div className="flex items-center gap-3 group-hover:scale-105 transition-transform duration-300">
-                <div className="relative group-hover:drop-shadow-[0_0_20px_rgba(103,54,245,0.4)] transition-all duration-300">
-                  <ComegaLogo height={28} glow />
-                </div>
-                <span className="font-bold text-[#eef4f0] tracking-tight group-hover:text-white transition-colors">
-                  Comega
-                </span>
-              </div>
+              <ComegaLogo height={28} />
             </Link>
             <div className="ml-auto flex items-center gap-1.5">
               <button
