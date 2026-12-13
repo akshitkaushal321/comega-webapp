@@ -63,12 +63,12 @@ export function StarSky() {
         if (X < 0 || X > W || Y < 0 || Y > H) continue;
         const a = Math.min(1, (1 - s.z) * 1.5 + 0.22) * (0.85 + 0.15 * Math.sin(t * 0.002 + s.p));
         const r = 0.45 + depth * 1.5;
-        // soft pink halo (like the orb rim glow), then a bright pink-white core
-        x.fillStyle = `rgba(255,46,136,${a * 0.28})`;
+        // soft pink halo (like the orb rim glow), then a saturated pink core
+        x.fillStyle = `rgba(255,46,136,${a * 0.38})`;
         x.beginPath();
         x.arc(X, Y, r * 2.6, 0, 6.283);
         x.fill();
-        x.fillStyle = `rgba(255,235,246,${a})`;
+        x.fillStyle = `rgba(255,110,175,${a})`;
         x.beginPath();
         x.arc(X, Y, r, 0, 6.283);
         x.fill();
@@ -95,7 +95,7 @@ export function StarSky() {
         const Y = shoot.y + shoot.life * 130;
         const g = x.createLinearGradient(X - 110, Y - 45, X, Y);
         g.addColorStop(0, "rgba(255,46,136,0)");
-        g.addColorStop(1, `rgba(255,235,246,${Math.max(0, Math.sin(Math.min(1, shoot.life) * 3.14))})`);
+        g.addColorStop(1, `rgba(255,180,215,${Math.max(0, Math.sin(Math.min(1, shoot.life) * 3.14))})`);
         x.strokeStyle = g;
         x.lineWidth = 2;
         x.beginPath();
