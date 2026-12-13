@@ -645,10 +645,10 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
 
         if (next === fullText.length) {
           setIsDeleting(true);
-          timer = setTimeout(step, 900);
+          timer = setTimeout(step, 700);
           return;
         }
-        timer = setTimeout(step, 35);
+        timer = setTimeout(step, 24);
       } else {
         const next = charIndex - 1;
         setCharIndex(next);
@@ -657,14 +657,14 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
         if (next === 0) {
           setIsDeleting(false);
           setCycleCount((c) => c + 1);
-          timer = setTimeout(step, 400);
+          timer = setTimeout(step, 300);
           return;
         }
-        timer = setTimeout(step, 20);
+        timer = setTimeout(step, 14);
       }
     };
 
-    timer = setTimeout(step, 150);
+    timer = setTimeout(step, 100);
     return () => clearTimeout(timer);
   }, [isDeleting, charIndex, fullText, cycleCount]);
 
@@ -680,7 +680,7 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
             <span
               key={i}
               className="word-reveal inline-block"
-              style={{ animationDelay: `${i * 28}ms` }}
+              style={{ animationDelay: `${i * 18}ms` }}
             >
               {char === " " ? "\u00A0" : char}
             </span>
