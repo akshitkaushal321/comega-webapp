@@ -118,23 +118,74 @@ const INTERNAL_DOCUMENT_PATTERN =
   /\b(?:my|our|uploaded|attached|provided)\b[^.]{0,30}\b(?:notes?|documents?|files?|pdfs?|slides?|syllabus|textbook|material|resources?)\b/i;
 
 /**
- * Deterministic gate for tutor-route external research.
+ * Deterministic research policy for both tutor apps (web + mobile).
  *
- * RAG is on by default: every substantive request (requestKind "research")
- * reaches the web, so short knowledge questions like "What is ML?" still get
- * real sources. Internal-document questions stay on internal hybrid RAG, and
- * casual conversation never searches.
+ * Casual conversation never searches the web. Knowledge questions search only
+ * at medium/high effort; low effort stays fast. Internal-document questions
+ * stay on internal hybrid RAG. Image/PDF attachments force fast semantic
+ * research on, regardless of the text classification, because those turns need
+ * verified factual context — but they never use the slower deep-lite pass.
+ */
+export type ResearchMode = "off" | "auto" | "deep-lite";
+
+export interface ResearchDecision {
+  mode: ResearchMode;
+  reason:
+    | "user_disabled"
+    | "attachments_forced"
+    | "casual_conversation"
+    | "internal_document"
+    | "low_effort"
+    | "medium_effort_knowledge"
+    | "high_effort_knowledge";
+}
+
+export function resolveResearchPolicy(params: {
+  useExternalResearch: boolean;
+  requestKind: "research" | "conversation";
+  intent?: string;
+  question: string;
+  /** Defaults to medium so legacy callers keep their behaviour. */
+  effort?: "low" | "medium" | "high" | "max";
+  /** Defaults to requestKind !== "research". */
+  isCasual?: boolean;
+  hasAttachments?: boolean;
+}): ResearchDecision {
+  if (!params.useExternalResearch) return { mode: "off", reason: "user_disabled" };
+
+  // Attachments require verified web context even if the text alone looks
+  // casual ("what is this?"). Use the fast semantic path, never deep-lite.
+  if (params.hasAttachments) return { mode: "auto", reason: "attachments_forced" };
+
+  const casual = params.isCasual ?? params.requestKind !== "research";
+  if (casual || params.requestKind !== "research") {
+    return { mode: "off", reason: "casual_conversation" };
+  }
+  if (INTERNAL_DOCUMENT_PATTERN.test(params.question)) {
+    return { mode: "off", reason: "internal_document" };
+  }
+
+  const effort = params.effort ?? "medium";
+  if (effort === "low") return { mode: "off", reason: "low_effort" };
+  if (effort === "high" || effort === "max") {
+    return { mode: "deep-lite", reason: "high_effort_knowledge" };
+  }
+  return { mode: "auto", reason: "medium_effort_knowledge" };
+}
+
+/**
+ * Boolean compatibility wrapper used by older tests/callers.
  */
 export function shouldTriggerExternalResearch(params: {
   useExternalResearch: boolean;
   requestKind: "research" | "conversation";
   intent: string;
   question: string;
+  effort?: "low" | "medium" | "high" | "max";
+  isCasual?: boolean;
+  hasAttachments?: boolean;
 }): boolean {
-  if (!params.useExternalResearch) return false;
-  if (params.requestKind !== "research") return false;
-  if (INTERNAL_DOCUMENT_PATTERN.test(params.question)) return false;
-  return true;
+  return resolveResearchPolicy(params).mode !== "off";
 }
 
 /**
@@ -909,6 +960,10 @@ export async function researchExternal(params: {
   queries?: string[];
   /** Enrich shallow Tier-1/2 snippets by fetching page paragraphs (default true on medium/high). */
   fetchFullExcerpts?: boolean;
+  /** Explicit deep-lite pass from resolveResearchPolicy; overrides the effort heuristic. */
+  deepResearch?: boolean;
+  /** Cap on parallel sub-queries (attachments use a smaller budget for speed). */
+  queryBudget?: number;
 }): Promise<ResearchResult & { sourceSelection?: SourceSelection }> {
   const analysis =
     params.analysis ??
@@ -916,7 +971,13 @@ export async function researchExternal(params: {
   // Gather enough evidence for answers to cite at least five independent
   // sources, with a larger share reserved for primary/authoritative material.
   const limit = 8;
-  const maxQueries = params.effort === "low" ? 4 : params.effort === "medium" ? 6 : 8;
+  const maxQueries = Math.max(
+    1,
+    Math.min(
+      params.queryBudget ?? Infinity,
+      params.effort === "low" ? 4 : params.effort === "medium" ? 6 : 8
+    )
+  );
   const expandedQueries = params.queries?.length
     ? params.queries
     : expandSearchQueries(params.question, analysis, params.subjectTitle);
@@ -932,9 +993,14 @@ export async function researchExternal(params: {
     searchQueries
       .slice(0, maxQueries)
       .map((query, index) =>
-        // One deep-lite pass on the primary query for high-effort research;
-        // every other query uses fast semantic search.
-        searchProvider(query, limit, params.effort, index === 0 && params.effort === "high")
+        // Deep-lite only when the policy explicitly asks for it (high-effort
+        // knowledge). Attachment turns stay on fast semantic search.
+        searchProvider(
+          query,
+          limit,
+          params.effort,
+          index === 0 && (params.deepResearch ?? params.effort === "high")
+        )
       )
   );
   const raw: RawResult[] = [];

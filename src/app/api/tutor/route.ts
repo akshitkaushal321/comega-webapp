@@ -20,7 +20,7 @@ import { normaliseHistory } from "@/lib/ai/history-normalizer";
 import { cpie } from "@/lib/cpie";
 import { persistComegaEvent } from "@/lib/cpie/event-store";
 import { EFFORT_PROFILES, resolveEffort } from "@/lib/ai/effort";
-import { researchExternal, shouldTriggerExternalResearch } from "@/lib/ai/external-search";
+import { researchExternal, resolveResearchPolicy } from "@/lib/ai/external-search";
 import { analyseQuestion, classifyRequestKind, languageGuidance } from "@/lib/ai/nlp";
 import { buildPersonalityPolicy } from "@/lib/ai/personality-policy";
 import { sanitizeChartsInResponse } from "@/lib/ai/chart-parser";
@@ -247,12 +247,27 @@ export async function POST(req: Request) {
   // External research is the slowest preflight stage. Start it before the auth
   // and subject lookups so provider latency overlaps with them instead of
   // adding to the time before the first token.
-  const externalResearchAllowed = shouldTriggerExternalResearch({
+  // Research policy is server-authoritative: casual turns and low effort stay
+  // fast, knowledge turns at medium/high search, and image/PDF attachments
+  // force fast semantic research for factual grounding.
+  const hasAttachments = attachmentImages.length > 0 || attachmentPdfs.length > 0 || subjectPdfs.length > 0;
+  const researchDecision = resolveResearchPolicy({
     useExternalResearch: parsed.data.useExternalResearch,
     requestKind,
     intent: analysis.intent,
     question: message,
+    effort: effortLevel,
+    isCasual: isConversation,
+    hasAttachments,
   });
+  const externalResearchAllowed = researchDecision.mode !== "off";
+  console.info("[tutor-research]", JSON.stringify({
+    requestId: timingId,
+    phase: "research_decision",
+    mode: researchDecision.mode,
+    reason: researchDecision.reason,
+    hasAttachments,
+  }));
   const initialSubjectTitle = incomingSubjectCtx?.subjectTitle || "";
   const decomposition = externalResearchAllowed
     ? decomposeQuery({
@@ -272,6 +287,10 @@ export async function POST(req: Request) {
         recentQuestions,
         analysis,
         queries: preflightQueries,
+        // Explicit mode from the policy; attachments never use deep-lite.
+        deepResearch: researchDecision.mode === "deep-lite",
+        // Fewer parallel searches keep attachment turns fast.
+        ...(hasAttachments ? { queryBudget: 3 } : {}),
       })
     : Promise.resolve(null);
 
@@ -351,7 +370,59 @@ export async function POST(req: Request) {
   // keeps running harmlessly in the background.
   const RESEARCH_WAIT_CAP_MS = effortLevel === "high" ? 14_000 : 9_000;
   let researchTimedOut = false;
-  const [, research] = await Promise.all([
+
+  // PDF extraction used to start only AFTER the up-to-9s research wait, so a
+  // scan paid research + extraction + generation serially. Run extraction in
+  // parallel with research/CPIE; this removes the research wait from scans.
+  const pdfExtractionPromise = (async (): Promise<{
+    ok: boolean;
+    subjectText: string;
+    attachmentText: string;
+    error?: string;
+  }> => {
+    if (!attachmentPdfs.length && !subjectPdfs.length) {
+      return { ok: true, subjectText: "", attachmentText: "" };
+    }
+    try {
+      let subjectText = "";
+      if (subjectPdfs.length) {
+        const blocks: string[] = [];
+        for (const pdf of subjectPdfs) {
+          const { text } = await extractPdfTextFromBase64(pdf.base64, pdf.name, { signal });
+          if (text) blocks.push(`--- [Subject PDF: ${pdf.name}] ---\n${text.slice(0, 60_000)}`);
+        }
+        subjectText = blocks.join("\n\n");
+      }
+      let attachmentText = "";
+      if (attachmentPdfs.length) {
+        const blocks: string[] = [];
+        for (const pdf of attachmentPdfs) {
+          const { text } = await extractPdfTextFromBase64(pdf.base64, pdf.name, { signal });
+          if (text) blocks.push(`Contents of attached PDF “${pdf.name}”:\n${text.slice(0, MAX_EXTRACTED_TEXT_CHARS)}`);
+        }
+        attachmentText = blocks.join("\n\n");
+        if (!attachmentText) {
+          return {
+            ok: false,
+            subjectText,
+            attachmentText,
+            error: "The attached PDF could not be read. Please try a text-based PDF or paste the relevant section.",
+          };
+        }
+      }
+      return { ok: true, subjectText, attachmentText };
+    } catch (error) {
+      console.warn("[tutor] PDF text extraction failed:", error instanceof Error ? error.message : error);
+      return {
+        ok: false,
+        subjectText: "",
+        attachmentText: "",
+        error: "The attached PDF could not be read. Please try again or paste the relevant section.",
+      };
+    }
+  })();
+
+  const [, research, pdfResult] = await Promise.all([
     Promise.race([
       cpiePromise,
       new Promise<void>((resolve) => setTimeout(resolve, 600)),
@@ -371,6 +442,7 @@ export async function POST(req: Request) {
       }
       return r;
     }),
+    pdfExtractionPromise,
   ]);
   const preflightMs = Math.round(performance.now() - preflightStartedAt);
   console.info("[tutor-timing]", JSON.stringify({
@@ -384,38 +456,13 @@ export async function POST(req: Request) {
   }));
   console.info("[tutor-memory]", JSON.stringify({ requestId: timingId, phase: "preflight_complete", ...getMemoryMetrics() }));
 
-  // PDF attachments/subject files: extract text first (no chat provider
-  // accepts raw PDF parts — verified live against Groq and NVIDIA), then the
-  // extracted text flows through the normal routed generation.
-  let extractedAttachmentPdfText = "";
-  if (attachmentPdfs.length || subjectPdfs.length) {
-    try {
-      if (subjectPdfs.length) {
-        const blocks: string[] = [];
-        for (const pdf of subjectPdfs) {
-          const { text } = await extractPdfTextFromBase64(pdf.base64, pdf.name, { signal });
-          if (text) blocks.push(`--- [Subject PDF: ${pdf.name}] ---\n${text.slice(0, 60_000)}`);
-        }
-        if (blocks.length) {
-          documentContent = [documentContent, ...blocks].filter(Boolean).join("\n\n");
-        }
-      }
-      if (attachmentPdfs.length) {
-        const blocks: string[] = [];
-        for (const pdf of attachmentPdfs) {
-          const { text } = await extractPdfTextFromBase64(pdf.base64, pdf.name, { signal });
-          if (text) blocks.push(`Contents of attached PDF “${pdf.name}”:\n${text.slice(0, MAX_EXTRACTED_TEXT_CHARS)}`);
-        }
-        extractedAttachmentPdfText = blocks.join("\n\n");
-        if (!extractedAttachmentPdfText) {
-          return NextResponse.json({ error: "The attached PDF could not be read. Please try a text-based PDF or paste the relevant section." }, { status: 502 });
-        }
-      }
-    } catch (error) {
-      console.warn("[tutor] PDF text extraction failed:", error instanceof Error ? error.message : error);
-      return NextResponse.json({ error: "The attached PDF could not be read. Please try again or paste the relevant section." }, { status: 502 });
-    }
+  if (!pdfResult.ok) {
+    return NextResponse.json({ error: pdfResult.error ?? "The attached PDF could not be read." }, { status: 502 });
   }
+  if (pdfResult.subjectText) {
+    documentContent = [documentContent, pdfResult.subjectText].filter(Boolean).join("\n\n");
+  }
+  const extractedAttachmentPdfText = pdfResult.attachmentText;
 
   if (!subjectTitle && incomingSubjectCtx?.subjectTitle) {
     subjectTitle = incomingSubjectCtx.subjectTitle;
@@ -554,7 +601,9 @@ ${generationEffort.promptGuidance}`;
       // about the student's own material stay internal.
       allowExternalResearch: externalResearchAllowed,
       // Image lookup is a separate stage and must not be blocked by that flag.
-      allowWebImages: parsed.data.useExternalResearch,
+      // Web images follow the same policy: no images for casual turns, and no
+      // extra images when the student already supplied an image/PDF.
+      allowWebImages: externalResearchAllowed && !hasAttachments,
       systemContext: `${identityContext}${learningContext}${conversationGuidance}`,
       emotionalContext: { emotion: analysis.emotion, emotionalSignal: analysis.emotionalSignal, adaptiveProfile: analysis.adaptiveProfile },
       abortSignal: signal,
