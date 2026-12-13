@@ -124,6 +124,16 @@ body {
   padding-bottom: 60px;
 }
 
+/* Dashboard-only 12-column layout shell (overrides .app-page flex column). */
+.dashboard-page-layout {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 1160px;
+  padding-inline: 24px;
+}
+.dashboard-page-layout .ui-card { padding: 20px; }
+
 /* Sidebar active links keep their background but no gradient indicator bar. */
 aside a[aria-current="page"]::before,
 aside a.active::before { display: none !important; }

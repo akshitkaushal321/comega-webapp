@@ -126,7 +126,7 @@ export function ProgressTrackingChart({ dataset, subjectProgress = [] }: Progres
   const animatedTasks = useAnimatedCounter(currentMetrics?.activitiesCompleted ?? 0);
 
   return (
-    <section className="space-y-4 rounded-[var(--radius-card-outer)] border border-white/[0.08] bg-[var(--card-surface)] p-5 shadow-sm transition-colors duration-200 hover:border-white/[0.16] sm:p-6" aria-labelledby="dashboard-progress-title">
+    <section className="flex flex-1 flex-col space-y-4 rounded-[var(--radius-card-outer)] border border-white/[0.08] bg-[var(--card-surface)] p-5 shadow-sm transition-colors duration-200 hover:border-white/[0.16]" aria-labelledby="dashboard-progress-title">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5">
           <TrendingUp className="h-5 w-5 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
@@ -166,7 +166,7 @@ export function ProgressTrackingChart({ dataset, subjectProgress = [] }: Progres
       )}
 
       {!hasChartData ? (
-        <div className="app-empty-state h-[190px] rounded-[12px] border border-dashed border-white/[0.08] bg-[var(--card-surface)]">
+        <div className="app-empty-state min-h-[190px] flex-1 rounded-[12px] border border-dashed border-white/[0.08] bg-[var(--card-surface)]">
           <Activity className="mb-1.5 h-5 w-5 text-[#525252]" aria-hidden="true" />
           <p className="text-[13px] font-medium text-[#E5E5E5]">No progress data for this period</p>
           <p className="mt-0.5 max-w-xs text-[12px] font-normal leading-tight text-[#A1A1AA]">
@@ -199,7 +199,7 @@ export function ProgressTrackingChart({ dataset, subjectProgress = [] }: Progres
             )}
           </div>
 
-          <div className="h-[230px] w-full pt-1 sm:h-[270px]" key={selectedTimeframe}>
+          <div className="min-h-[230px] w-full flex-1 pt-1 sm:min-h-[270px]" key={selectedTimeframe}>
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={chartData} margin={{ top: 10, right: hasStudyTime ? 4 : 12, left: hasScoreData ? -16 : 6, bottom: 0 }}>
                 <defs>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -186,6 +186,17 @@ export default function DashboardPage() {
 
   const pendingAssignmentsCount = assignments.filter((a) => a.status !== "completed").length;
 
+  // Recommended next action lives in the welcome header (reported by LearningInsights).
+  const [recommendedAction, setRecommendedAction] = useState<{ text: string; href: string } | null>(null);
+  const handleRecommendedActionChange = useCallback(
+    (action: { text: string; href: string } | null) => {
+      setRecommendedAction((prev) =>
+        prev?.text === action?.text && prev?.href === action?.href ? prev : action
+      );
+    },
+    []
+  );
+
   const handleToggleAssignment = (id: string, currentStatus: AssignmentStatus) => {
     const nextStatus = currentStatus === "completed" ? "pending" : "completed";
     if (useTempDashboard) {
@@ -199,9 +210,9 @@ export default function DashboardPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans flex flex-col gap-6">
+      <div className="app-page dashboard-page-layout font-sans">
         {/* ── 1. Welcome Banner ── */}
-        <div style={{ "--i": 0 } as React.CSSProperties} className="relative overflow-hidden p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex items-center gap-4 flex-wrap transition-colors duration-200 hover:border-white/[0.16] cm-reveal">
+        <div style={{ "--i": 0 } as React.CSSProperties} className="order-1 col-span-12 relative overflow-hidden p-5 min-[1200px]:min-h-[120px] rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex items-center gap-4 flex-wrap transition-colors duration-200 hover:border-white/[0.16] cm-reveal">
           <div aria-hidden className="absolute inset-0 -z-10">
             <div className="w-full h-full bg-[#55C98A]/10 rounded-[var(--radius-card-outer)] blur-[80px] animate-pulse"></div>
           </div>
@@ -233,6 +244,19 @@ export default function DashboardPage() {
                 <ArrowRight className="w-3 h-3" />
               </Link>
             )}
+            {recommendedAction && (
+              <div className="mt-4 border-t border-white/[0.08] pt-5 space-y-1.5">
+                <h3 className="text-[14px] font-semibold text-white">
+                  Recommended next action
+                </h3>
+                <Link
+                  href={recommendedAction.href}
+                  className="text-[13.5px] text-[#D4D4D8] hover:text-white transition-colors block w-fit"
+                >
+                  {recommendedAction.text}
+                </Link>
+              </div>
+            )}
           </div>
 
           <div className="relative ml-auto flex items-center gap-2.5 shrink-0 flex-wrap ui-action-card">
@@ -254,7 +278,7 @@ export default function DashboardPage() {
         </div>
 
         {/* ── 2. KPI Stats Grid ── */}
-        <div style={{ "--i": 1 } as React.CSSProperties} className="grid grid-cols-1 sm:grid-cols-3 gap-4 cm-reveal ui-stat-grid">
+        <div style={{ "--i": 1 } as React.CSSProperties} className="order-2 col-span-12 grid grid-cols-1 md:grid-cols-3 gap-4 cm-reveal">
           <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
             <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
               <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0" title="Average Score">
@@ -305,18 +329,20 @@ export default function DashboardPage() {
         </div>
 
         {/* ── 3. Middle row: Study Progress + Learning Insights ── */}
-        <div style={{ "--i": 2 } as React.CSSProperties} className="grid grid-cols-1 lg:grid-cols-[3fr_2fr] gap-5 items-stretch cm-reveal">
-          <div className="space-y-5">
-            <ProgressTrackingChart dataset={progressDataset} subjectProgress={subjectProgress} />
-          </div>
+        <div style={{ "--i": 2 } as React.CSSProperties} className="order-3 col-span-12 flex min-[1200px]:col-span-8 min-[1200px]:min-h-[440px] cm-reveal">
+          <ProgressTrackingChart dataset={progressDataset} subjectProgress={subjectProgress} />
+        </div>
+        <div className="order-4 col-span-12 flex min-[1200px]:col-span-4 min-[1200px]:min-h-[440px]">
           <LearningStrengthsWeaknesses
             insights={learningInsights}
             fallbackTopicSignals={topicSignals}
+            hideRecommendedAction
+            onRecommendedActionChange={handleRecommendedActionChange}
           />
         </div>
 
         {subjectProgress.length > 0 && (
-          <div style={{ "--i": 3 } as React.CSSProperties} className="space-y-3 cm-reveal">
+          <div style={{ "--i": 6 } as React.CSSProperties} className="order-7 col-span-12 space-y-3 cm-reveal">
             <div className="flex items-center justify-between">
               <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">Subject Progress</h2>
               {useTempDashboard && <span className="text-[11px] text-[#71717A]">Temporary session data</span>}
@@ -352,7 +378,7 @@ export default function DashboardPage() {
 
         {/* ── 4. Upcoming Assignments & Tasks ── */}
         {assignments.length > 0 && (
-          <div style={{ "--i": 4 } as React.CSSProperties} className="space-y-3 cm-reveal">
+          <div style={{ "--i": 7 } as React.CSSProperties} className="order-8 col-span-12 space-y-3 cm-reveal">
             <div className="flex items-center justify-between">
               <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
                 Upcoming Assignments & Tasks
@@ -435,10 +461,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* ── Bottom row: Recommendations + Recent Activity ── */}
-        <div style={{ "--i": 3 } as React.CSSProperties} className="grid grid-cols-1 lg:grid-cols-2 gap-5 cm-reveal ui-content-grid">
         {/* ── 5. Recommended Next Actions ("What's Next") ── */}
-        <div style={{ "--i": 5 } as React.CSSProperties} className="space-y-3 cm-reveal">
+        <div style={{ "--i": 5 } as React.CSSProperties} className="order-5 col-span-12 flex min-[1200px]:col-span-6 min-[1200px]:min-h-[200px] flex-col space-y-3 cm-reveal">
           <div className="flex items-center justify-between">
             <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
               Recommended for You
@@ -447,11 +471,11 @@ export default function DashboardPage() {
           </div>
 
           {nextActions.length === 0 ? (
-            <div className="app-empty-state rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] text-[#71717A] text-[13px]">
+            <div className="app-empty-state flex-1 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] text-[#71717A] text-[13px]">
               <p>No recommendations yet. Add subjects and study materials to receive personalized AI study picks.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid flex-1 grid-cols-1 sm:grid-cols-2 gap-3">
               {nextActions.map((action, idx) => (
                 <div
                   key={action.id}
@@ -488,7 +512,7 @@ export default function DashboardPage() {
         </div>
 
         {/* ── 7. Recent Activity ── */}
-        <div style={{ "--i": 5 } as React.CSSProperties} className="space-y-3 cm-reveal">
+        <div style={{ "--i": 6 } as React.CSSProperties} className="order-6 col-span-12 flex min-[1200px]:col-span-6 min-[1200px]:min-h-[200px] flex-col space-y-3 cm-reveal">
           <div className="flex items-center justify-between">
             <h3 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
               Recent Activity
@@ -496,7 +520,7 @@ export default function DashboardPage() {
             <span className="text-[12px] text-[#71717A] font-normal">Last 7 days</span>
           </div>
 
-          <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
+          <div className="flex-1 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
             {recentActivities.length === 0 ? (
               <div className="app-empty-state text-[#71717A] text-[13px]">
                 <p>No recent activity yet. Study files or complete a quiz to see your activity here.</p>
@@ -541,7 +565,6 @@ export default function DashboardPage() {
               ))
             )}
           </div>
-        </div>
         </div>
       </div>
     </PageTransition>
