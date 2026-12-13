@@ -84,6 +84,12 @@ html:has(.landing-page){scroll-behavior:auto}
 .landing-page #product .bar:nth-of-type(3){background:linear-gradient(90deg,#a78bfa,#cdb8ff var(--w),#ffffff1a 0)}
 /* Step numbers in white (reference paints them pink --p). */
 .landing-page .steps b{color:#fff}
+/* Traffic-light dots in the hero window header (reference paints all three blue). */
+.landing-page .dots{display:flex;gap:7px}
+.landing-page .dots span{display:inline-block;width:10px;height:10px;border-radius:50%}
+.landing-page .dots span:nth-child(1){background:#ff5f57}
+.landing-page .dots span:nth-child(2){background:#febc2e}
+.landing-page .dots span:nth-child(3){background:#28c840}
 /* Footer redesign: brand + link columns + bottom bar, thin glowing top edge. */
 .landing-page footer{position:relative;text-align:left;color:var(--m);border-top:1px solid var(--l);padding:0}
 .landing-page footer::before{content:"";position:absolute;left:0;right:0;top:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(99,242,168,.75),transparent);box-shadow:0 0 14px rgba(99,242,168,.45)}

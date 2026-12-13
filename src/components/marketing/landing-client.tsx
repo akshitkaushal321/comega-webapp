@@ -156,7 +156,7 @@ export function LandingClient() {
 <a className="btn" href="https://comega.online/tutor">Try Comega</a> <a className="btn ghost" href="#product">See how it thinks</a>
 <div className="stage">
 <div className="win" id="win">
-<div className="dots">●●●</div>
+<div className="dots"><span /><span /><span /></div>
 <div className="app">
 <div className="side">Dashboard<br />My subjects<br />AI Tutor<br />Assessments</div>
 <div>
