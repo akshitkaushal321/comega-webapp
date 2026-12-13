@@ -269,14 +269,19 @@ export default function FlashcardsHubPage() {
           </div>
 
           {decks.length === 0 ? (
-            <div className="app-empty-state bg-[var(--card-bg)] border border-white/[0.06] text-[#A1A1AA] text-[13px] py-12 space-y-3">
-              <Layers className="w-8 h-8 text-[#71717A] mx-auto opacity-75 cm-float" />
-              <p>No flashcard decks yet. Create your first deck to start practicing!</p>
+            <div className="flex flex-col items-center justify-center py-20 text-center animate-fade-in">
+              <Layers className="w-10 h-10 text-[#71717A] mb-3 opacity-75 cm-float" />
+              <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#E5E5E5] mb-2">
+                No flashcard decks yet
+              </h2>
+              <p className="text-[13px] text-[#A1A1AA] max-w-[400px] mx-auto mb-6 font-normal leading-relaxed">
+                Create your first deck to start practicing!
+              </p>
               <button
                 onClick={() => setIsModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[8px] bg-white/[0.08] hover:bg-white/[0.12] text-white text-[12px] font-medium transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5 text-[#121212]" />
                 Create Deck
               </button>
             </div>

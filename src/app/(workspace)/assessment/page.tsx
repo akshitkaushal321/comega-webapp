@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Bookmark, Plus } from "lucide-react";
 import { Subject, Assessment, AssessmentAttempt } from "@/types";
 import type { QuizQuestion } from "@/types/assessment";
 import { getStoredSubjects, getStoredDocuments } from "@/lib/subject-store";
@@ -281,9 +281,18 @@ export default function AssessmentLandingPage() {
                 <h3 className="assess-title">What do you want to practice?</h3>
 
                 {subjects.length === 0 ? (
-                  <div className="assess-empty text-left">
-                    <p className="mb-3">No subjects created yet. Add one in Library to build a quiz from your notes.</p>
-                    <Link href="/library" className="assess-chip add inline-flex">+ Add subject</Link>
+                  <div className="flex flex-col items-center justify-center py-24 text-center animate-fade-in">
+                    <Bookmark className="w-10 h-10 text-[#71717A] mb-3 opacity-75 cm-float" />
+                    <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#E5E5E5] mb-2">
+                      No subjects yet
+                    </h2>
+                    <p className="text-[13px] text-[#A1A1AA] max-w-[400px] mx-auto mb-6 font-normal leading-relaxed">
+                      Create your first subject to generate AI practice quizzes, choose difficulty levels, and get instant explanations.
+                    </p>
+                    <Link href="/library" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen">
+                      <Plus className="w-3.5 h-3.5 text-[#121212]" />
+                      Add Subject
+                    </Link>
                   </div>
                 ) : (
                   <div className="assess-chips">

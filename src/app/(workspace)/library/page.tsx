@@ -365,19 +365,29 @@ export default function LibraryPage() {
           ]}
         />
 
-        {/* ── 2. Compact Subjects Grid with Premium Hover & Lift ── */}
+        {/* ── 2. Subjects Empty State or Grid ── */}
         <div style={{ "--i": 1 } as React.CSSProperties} className="space-y-3 cm-reveal">
-          <div className="flex items-center justify-between">
-            <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">
-              Subjects
-            </h2>
-            <span className="text-[12px] text-[#71717A] font-normal">
-              {subjects.length} {subjects.length === 1 ? "course" : "courses"}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4 ui-content-grid">
-              {subjects.map((sub) => {
+          {subjects.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 text-center animate-fade-in">
+              <FolderOpen className="w-10 h-10 text-[#71717A] mb-3 opacity-75 cm-float" />
+              <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#E5E5E5] mb-2">
+                No subjects yet
+              </h2>
+              <p className="text-[13px] text-[#A1A1AA] max-w-[400px] mx-auto mb-6 font-normal leading-relaxed">
+                Create your first subject to start organizing your files, study notes, and quizzes.
+              </p>
+              <button
+                onClick={() => setIsAddModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
+              >
+                <Plus className="w-3.5 h-3.5 text-[#121212]" />
+                Add Subject
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4 ui-content-grid">
+                {subjects.map((sub) => {
                 const subDocs = documentsBySubject.get(sub.id) ?? [];
                 const totalDocs = Math.max(subDocs.length, sub.documentCount || 0);
 
@@ -451,6 +461,8 @@ export default function LibraryPage() {
               <span className="text-[13px] font-medium">Add Subject</span>
             </button>
           </div>
+            </>
+          )}
         </div>
 
         {/* ── 4. Content Lists with Smooth Transitions ── */}
