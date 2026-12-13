@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { DM_Sans } from "next/font/google";
 import "@/styles.css";
 import "./app-globals.css";
@@ -42,8 +43,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={dmSans.variable}>
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning className={dmSans.variable}>
       <body className="font-sans antialiased bg-background text-foreground">
+        {/* Landing-only motion class, set before first paint on "/" (see landing page). */}
+        <Script id="landing-motion-class" strategy="beforeInteractive">
+          {"if(location.pathname==='/'&&!matchMedia('(prefers-reduced-motion:reduce)').matches)document.documentElement.classList.add('js')"}
+        </Script>
         <ThemeGuard />
         <RouteUI />
         <AuthProvider><DesktopEntryGate>{children}</DesktopEntryGate></AuthProvider>
