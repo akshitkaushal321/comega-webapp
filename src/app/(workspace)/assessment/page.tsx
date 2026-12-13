@@ -239,7 +239,7 @@ export default function AssessmentLandingPage() {
 
   return (
     <PageTransition>
-      <div className="app-page font-sans">
+      <div className="app-page assessment-page-layout font-sans">
         {!ready ? (
           <div className="space-y-4" aria-busy="true">
             <div className="h-14 rounded-[14px] bg-white/[0.03] cm-skeleton" />
@@ -255,7 +255,7 @@ export default function AssessmentLandingPage() {
         ) : (
           <>
             {/* Header with real stats */}
-            <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header assess-head cm-reveal">
+            <div style={{ "--i": 0 } as React.CSSProperties} className="app-page-header assess-head col-span-12 cm-reveal">
               <div>
                 <h1 className="text-[24px] sm:text-[26px] font-semibold tracking-[-0.02em] text-[#E5E5E5]">
                   Skill Assessment
@@ -271,8 +271,8 @@ export default function AssessmentLandingPage() {
               </div>
             </div>
 
-            {/* Create + Recommended */}
-            <div className="assess-cols">
+            {/* Create (left, sticky on desktop) + Quizzes (right) */}
+            <div className="assess-create-col col-span-12 min-[1200px]:col-span-4">
               <div
                 style={{ "--i": 1 } as React.CSSProperties}
                 className="assess-card cm-card cm-reveal cm-spot"
@@ -281,12 +281,12 @@ export default function AssessmentLandingPage() {
                 <h3 className="assess-title">What do you want to practice?</h3>
 
                 {subjects.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-24 text-center animate-fade-in">
-                    <Bookmark className="w-10 h-10 text-[#71717A] mb-3 opacity-75 cm-float" />
-                    <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#E5E5E5] mb-2">
+                  <div className="flex flex-col items-center justify-center py-3 text-center animate-fade-in">
+                    <Bookmark className="w-7 h-7 text-[#71717A] mb-2 opacity-75 cm-float" />
+                    <h2 className="text-[18px] sm:text-[20px] font-semibold text-[#E5E5E5] mb-1">
                       No subjects yet
                     </h2>
-                    <p className="text-[13px] text-[#A1A1AA] max-w-[400px] mx-auto mb-6 font-normal leading-relaxed">
+                    <p className="text-[13px] text-[#A1A1AA] max-w-[400px] mx-auto mb-3 font-normal leading-relaxed">
                       Create your first subject to generate AI practice quizzes, choose difficulty levels, and get instant explanations.
                     </p>
                     <Link href="/library" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen">
@@ -370,42 +370,9 @@ export default function AssessmentLandingPage() {
                 </p>
               </div>
 
-              {subjects.length > 0 && (
-                <div style={{ "--i": 2 } as React.CSSProperties} className="assess-card assess-rec cm-card cm-reveal">
-                  <p className="assess-eyebrow">RECOMMENDED NEXT</p>
-                  {recommendation ? (
-                    <>
-                      <div className="assess-row" style={{ margin: "6px 0 14px" }}>
-                        <div className="min-w-0">
-                          <h3 className="text-[18px] font-semibold text-[#E5E5E5] truncate">{recommendation.topic}</h3>
-                          <span className="text-[12px] text-[#A1A1AA]">{recommendation.subjectTitle}</span>
-                        </div>
-                        <div
-                          className="assess-ring cm-num"
-                          style={{ "--p": recommendation.score, "--c": ringColor(recommendation.score) } as React.CSSProperties}
-                        >
-                          <span>{recommendation.score}%</span>
-                        </div>
-                      </div>
-                      <p className="text-[13px] text-[#A1A1AA] mb-4">
-                        Your lowest topic. A short focused quiz can lift your average the fastest.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedSubjectId(recommendation.subjectId)}
-                        className="assess-ghost"
-                      >
-                        Practice this →
-                      </button>
-                    </>
-                  ) : (
-                    <div className="flex flex-1 flex-col justify-center">
-                      <p className="text-[13px] text-[#A1A1AA]">Take your first quiz to get a recommendation.</p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+              </div>
+              <div className="col-span-12 min-w-0 min-[1200px]:col-span-8">
+                <h2 className="assess-title">Your quizzes</h2>
 
             {subjects.length > 0 && (
               <div style={{ "--i": 3 } as React.CSSProperties} className="assess-qhead cm-reveal">
@@ -482,7 +449,7 @@ export default function AssessmentLandingPage() {
                           <span className="assess-dot" style={{ "--assess-color": subjectColor } as React.CSSProperties} />
                           {subjectTitle}
                         </div>
-                        <h3 className="text-[15px] font-semibold text-[#E5E5E5] mt-1.5 leading-snug">{title}</h3>
+                        <h3 className="line-clamp-2 text-[15px] font-semibold text-[#E5E5E5] mt-1.5 leading-snug">{title}</h3>
                         <div className="assess-meta mt-1.5">
                           <span>{quiz.totalQuestions} Qs</span>
                           <span className="assess-sep">·</span>
@@ -504,6 +471,42 @@ export default function AssessmentLandingPage() {
                 })}
               </div>
             )}
+            {subjects.length > 0 && (
+              <div style={{ "--i": 2 } as React.CSSProperties} className="assess-card assess-rec cm-card cm-reveal mt-4">
+                <p className="assess-eyebrow">RECOMMENDED NEXT</p>
+                {recommendation ? (
+                  <>
+                    <div className="assess-row" style={{ margin: "6px 0 14px" }}>
+                      <div className="min-w-0">
+                        <h3 className="text-[18px] font-semibold text-[#E5E5E5] truncate">{recommendation.topic}</h3>
+                        <span className="text-[12px] text-[#A1A1AA]">{recommendation.subjectTitle}</span>
+                      </div>
+                      <div
+                        className="assess-ring cm-num"
+                        style={{ "--p": recommendation.score, "--c": ringColor(recommendation.score) } as React.CSSProperties}
+                      >
+                        <span>{recommendation.score}%</span>
+                      </div>
+                    </div>
+                    <p className="text-[13px] text-[#A1A1AA] mb-4">
+                      Your lowest topic. A short focused quiz can lift your average the fastest.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSubjectId(recommendation.subjectId)}
+                      className="assess-ghost"
+                    >
+                      Practice this →
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex flex-1 flex-col justify-center">
+                    <p className="text-[13px] text-[#A1A1AA]">Take your first quiz to get a recommendation.</p>
+                  </div>
+                )}
+              </div>
+            )}
+              </div>
           </>
         )}
       </div>
