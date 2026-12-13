@@ -299,10 +299,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             {/* Study-material bar is always the last thing in a study answer. */}
             {msg.resources && msg.resources.length > 0 && (
               <div className="mt-3 pt-2 border-t border-white/[0.07] space-y-2 animate-fade-in">
-                <div className="text-[11px] font-semibold text-[#D4D4D8] flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3 text-[#D4D4D8]" />
-                  <span>Study Material Created for You:</span>
-                </div>
                 {msg.resources.map((res) => (
                   <ResourceCard
                     key={res.id}

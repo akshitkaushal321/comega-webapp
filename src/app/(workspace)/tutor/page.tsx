@@ -1895,6 +1895,7 @@ export default function TutorPage() {
       {/* Home-screen-scoped styles (welcome state only; inert in chat) */}
       <style>{`
 .tutor-stage{background:#000}
+html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),.workspace-root:has(.tutor-stage) .workspace-main{background:#000}
 .tutor-stage.tutor-home-scope{background:#000;color:#eef4f0}
 .cm-home-orb{animation:cm-home-breathe 9s ease-in-out infinite alternate}
 @keyframes cm-home-breathe{to{transform:translateY(-14px)}}

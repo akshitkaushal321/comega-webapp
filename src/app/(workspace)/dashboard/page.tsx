@@ -214,7 +214,7 @@ export default function DashboardPage() {
         {/* ── 1. Welcome Banner ── */}
         <div style={{ "--i": 0 } as React.CSSProperties} className="order-1 col-span-12 relative overflow-hidden p-5 min-[1200px]:min-h-[120px] rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex items-center gap-4 flex-wrap transition-colors duration-200 hover:border-white/[0.16] cm-reveal">
           <div aria-hidden className="absolute inset-0 -z-10">
-            <div className="w-full h-full bg-[#55C98A]/10 rounded-[var(--radius-card-outer)] blur-[80px] animate-pulse"></div>
+            <div className="w-full h-full bg-[#ff2d87]/10 rounded-[var(--radius-card-outer)] blur-[80px] animate-pulse"></div>
           </div>
           <div className="relative min-w-0 space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-2 py-px rounded-[8px] bg-[#55C98A]/10 border border-[#55C98A]/20 text-[#55C98A] text-[11px] font-medium transition-transform duration-200 hover:scale-[1.03] cursor-default cm-pop">
