@@ -202,14 +202,8 @@ export default function DashboardPage() {
       <div className="app-page font-sans flex flex-col gap-6">
         {/* ── 1. Welcome Banner ── */}
         <div style={{ "--i": 0 } as React.CSSProperties} className="relative overflow-hidden p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex items-center gap-4 flex-wrap transition-colors duration-200 hover:border-white/[0.16] cm-reveal">
-          {/* Animated dark-blue → pink gradient, contained inside this box. */}
-          <div aria-hidden className="dashboard-aurora pointer-events-none absolute inset-0">
-            <span className="dashboard-aurora-blob dashboard-aurora-pink -right-[20%] -top-[12%] h-[160%] w-[92%]" />
-          </div>
-          {/* Dark core so the copy stays readable over the glow. */}
-          <div aria-hidden className="dashboard-aurora-veil pointer-events-none absolute inset-0" />
           <div className="relative min-w-0 space-y-1.5">
-            <div className="inline-flex items-center gap-1.5 px-2 py-px rounded-[8px] bg-[#1a1a1a] border border-[#55C98A]/20 text-[#55C98A] text-[11px] font-medium transition-transform duration-200 hover:scale-[1.03] cursor-default cm-pop">
+            <div className="inline-flex items-center gap-1.5 px-2 py-px rounded-[8px] bg-[#55C98A]/10 border border-[#55C98A]/20 text-[#55C98A] text-[11px] font-medium transition-transform duration-200 hover:scale-[1.03] cursor-default cm-pop">
               <Flame className="w-3 h-3 fill-[#55C98A] animate-streak-pop" />
               <span>{useTempDashboard ? `Test data · ${studyStreakDays}-day streak` : studyStreakDays > 0 ? `${studyStreakDays}-day study streak` : "Start a study streak"}</span>
             </div>
@@ -241,16 +235,16 @@ export default function DashboardPage() {
           <div className="relative ml-auto flex items-center gap-2.5 shrink-0 flex-wrap ui-action-card">
             <Link
               href="/tutor"
-              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[#E5E5E5] hover:text-white hover:border-white/[0.16] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
+              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] border border-white/[0.08] bg-[var(--card-surface)] hover:bg-[var(--card-bg)] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium transition-all duration-200 active:scale-95"
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#579BFF] animate-ai-tutor-sparkle" />
+              <Sparkles className="w-3.5 h-3.5 text-[#579BFF]" />
               Comega AI
             </Link>
             <Link
               href="/assessment"
-              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[#E5E5E5] hover:text-white hover:border-white/[0.16] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 active:scale-95 cm-glow cm-sheen"
+              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] border border-white/[0.08] bg-[var(--card-surface)] hover:bg-[var(--card-bg)] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium transition-all duration-200 active:scale-95"
             >
-              <FileQuestion className="w-3.5 h-3.5 text-[#A1A1AA]" />
+              <FileQuestion className="w-3.5 h-3.5 text-[#E5E5E5]" />
               Practice Quiz
             </Link>
           </div>
@@ -258,7 +252,7 @@ export default function DashboardPage() {
 
         {/* ── 2. KPI Stats Grid ── */}
         <div style={{ "--i": 1 } as React.CSSProperties} className="grid grid-cols-1 sm:grid-cols-3 gap-4 cm-reveal ui-stat-grid">
-          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
+          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
             <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
               <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0" title="Average Score">
                 <span className="hidden sm:inline">Average Score</span>
@@ -277,7 +271,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
+          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
             <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
               <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0">Study Time</span>
               <Clock className="w-4 h-4 text-[#579BFF] stroke-[1.35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
@@ -290,7 +284,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
+          <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
             <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
               <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0">Study Files</span>
               <BookOpen className="w-4 h-4 text-[#D97757] stroke-[1.35] shrink-0 transition-transform duration-200 group-hover:scale-110" />
@@ -324,7 +318,7 @@ export default function DashboardPage() {
               <h2 className="app-section-label text-[11px] sm:text-[12px] font-medium uppercase tracking-[0.06em] text-[#A1A1AA]">Subject Progress</h2>
               {useTempDashboard && <span className="text-[11px] text-[#71717A]">Temporary session data</span>}
             </div>
-            <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
+            <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
               {subjectProgress.map((subject) => {
                 // Each subject keeps its own color; never fall back to one shared blue.
                 const subjectColor = subject.subjectColor
@@ -365,7 +359,7 @@ export default function DashboardPage() {
               </span>
             </div>
 
-            <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
+            <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
               {assignments.map((assign) => {
                 const isDone = assign.status === "completed";
                 return (
@@ -450,7 +444,7 @@ export default function DashboardPage() {
           </div>
 
           {nextActions.length === 0 ? (
-            <div className="app-empty-state rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] text-[#71717A] text-[13px]">
+            <div className="app-empty-state rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] text-[#71717A] text-[13px]">
               <p>No recommendations yet. Add subjects and study materials to receive personalized AI study picks.</p>
             </div>
           ) : (
@@ -458,7 +452,7 @@ export default function DashboardPage() {
               {nextActions.map((action, idx) => (
                 <div
                   key={action.id}
-                  className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 ease-out flex flex-col justify-between space-y-3 group shadow-sm hover:bg-[var(--card-bg)] animate-item-slide-up cm-card ui-card"
+                  className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 ease-out flex flex-col justify-between space-y-3 group shadow-sm hover:bg-[var(--card-surface)] animate-item-slide-up cm-card ui-card"
                   style={{ animationDelay: `${idx * 100}ms` }}
                 >
                   <div>
@@ -499,7 +493,7 @@ export default function DashboardPage() {
             <span className="text-[12px] text-[#71717A] font-normal">Last 7 days</span>
           </div>
 
-          <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
+          <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
             {recentActivities.length === 0 ? (
               <div className="app-empty-state text-[#71717A] text-[13px]">
                 <p>No recent activity yet. Study files or complete a quiz to see your activity here.</p>
