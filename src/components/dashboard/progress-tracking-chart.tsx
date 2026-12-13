@@ -73,7 +73,7 @@ function ProgressTooltip({ active, payload, subjects, scoredSubjectIds, showOver
   const studyHours = point.studyHours;
 
   return (
-    <div className="min-w-[168px] rounded-[10px] border border-white/[0.1] bg-[#1a1a1a]/95 p-3 text-[11px] shadow-xl backdrop-blur-md">
+    <div className="min-w-[168px] rounded-[10px] border border-white/[0.1] bg-[var(--card-surface)] p-3 text-[11px] shadow-xl backdrop-blur-md">
       <div className="mb-2 border-b border-white/[0.08] pb-1 font-medium text-[#E5E5E5]">{point.label}</div>
       <div className="mb-1.5 flex items-center gap-1.5 text-[#D4D4D8]">
         <Clock className="h-3 w-3 text-[#55C98A]" />
@@ -126,7 +126,7 @@ export function ProgressTrackingChart({ dataset, subjectProgress = [] }: Progres
   const animatedTasks = useAnimatedCounter(currentMetrics?.activitiesCompleted ?? 0);
 
   return (
-    <section className="space-y-4 rounded-[var(--radius-card-outer)] border border-white/[0.08] bg-[#242424]/70 p-5 shadow-sm backdrop-blur-md transition-colors duration-200 hover:border-white/[0.16] sm:p-6" aria-labelledby="dashboard-progress-title">
+    <section className="space-y-4 rounded-[var(--radius-card-outer)] border border-white/[0.08] bg-[var(--card-surface)] p-5 shadow-sm transition-colors duration-200 hover:border-white/[0.16] sm:p-6" aria-labelledby="dashboard-progress-title">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5">
           <TrendingUp className="h-5 w-5 shrink-0 text-[#A1A1AA]" aria-hidden="true" />
@@ -166,7 +166,7 @@ export function ProgressTrackingChart({ dataset, subjectProgress = [] }: Progres
       )}
 
       {!hasChartData ? (
-        <div className="app-empty-state h-[190px] rounded-[12px] border border-dashed border-white/[0.08] bg-[#161616]">
+        <div className="app-empty-state h-[190px] rounded-[12px] border border-dashed border-white/[0.08] bg-[var(--card-surface)]">
           <Activity className="mb-1.5 h-5 w-5 text-[#525252]" aria-hidden="true" />
           <p className="text-[13px] font-medium text-[#E5E5E5]">No progress data for this period</p>
           <p className="mt-0.5 max-w-xs text-[12px] font-normal leading-tight text-[#A1A1AA]">

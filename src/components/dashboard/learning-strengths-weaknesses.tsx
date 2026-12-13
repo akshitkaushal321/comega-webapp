@@ -74,7 +74,7 @@ export function LearningStrengthsWeaknesses({
   }
 
   return (
-    <div style={{ "--i": 0 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] shadow-sm font-sans space-y-5 transition-all duration-200 hover:border-white/[0.14] cm-card cm-reveal">
+    <div style={{ "--i": 0 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm font-sans space-y-5 transition-all duration-200 hover:border-white/[0.14] cm-card cm-reveal">
       {/* ── Section Header ── */}
       <div>
         <h2 className="text-[16px] font-semibold text-white tracking-tight leading-tight">
@@ -87,7 +87,7 @@ export function LearningStrengthsWeaknesses({
 
       {/* ── Empty State when data is insufficient ── */}
       {totalAnalyzed === 0 ? (
-        <div className="py-8 px-4 rounded-[12px] bg-[#141414] border border-white/[0.05] text-center space-y-3">
+        <div className="py-8 px-4 rounded-[12px] bg-[var(--card-surface)] border border-white/[0.05] text-center space-y-3">
           <div className="w-10 h-10 rounded-full bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto text-[#71717A] cm-float">
             <Brain className="w-5 h-5 text-[#A1A1AA]" />
           </div>
@@ -113,7 +113,7 @@ export function LearningStrengthsWeaknesses({
           {/* ── Strengths and Weaknesses stacked vertically ── */}
           <div className="flex flex-col gap-3">
             {/* ── Left Card: Strengths ── */}
-            <div style={{ "--i": 1 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[12px] bg-[#141414] border border-white/[0.04] flex flex-col justify-between shadow-sm hover:border-white/[0.08] transition-all cm-card cm-reveal">
+            <div style={{ "--i": 1 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[12px] bg-[var(--card-surface)] border border-white/[0.04] flex flex-col justify-between shadow-sm hover:border-white/[0.08] transition-all cm-card cm-reveal">
               <div>
                 {/* Header Row */}
                 <div className="flex items-center justify-between mb-4">
@@ -186,7 +186,7 @@ export function LearningStrengthsWeaknesses({
             </div>
 
             {/* ── Right Card: Weaknesses ── */}
-            <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[12px] bg-[#141414] border border-white/[0.04] flex flex-col justify-between shadow-sm hover:border-white/[0.08] transition-all cm-card cm-reveal">
+            <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[12px] bg-[var(--card-surface)] border border-white/[0.04] flex flex-col justify-between shadow-sm hover:border-white/[0.08] transition-all cm-card cm-reveal">
               <div>
                 {/* Header Row */}
                 <div className="flex items-center justify-between mb-4">
