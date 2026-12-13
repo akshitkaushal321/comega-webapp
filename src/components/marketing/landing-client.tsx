@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Lenis from "lenis";
+import { HeroTogetherCanvas } from "@/components/marketing/hero-together-canvas";
 
 const SISM_STAGES: [string, string][] = [
   ["Context", "Reads history, intent and references, so “it” means mitosis."],
@@ -149,6 +150,7 @@ export function LandingClient() {
 </nav>
 
 <section className="hero mid">
+<HeroTogetherCanvas />
 <div className="orb" data-speed=".35">
 </div>
 <h1>Learning makes more sense<br />when it comes together.</h1>
