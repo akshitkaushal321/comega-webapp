@@ -10,7 +10,7 @@
   --cm-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --cm-fast: 120ms;
   --cm-base: 200ms;
-  --cm-slow: 300ms;
+  --cm-slow: 180ms;
 
   --cm-line: rgba(255, 255, 255, 0.08);
   --cm-line-hover: rgba(255, 255, 255, 0.16);
@@ -115,7 +115,7 @@ nav a[aria-current="page"]::before {
 /* Add .cm-reveal to the page's main blocks; --i sets the order (0,1,2...). */
 .cm-reveal {
   animation: cm-rise var(--cm-slow) var(--cm-ease) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
+  animation-delay: calc(var(--i, 0) * 40ms);
 }
 @keyframes cm-rise {
   from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
