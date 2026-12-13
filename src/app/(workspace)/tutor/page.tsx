@@ -7,6 +7,7 @@ import {
   Mic,
   Camera,
   ArrowUp,
+  ArrowDown,
   Sparkles,
   X,
   Loader2,
@@ -841,7 +842,8 @@ export default function TutorPage() {
   const [activeModelId, setActiveModelId] = useState<string>(MODEL_OPTIONS[0].id);
   const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>("medium");
   // Backend-driven research activity stage, surfaced over the tutor SSE stream.
-  const [researchStage, setResearchStage] = useState<SISMResearchStage>("understanding");
+  const [researchStage, setResearchStage] = useState<SISMResearchStage | null>(null);
+  const [showLatest, setShowLatest] = useState(false);
 
   // Gemini-style compact composer: starts as a slim pill on an empty chat and
   // expands into the full composer as soon as the student engages with it.
@@ -975,6 +977,7 @@ export default function TutorPage() {
     if (!generationActiveRef.current) return;
     isUserScrolledUpRef.current = true;
     stopSmoothFollow();
+    setShowLatest(true);
   }, [stopSmoothFollow]);
 
   // Track if user manually scrolled up so we don't yank their reading position.
@@ -985,8 +988,17 @@ export default function TutorPage() {
     const scroll = resolveFollowScroll(chatContainerRef.current);
     const distanceFromBottom = scroll.max - scroll.current;
     isUserScrolledUpRef.current = distanceFromBottom > 120;
+    setShowLatest(distanceFromBottom > 120);
     // Scrolling back to the bottom while generating re-arms the smooth follow.
     if (!isUserScrolledUpRef.current && generationActiveRef.current) startSmoothFollow();
+  }, [startSmoothFollow]);
+
+  // "Latest" jump button: re-arm follow and ease back to the newest content.
+  const scrollToLatest = useCallback(() => {
+    isUserScrolledUpRef.current = false;
+    suppressAutoScrollRef.current = false;
+    setShowLatest(false);
+    startSmoothFollow();
   }, [startSmoothFollow]);
 
   // The page (not the feed) is the scroll container on tall layouts.
@@ -1324,7 +1336,7 @@ export default function TutorPage() {
               !msg.error &&
               Boolean(msg.body.trim())
           )
-          .slice(-12)
+          .slice(-24)
           .map((msg) => ({
             role: msg.role as "user" | "assistant",
             content: msg.body.slice(0, 12000),
@@ -1356,6 +1368,7 @@ export default function TutorPage() {
             reasoningEffort: reasoningLevel,
             responseLanguage: preferences.responseLanguage,
             useExternalResearch: true,
+            useUserMemory: preferences.allowDataPersonalization,
             attachments: requestAttachments.map(({ name, mimeType, dataUrl }) => ({ name, mimeType, dataUrl })),
             ...(subjectContext ? { subjectContext: subjectContext.payload } : {}),
             ...(preferences.allowDataPersonalization ? { userDataContext: buildUserDataSnapshot() } : {}),
@@ -1882,6 +1895,7 @@ export default function TutorPage() {
       {/* Home-screen-scoped styles (welcome state only; inert in chat) */}
       <style>{`
 .tutor-stage.tutor-home-scope{background:#050506;color:#eef4f0}
+.tutor-stage.tutor-stage-chat{background:#09080a}
 .cm-home-orb{animation:cm-home-breathe 9s ease-in-out infinite alternate}
 @keyframes cm-home-breathe{to{transform:translateY(-14px)}}
 @media (prefers-reduced-motion: reduce){.cm-home-orb{animation:none}}
@@ -1969,7 +1983,7 @@ export default function TutorPage() {
               onWheel={handleUserScrollIntent}
               onTouchStart={handleUserScrollIntent}
               onPointerDown={handleUserScrollIntent}
-              className="tutor-chat-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-0.5 pb-4 mx-auto w-full max-w-[768px]"
+              className="tutor-chat-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3.5 pr-0.5 pb-4 mx-auto w-full max-w-[720px]"
             >
               {messages.map((msg, idx) => (
                 <ChatMessageItem
@@ -2021,7 +2035,7 @@ export default function TutorPage() {
           style={{ "--i": 2 } as React.CSSProperties}
           className={`cm-reveal z-20 mx-auto w-full px-1 ${
             hasMessages && !isLoadingHistory
-              ? "tutor-composer-dock max-w-[640px] pt-2 pb-2"
+              ? "tutor-composer-dock max-w-[720px] pt-2 pb-2"
               : "sticky bottom-0 max-w-[680px] pt-1 pb-1"
           }`}
         >
@@ -2029,9 +2043,9 @@ export default function TutorPage() {
             ref={composerSurfaceRef}
             onClick={() => { if (composerCollapsed) expandComposer(); }}
             onBlur={() => { /* Keep the expanded composer stable after the first click. */ }}
-          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[24px] bg-[#0a0a0b]
-              border border-white/[0.08] shadow-xl flex flex-col gap-1.5
-              focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
+          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[28px] bg-[#151317]
+              border border-white/10 shadow-xl flex flex-col gap-1.5
+              focus-within:border-[#ff4d97]/50 transition-all duration-300 cm-input
               ${composerCollapsed ? "tutor-composer-collapsed" : "tutor-composer-open"}`}
           >
             {composerCollapsed ? (
@@ -2371,7 +2385,7 @@ export default function TutorPage() {
                   <button
                     type="button"
                     onClick={handleStopGeneration}
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full text-white flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] bg-white/[0.12] hover:bg-white/[0.22] border border-white/20"
+                    className="h-10 w-10 rounded-full text-white flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] bg-[#ff2d87] hover:bg-[#ff2d87]/90 border border-transparent"
                     title="Stop generation"
                     aria-label="Stop generation"
                   >
@@ -2382,7 +2396,7 @@ export default function TutorPage() {
                     type="button"
                     onClick={handleSubmit}
                     disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
-                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] cm-glow cm-sheen ${!inputValue.trim() && !selectedChip && attachments.length === 0 ? "bg-[#4c4c55] text-[#141416] hover:scale-100" : "bg-white text-[#121212] hover:bg-white"}`}
+                    className={`h-10 w-10 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] cm-glow cm-sheen ${!inputValue.trim() && !selectedChip && attachments.length === 0 ? "bg-white/[0.08] text-white/40 hover:scale-100" : "bg-[#ff2d87] text-white hover:bg-[#ff2d87]/90"}`}
                     aria-label="Send"
                   >
                     <ArrowUp className="relative z-10 w-4 h-4 stroke-[2.2] animate-fade-in" />
@@ -2455,6 +2469,16 @@ export default function TutorPage() {
         )}
 
       </div>
+      {hasMessages && showLatest && (
+        <button
+          type="button"
+          onClick={scrollToLatest}
+          className="fixed bottom-[150px] left-1/2 z-30 inline-flex min-h-[36px] -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/10 bg-[#1b181e] px-4 py-[4px] text-[13px] text-white shadow-lg transition-colors hover:border-white/25 focus-visible:outline-2 focus-visible:outline-[#ff6fae] focus-visible:outline-offset-2 lg:bottom-[104px]"
+        >
+          <ArrowDown className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+          Latest
+        </button>
+      )}
       <CodeRunnerPanel />
       </div>
 

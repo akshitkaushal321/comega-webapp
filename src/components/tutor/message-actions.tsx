@@ -60,14 +60,14 @@ export const MessageActions = memo(function MessageActions({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1 pt-3 mt-2 text-white select-none">
+    <div className="mt-5 flex flex-wrap items-center gap-1 text-white select-none">
       {/* 1. Voice Speaker Playback (TTS) */}
       <VoiceSpeakerButton messageId={message.id} rawText={stripChartBlocks(message.body)} />
 
       {/* 2. Copy Action with Smooth Transition */}
       <button
         onClick={handleCopy}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-all duration-150 active:scale-[0.92]"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-[#1b181e] hover:text-white transition-all duration-150 active:scale-[0.92]"
         title="Copy plain text"
         aria-label="Copy plain text"
       >
@@ -89,7 +89,7 @@ export const MessageActions = memo(function MessageActions({
       {/* 2b. Download as .txt file */}
       <button
         onClick={handleDownloadTxt}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-all duration-150 active:scale-[0.92]"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-[#1b181e] hover:text-white transition-all duration-150 active:scale-[0.92]"
         title="Download as .txt file"
         aria-label="Download response as .txt file"
       >
@@ -101,7 +101,7 @@ export const MessageActions = memo(function MessageActions({
         <button
           onClick={handleRegenerateClick}
           disabled={isRegeneratingLocal}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-all duration-150 active:scale-[0.92] disabled:opacity-50"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-[#1b181e] hover:text-white transition-all duration-150 active:scale-[0.92] disabled:opacity-50"
           title="Regenerate alternative explanation"
           aria-label="Regenerate response"
         >
@@ -122,7 +122,7 @@ export const MessageActions = memo(function MessageActions({
           className={`inline-flex h-8 w-8 items-center justify-center rounded-md text-white transition-all duration-150 active:scale-[0.92] ${
             isSaved
               ? "bg-white/[0.08]"
-              : "hover:bg-white/[0.06] hover:text-white"
+              : "hover:bg-[#1b181e] hover:text-white"
           }`}
           title="Save note to Library"
           aria-label="Save response to library"
@@ -145,7 +145,7 @@ export const MessageActions = memo(function MessageActions({
       <div className="flex items-center gap-1">
         <button
           onClick={() => setFeedback((prev) => (prev === "helpful" ? null : "helpful"))}
-          className={`flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-colors ${
+          className={`flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-[#1b181e] hover:text-white transition-colors ${
             feedback === "helpful" ? "bg-white/[0.08]" : ""
           }`}
           title="Helpful explanation"
@@ -155,7 +155,7 @@ export const MessageActions = memo(function MessageActions({
         </button>
         <button
           onClick={() => setFeedback((prev) => (prev === "unhelpful" ? null : "unhelpful"))}
-          className={`flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-white/[0.06] hover:text-white transition-colors ${
+          className={`flex h-8 w-8 items-center justify-center rounded-md text-white hover:bg-[#1b181e] hover:text-white transition-colors ${
             feedback === "unhelpful" ? "bg-white/[0.08]" : ""
           }`}
           title="Needs improvement"

@@ -9,8 +9,6 @@ import { ResourceCard } from "./resource-card";
 import { KnowledgeCardsPanel } from "./knowledge-cards-panel";
 import { MessageActions } from "./message-actions";
 import { isResourceSaved } from "@/lib/library-service";
-import { SourceBar } from "./source-bar";
-import { SourceReferences } from "./source-references";
 import { WebImageGallery } from "./web-image-gallery";
 import { ThinkingIndicator } from "./thinking-indicator";
 import type { SISMResearchStage } from "@/types/sism";
@@ -58,7 +56,21 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const [showUserActions, setShowUserActions] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [contentHeight, setContentHeight] = useState(0);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const streamStartRef = useRef<number | null>(null);
+  const [thoughtSeconds, setThoughtSeconds] = useState<number | null>(null);
   const userContentRef = useRef<HTMLDivElement | null>(null);
+
+  // Capture the real thinking duration: stream start -> first streamed token.
+  useEffect(() => {
+    if (isUser) return;
+    if (isStreaming && !msg.body && streamStartRef.current === null) {
+      streamStartRef.current = Date.now();
+    }
+    if (isStreaming && msg.body && thoughtSeconds === null && streamStartRef.current !== null) {
+      setThoughtSeconds(Math.max(1, Math.round((Date.now() - streamStartRef.current) / 1000)));
+    }
+  }, [isUser, isStreaming, msg.body, thoughtSeconds]);
 
   useEffect(() => {
     if (!isUser) return;
@@ -80,7 +92,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
 
   if (isUser) {
     return (
-      <div className="group flex flex-col items-end ml-auto max-w-sm sm:max-w-md animate-user-msg-in">
+      <div className="group flex flex-col items-end ml-auto max-w-sm sm:max-w-md mb-7 animate-user-msg-in">
         <div
           role="button"
           tabIndex={0}
@@ -109,7 +121,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               setShowUserActions((value) => !value);
             }
           }}
-          className="cursor-pointer touch-manipulation p-3.5 sm:p-4 rounded-tl-[12px] rounded-tr-[12px] rounded-bl-[12px] rounded-br-[3px] text-[15px] sm:text-[16px] leading-[1.6] font-normal bg-[var(--card-surface)] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
+          className="cursor-pointer touch-manipulation px-[18px] py-[10px] rounded-tl-[20px] rounded-tr-[20px] rounded-bl-[6px] rounded-br-[20px] text-[16px] leading-[1.7] font-normal bg-[#1b181e] text-white select-text"
         >
           {msg.attachments && msg.attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached files">
@@ -150,7 +162,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             {isCollapsible && (
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#262629] via-[#262629]/85 to-transparent transition-opacity duration-150 ${
+                className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#1b181e] via-[#1b181e]/85 to-transparent transition-opacity duration-150 ${
                   isExpanded ? "opacity-0" : "opacity-100"
                 }`}
               />
@@ -200,7 +212,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             )}
           </div>
         )}
-        <span className="text-[12px] text-[#8E8E9E] mt-1 mr-1 font-normal">You</span>
       </div>
     );
   }
@@ -208,7 +219,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   // Assistant Message
   return (
     <div className="flex flex-col items-start mr-auto w-full max-w-none animate-gemini-in">
-      <div className="w-full text-[17px] sm:text-[18px] leading-[1.65] font-light text-[#E5E7EB] select-text">
+      <div className="w-full text-[16px] leading-[1.7] font-normal text-[#dcd8de] select-text">
         {/* Error State */}
         {msg.error ? (
           <div className="space-y-2 text-rose-400">
@@ -216,7 +227,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <AlertCircle className="w-4 h-4" />
               <span>A little hiccup</span>
             </div>
-            <p className="text-[11px] text-[#9CA3AF]">
+            <p className="text-[14px] leading-[1.7] text-[#9b939f]">
               {msg.body || "Could not get an answer right now. Please check your internet and try again."}
             </p>
             {onRetry && (
@@ -231,37 +242,56 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         ) : (
           <>
-            {/* Thinking state collapses smoothly as the first tokens arrive and
-                is gone entirely once streaming settles (success or failure). */}
-            <div
-              className={`grid transition-all duration-300 ease-out ${
-                msg.body || !isStreaming ? "max-h-0 opacity-0" : "max-h-40 opacity-100"
-              }`}
-              aria-hidden={Boolean(msg.body) || !isStreaming}
-            >
-              <ThinkingIndicator stage={researchStage} />
-            </div>
+            {/* Reference status line: live stage while thinking, then
+                "Thought for Xs · N sources" (real values) toggling sources. */}
+            {(isStreaming || thoughtSeconds !== null || (msg.sources?.length ?? 0) > 0) && (
+              <>
+                <ThinkingIndicator
+                  mode={isStreaming && !msg.body ? "live" : "done"}
+                  stage={researchStage}
+                  thoughtSeconds={thoughtSeconds}
+                  sourceCount={msg.sources?.length ?? 0}
+                  sourcesOpen={sourcesOpen}
+                  onToggleSources={() => setSourcesOpen((open) => !open)}
+                />
+                {sourcesOpen && msg.sources && msg.sources.length > 0 && (
+                  <div className="my-2 flex flex-wrap gap-2">
+                    {msg.sources.map((source) => (
+                      <a
+                        key={source.id}
+                        href={source.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={source.title}
+                        className="inline-flex min-h-[28px] max-w-full items-center gap-1.5 rounded-full border border-white/10 px-3 py-[2px] text-[13px] leading-[1.4] text-[#bbb4be] transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#ff6fae] focus-visible:outline-offset-2"
+                      >
+                        {source.favicon && (
+                          <img
+                            src={source.favicon}
+                            alt=""
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 shrink-0 rounded-full"
+                            onError={(event) => { event.currentTarget.style.display = "none"; }}
+                          />
+                        )}
+                        <span className="max-w-[220px] truncate">{source.domain}</span>
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
 
             {/* Real web images come first after the thinking state. */}
             {msg.images && msg.images.length > 0 && (
               <WebImageGallery images={msg.images} />
             )}
 
-            {/* Compact sources bar at the top of the response, directly above the answer. */}
-            {!isStreaming && msg.sources && msg.sources.length > 0 && (
-              <SourceBar sources={msg.sources} />
-            )}
-
-            {/* Rich formatted response, fading in as the indicator fades out. */}
+            {/* Rich formatted response */}
             {msg.body && (
               <div className="animate-fade-in">
                 <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} onOpenRunner={onOpenRunner} />
               </div>
-            )}
-
-            {/* ChatGPT-style source disclosure — kept below the generated answer. */}
-            {!isStreaming && msg.sources && msg.sources.length > 0 && (
-              <SourceReferences sources={msg.sources} />
             )}
 
             {/* Document Source Citations */}
@@ -332,9 +362,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
         )}
       </div>
 
-      <div className="flex items-center gap-2 mt-1 ml-1 text-[10px] text-[#6B7280]">
-        <span>{new Date(msg.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-      </div>
     </div>
   );
 });

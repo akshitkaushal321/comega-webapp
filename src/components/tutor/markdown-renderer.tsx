@@ -62,7 +62,7 @@ function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockPr
   };
 
   return (
-    <div className="cm-code-block my-4 w-full max-w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#161618]">
+    <div className="cm-code-block my-4 w-full max-w-full overflow-hidden rounded-xl border border-white/10 bg-[#151317]">
       {/* ── Header: language label + copy button ───────────────────────── */}
       <div className="flex h-9 items-center justify-between gap-3 border-b border-white/[0.07] bg-[#111113] px-3.5">
         <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-[#71717A] select-none">
@@ -242,7 +242,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       if (!tableRows.length) return;
       const [header, ...rows] = tableRows;
       result.push(
-        <div key={`table-${key}`} className="my-5 overflow-x-auto rounded-[12px] border border-white/[0.08] bg-white/[0.015]">
+        <div key={`table-${key}`} className="my-5 overflow-x-auto rounded-[12px] border border-white/10 bg-white/[0.02]">
           <table className="w-full min-w-[440px] border-collapse text-left text-[14px] sm:text-[15px]">
             <thead className="border-b border-white/[0.09] bg-white/[0.04]">
               <tr>{header.map((cell, index) => (
@@ -255,7 +255,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
               {rows.filter((row) => !row.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))).map((row, rowIndex) => (
                 <tr key={rowIndex} className="align-top transition-colors hover:bg-white/[0.035]">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed text-white sm:px-3.5 ${cellIndex === 0 ? "font-semibold" : "font-light"}`}>
+                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-[1.7] sm:px-3.5 ${cellIndex === 0 ? "font-semibold text-white" : "font-normal"}`}>
                       {inline(cell.trim())}
                     </td>
                   ))}
@@ -330,15 +330,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       if (heading) {
         const level = heading[1].length;
         const Tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
-        const size = compact
-          ? "text-[15px] sm:text-[16px]"
-          : level === 1
-            ? "text-[22px] sm:text-[27px]"
-            : level === 2
-              ? "text-[21px] sm:text-[26px]"
-              : "text-[18px] sm:text-[22px]";
+        const size = level === 1 ? "text-[19px]" : level === 2 ? "text-[17px]" : "text-[16px]";
         result.push(
-          <Tag key={index} className={`mb-2 mt-6 font-semibold leading-snug text-white first:mt-0 ${size}`}>
+          <Tag key={index} className={`mb-2 mt-7 font-semibold leading-[1.4] text-white first:mt-0 ${size}`}>
             {inline(heading[2])}
           </Tag>
         );
@@ -346,7 +340,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       const quote = line.match(/^>\s?(.*)$/);
       if (quote) {
-        result.push(<blockquote key={index} className="my-3 border-l-2 border-white/15 pl-3 font-light text-white">{inline(quote[1])}</blockquote>);
+        result.push(<blockquote key={index} className="my-5 border-l-2 border-[#ff4d97] py-0.5 pl-4 font-normal">{inline(quote[1])}</blockquote>);
         continue;
       }
       const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
@@ -368,8 +362,8 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 font-light text-white marker:text-white">
-            {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
+          <ul key={`ul-${index}`} className="my-3 list-disc pl-[22px] font-normal marker:text-[#ff6fae]">
+            {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ul>
         );
         continue;
@@ -392,13 +386,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 font-light text-white marker:text-white">
-            {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
+          <ol key={`ol-${index}`} className="my-3 list-decimal pl-[22px] font-normal marker:text-[#ff6fae]">
+            {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ol>
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.95] font-light text-white first:mt-0">{inline(line)}</p>);
+      result.push(<p key={index} className="my-3 leading-[1.7] font-normal first:mt-0">{inline(line)}</p>);
     }
 
     if (inCode) {
@@ -439,11 +433,11 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
     }
 
     return result;
-  }, [content, sources, compact, isStreaming, onOpenRunner]);
+  }, [content, sources, isStreaming, onOpenRunner]);
 
   return (
     <div
-      className={`${compact ? "chat-compact text-[16px] leading-[1.65] sm:text-[17px]" : ""}${isStreaming ? " response-streaming" : ""}`}
+      className={`${compact ? "chat-compact" : ""}${isStreaming ? " response-streaming" : ""}`}
     >
       {elements}
     </div>
@@ -510,9 +504,9 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         aria-label={`Source ${source.id}: ${source.title} (${publisher})`}
-        className="citation-badge group inline-grid h-[18px] min-w-[18px] place-items-center rounded-[5px] border border-[#579BFF]/25 bg-[#579BFF]/15 px-1 font-[inherit] text-[10px] font-bold leading-none text-[#8FC0FF] no-underline transition-colors hover:border-[#579BFF]/50 hover:bg-[#579BFF]/25 hover:text-white focus:outline-none focus-visible:border-[#579BFF]/60 focus-visible:ring-2 focus-visible:ring-[#579BFF]/30"
+        className="citation-badge group inline-grid h-[17px] min-w-[17px] place-items-center rounded-[5px] bg-[#ff4d97]/[0.12] px-1 align-super font-[inherit] text-[11px] font-semibold leading-[17px] text-[#ff8fc0] no-underline transition-colors hover:bg-[#ff4d97]/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#ff6fae] focus-visible:outline-offset-2"
       >
-        [{marker.replace(/^\[|\]$/g, "")}]
+        {marker.replace(/^\[|\]$/g, "")}
       </a>
       {open && (
         <span
@@ -533,7 +527,7 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
             <span className="truncate text-[11px] font-semibold text-[#E5E7EB]">{source.title}</span>
           </span>
           {publisher ? (
-            <span className="mt-1 block truncate text-[10px] text-[#8FC0FF]">{publisher}</span>
+            <span className="mt-1 block truncate text-[10px] text-[#ff8fc0]">{publisher}</span>
           ) : null}
           {source.url ? (
             <a
@@ -542,7 +536,7 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
               rel="noopener noreferrer"
               aria-label={`Open source: ${source.title}`}
               onClick={(event) => event.stopPropagation()}
-              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-[#8FC0FF] transition-colors hover:text-[#A5C8FF]"
+              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-[#ff8fc0] transition-colors hover:text-white"
             >
               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
               <span>Open source</span>
@@ -565,10 +559,10 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (link) {
       const [, bang, label, url] = link;
       if (bang === "!") {
-        return <img key={index} src={url} alt={label} loading="lazy" className="my-2 max-h-[320px] w-auto max-w-full rounded-[10px] border border-white/[0.08] object-contain" />;
+        return <img key={index} src={url} alt={label} loading="lazy" className="my-2 max-h-[320px] w-auto max-w-full rounded-[12px] border border-white/10 object-contain" />;
       }
       return (
-        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="font-medium text-[#8FC0FF] underline decoration-[#8FC0FF]/40 underline-offset-2 hover:decoration-[#8FC0FF]">
+        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-[#ff8fc0] underline decoration-[#ff8fc0]/40 underline-offset-2 transition-colors hover:text-white hover:decoration-white">
           {label || url}
         </a>
       );

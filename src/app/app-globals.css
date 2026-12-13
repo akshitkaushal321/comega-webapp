@@ -1556,7 +1556,7 @@ button:disabled {
   }
 }
 
-/* Word-by-word reveal while a response streams in — Gemini-style soft fade.
+/* Word-by-word reveal while a response streams in — gentle opacity fade only.
    Spans keep stable keys, so only the words that just arrived run the
    animation; earlier text never re-fades. The fade is intentionally longer
    than the per-word cadence (46ms), so consecutive words overlap into a
@@ -1564,14 +1564,9 @@ button:disabled {
 @keyframes cmStreamWordIn {
   0% {
     opacity: 0;
-    transform: translate3d(0, 10px, 0);
-  }
-  55% {
-    opacity: 0.9;
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -1580,7 +1575,45 @@ button:disabled {
   display: inline-block;
   max-width: 100%;
   overflow-wrap: anywhere;
-  animation: cmStreamWordIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cmStreamWordIn 250ms ease-out both;
+}
+
+/* Thinking status: pulsing pink dot + shimmer stage label (comega-chat reference). */
+.cm-think-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d97;
+  flex: none;
+}
+.cm-think-dot.live {
+  animation: cmThinkDotPulse 1.2s ease-in-out infinite;
+}
+@keyframes cmThinkDotPulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.cm-shimmer-label {
+  background: linear-gradient(90deg, #77707c 30%, #fff 50%, #77707c 70%) 0 0 / 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cmShine 1.6s linear infinite;
+}
+@keyframes cmShine {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-think-dot.live {
+    animation: none;
+  }
+  .cm-shimmer-label {
+    animation: none;
+    color: #dcd8de;
+  }
 }
 
 /* Streaming caret, attached inside the last paragraph by MarkdownRenderer. */

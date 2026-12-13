@@ -1,74 +1,86 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { RESEARCH_STAGE_LABELS } from "@/lib/sism/research-stages";
 import type { SISMResearchStage } from "@/types/sism";
 
 interface ThinkingIndicatorProps {
-  /** Current pipeline stage while waiting for the first token. */
+  /** Backend-sent pipeline stage (live phase only; rendered verbatim, never invented). */
   stage?: SISMResearchStage | null;
-  /** Retained for caller compatibility; the header now reads "Thinking". */
-  phrases?: readonly string[];
+  /** "live" while waiting for the first token, "done" once the answer starts. */
+  mode: "live" | "done";
+  /** Real elapsed seconds until the first token (done phase). */
+  thoughtSeconds?: number | null;
+  /** Real number of retrieved sources (done phase). */
+  sourceCount?: number;
+  sourcesOpen?: boolean;
+  onToggleSources?: () => void;
 }
 
 /**
- * ChatGPT-style thinking indicator: a slowly rotating intelligence mark,
- * a live "Thinking · Ns" counter, and a chevron that expands the current
- * pipeline stage. Solid white type, no glow/shimmer. Replaces the old
- * rotating-phrase StatusIndicator on the tutor stream.
+ * Reference-style thinking status (comega-chat.html): a pulsing pink dot
+ * with a shimmer label showing the backend's current stage while live,
+ * then collapsing to "Thought for Xs · N sources" (real values only).
+ * The sources part is omitted entirely when there are no sources.
  */
-export function ThinkingIndicator({ stage }: ThinkingIndicatorProps) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
-    }, 250);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const stageLabel = stage ? RESEARCH_STAGE_LABELS[stage] : null;
-
-  return (
-    <div className="py-1" role="status">
-      <button
-        type="button"
-        onClick={() => setExpanded((value) => !value)}
-        aria-expanded={expanded}
-        className="group inline-flex items-center gap-2 rounded-full py-1 pr-1 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/25"
-      >
-        {/* Rotating intelligence mark */}
-        <svg
-          viewBox="0 0 24 24"
-          className="h-4 w-4 shrink-0 text-white motion-safe:animate-[spin_3s_linear_infinite]"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M12 2c.6 5.9 2.1 8.9 5.4 10.6-3.3 1.7-4.8 4.7-5.4 9.4-.6-4.7-2.1-7.7-5.4-9.4C9.9 10.9 11.4 7.9 12 2Z" />
-        </svg>
-        <span aria-live="polite" className="text-[13px] font-medium leading-none text-white">
-          Thinking · {elapsedSeconds}s
+export function ThinkingIndicator({
+  stage,
+  mode,
+  thoughtSeconds = null,
+  sourceCount = 0,
+  sourcesOpen = false,
+  onToggleSources,
+}: ThinkingIndicatorProps) {
+  if (mode === "live") {
+    return (
+      <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] text-[#98919c]" role="status">
+        <span className="cm-think-dot live" aria-hidden="true" />
+        <span aria-live="polite" className="cm-shimmer-label">
+          {stage ? RESEARCH_STAGE_LABELS[stage] : "Thinking…"}
         </span>
+      </div>
+    );
+  }
+
+  const parts: string[] = [];
+  if (thoughtSeconds !== null) parts.push(`Thought for ${thoughtSeconds}s`);
+  if (sourceCount > 0) parts.push(sourceCount === 1 ? "1 source" : `${sourceCount} sources`);
+  if (!parts.length) return null;
+
+  const label = parts.join(" · ");
+  const content = (
+    <>
+      <span className="cm-think-dot" aria-hidden="true" />
+      <span>{label}</span>
+      {sourceCount > 0 && (
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-white/60 transition-transform duration-300 group-hover:text-white ${expanded ? "rotate-180" : ""}`}
+          className={`h-3.5 w-3.5 shrink-0 text-[#98919c] transition-transform duration-300 ${
+            sourcesOpen ? "rotate-180" : ""
+          }`}
           strokeWidth={2}
           aria-hidden="true"
         />
-      </button>
+      )}
+    </>
+  );
 
-      <div
-        className={`grid transition-all duration-300 ease-out ${expanded && stageLabel ? "mt-1 opacity-100 [grid-template-rows:1fr]" : "opacity-0 [grid-template-rows:0fr]"}`}
-        aria-hidden={!expanded}
+  if (sourceCount > 0 && onToggleSources) {
+    return (
+      <button
+        type="button"
+        onClick={onToggleSources}
+        aria-expanded={sourcesOpen}
+        aria-label={`${label}, ${sourcesOpen ? "hide" : "show"} sources`}
+        className="flex min-h-[28px] items-center gap-2.5 rounded-md text-left text-[14px] text-[#98919c] transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-[#ff6fae] focus-visible:outline-offset-2"
       >
-        <div className="overflow-hidden">
-          <p className="pl-6 text-[12px] leading-snug text-white/50">
-            {stageLabel ?? "Working on your answer…"}
-          </p>
-        </div>
-      </div>
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] text-[#98919c]" role="status">
+      {content}
     </div>
   );
 }
