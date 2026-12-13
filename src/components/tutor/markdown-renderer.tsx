@@ -340,7 +340,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       const quote = line.match(/^>\s?(.*)$/);
       if (quote) {
-        result.push(<blockquote key={index} className="my-5 border-l-2 border-[#ff4d97] py-0.5 pl-4 font-normal">{inline(quote[1])}</blockquote>);
+        result.push(<blockquote key={index} className="my-5 border-l-2 border-white/15 py-0.5 pl-4 font-normal">{inline(quote[1])}</blockquote>);
         continue;
       }
       const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
@@ -362,7 +362,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ul key={`ul-${index}`} className="my-3 list-disc pl-[22px] font-normal marker:text-[#ff6fae]">
+          <ul key={`ul-${index}`} className="my-3 list-disc pl-[22px] font-normal marker:text-white/60">
             {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ul>
         );
@@ -386,7 +386,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ol key={`ol-${index}`} className="my-3 list-decimal pl-[22px] font-normal marker:text-[#ff6fae]">
+          <ol key={`ol-${index}`} className="my-3 list-decimal pl-[22px] font-normal marker:text-white/60">
             {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ol>
         );
@@ -504,7 +504,7 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         aria-label={`Source ${source.id}: ${source.title} (${publisher})`}
-        className="citation-badge group inline-grid h-[17px] min-w-[17px] place-items-center rounded-[5px] bg-[#ff4d97]/[0.12] px-1 align-super font-[inherit] text-[11px] font-semibold leading-[17px] text-[#ff8fc0] no-underline transition-colors hover:bg-[#ff4d97]/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#ff6fae] focus-visible:outline-offset-2"
+        className="citation-badge group inline-grid h-[17px] min-w-[17px] place-items-center rounded-[5px] border border-white/10 bg-white/[0.08] px-1 align-super font-[inherit] text-[11px] font-semibold leading-[17px] text-white no-underline transition-colors hover:bg-white/[0.14] focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2"
       >
         {marker.replace(/^\[|\]$/g, "")}
       </a>
@@ -527,7 +527,7 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
             <span className="truncate text-[11px] font-semibold text-[#E5E7EB]">{source.title}</span>
           </span>
           {publisher ? (
-            <span className="mt-1 block truncate text-[10px] text-[#ff8fc0]">{publisher}</span>
+            <span className="mt-1 block truncate text-[10px] text-[#c9c9ce]">{publisher}</span>
           ) : null}
           {source.url ? (
             <a
@@ -536,7 +536,7 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
               rel="noopener noreferrer"
               aria-label={`Open source: ${source.title}`}
               onClick={(event) => event.stopPropagation()}
-              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-[#ff8fc0] transition-colors hover:text-white"
+              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-white transition-colors hover:text-white underline underline-offset-1"
             >
               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
               <span>Open source</span>
@@ -562,7 +562,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
         return <img key={index} src={url} alt={label} loading="lazy" className="my-2 max-h-[320px] w-auto max-w-full rounded-[12px] border border-white/10 object-contain" />;
       }
       return (
-        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-[#ff8fc0] underline decoration-[#ff8fc0]/40 underline-offset-2 transition-colors hover:text-white hover:decoration-white">
+        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-white underline decoration-white/40 underline-offset-2 transition-colors hover:decoration-white">
           {label || url}
         </a>
       );

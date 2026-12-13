@@ -9,7 +9,6 @@ import {
   Layers,
   HelpCircle,
   Sparkles,
-  Clock3,
   ExternalLink,
   GitBranch,
 } from "lucide-react";
@@ -22,64 +21,27 @@ interface ResourceCardProps {
   isSaved?: boolean;
 }
 
-interface TypeStyle {
-  icon: ReactNode;
-  label: string;
-  badge: string;
-  accent: string;
-}
-
-function typeStyle(type: GeneratedResource["type"]): TypeStyle {
-  const iconClass = "h-3.5 w-3.5 shrink-0";
+function typeMeta(type: GeneratedResource["type"]): { icon: ReactNode; label: string } {
+  const iconClass = "h-4 w-4 shrink-0";
   switch (type) {
     case "pdf":
-      return {
-        icon: <FileText className={iconClass} />,
-        label: "PDF Summary",
-        badge: "bg-rose-500/10 text-[#F87171] border-rose-500/20",
-        accent: "bg-rose-400",
-      };
+      return { icon: <FileText className={iconClass} />, label: "PDF Summary" };
     case "quiz":
-      return {
-        icon: <HelpCircle className={iconClass} />,
-        label: "Practice Quiz",
-        badge: "bg-emerald-500/10 text-[#34D399] border-emerald-500/20",
-        accent: "bg-emerald-400",
-      };
+      return { icon: <HelpCircle className={iconClass} />, label: "Practice Quiz" };
     case "flashcard":
-      return {
-        icon: <Layers className={iconClass} />,
-        label: "Flashcards",
-        badge: "bg-sky-500/10 text-[#7DD3FC] border-sky-500/20",
-        accent: "bg-sky-400",
-      };
+      return { icon: <Layers className={iconClass} />, label: "Flashcards" };
     case "diagram":
-      return {
-        icon: <GitBranch className={iconClass} />,
-        label: "Diagram",
-        badge: "bg-violet-500/10 text-[#C4B5FD] border-violet-500/20",
-        accent: "bg-violet-400",
-      };
+      return { icon: <GitBranch className={iconClass} />, label: "Diagram" };
     case "summary":
-      return {
-        icon: <Sparkles className={iconClass} />,
-        label: "Quick Summary",
-        badge: "bg-[#579BFF]/10 text-[#8FC0FF] border-[#579BFF]/20",
-        accent: "bg-[#8FC0FF]",
-      };
+      return { icon: <Sparkles className={iconClass} />, label: "Quick Summary" };
     default:
-      return {
-        icon: <FileText className={iconClass} />,
-        label: "Study Note",
-        badge: "bg-amber-500/10 text-[#FBBF24] border-amber-500/20",
-        accent: "bg-amber-400",
-      };
+      return { icon: <FileText className={iconClass} />, label: "Study Note" };
   }
 }
 
-/** Shared pill styling for the three equal-width card actions. */
+/** Compact pill actions (Preview / Download / Save) in existing neutral tokens. */
 const ACTION_CLASS =
-  "flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-2 text-[11.5px] font-medium text-[#C4C4CA] transition-all duration-200 hover:border-white/20 hover:bg-white/[0.08] hover:text-white active:scale-[0.98] disabled:opacity-50";
+  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-[12px] font-medium text-[#c9c9ce] transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2";
 
 export const ResourceCard = memo(function ResourceCard({
   resource,
@@ -88,7 +50,7 @@ export const ResourceCard = memo(function ResourceCard({
   isSaved = false,
 }: ResourceCardProps) {
   const [downloading, setDownloading] = useState(false);
-  const style = typeStyle(resource.type);
+  const { icon, label } = typeMeta(resource.type);
 
   const handleDownload = () => {
     setDownloading(true);
@@ -111,54 +73,37 @@ export const ResourceCard = memo(function ResourceCard({
   };
 
   const meta = [
+    label,
     resource.level,
     resource.readMinutes ? `${resource.readMinutes} min read` : null,
     resource.itemCount ? `${resource.itemCount} items` : null,
     resource.pageCount ? `${resource.pageCount} pages` : null,
-  ].filter(Boolean) as string[];
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <div className="group relative mt-2.5 overflow-hidden rounded-[14px] border border-white/[0.08] bg-white/[0.025] p-3.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.04] hover:shadow-lg hover:shadow-black/20 animate-resource-card">
-      <span className={`absolute left-0 top-4 h-8 w-[3px] rounded-r-full ${style.accent} opacity-70`} aria-hidden="true" />
+    <div className="mt-2.5 flex flex-col gap-3 rounded-[12px] border border-white/[0.08] bg-[var(--card-surface)] p-3.5 shadow-sm transition-colors duration-200 hover:border-white/[0.16] animate-resource-card sm:flex-row sm:items-center">
+      <span
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-white/[0.08] bg-white/[0.03] text-[#c9c9ce]"
+        aria-hidden="true"
+      >
+        {icon}
+      </span>
 
-      {/* Header — icon sits inside the type badge, like the new layout. */}
-      <div className="min-w-0 pl-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-[3px] text-[10px] font-semibold ${style.badge}`}>
-            {style.icon}
-            {style.label}
-          </span>
-          {meta.map((item) => (
-            <span key={item} className="inline-flex items-center gap-1 text-[10px] text-[#8E8E9E]">
-              {item.includes("min") && <Clock3 className="h-3 w-3" aria-hidden="true" />}
-              {item}
-            </span>
-          ))}
-        </div>
-        <h4 className="mt-1.5 text-[14px] font-semibold leading-snug text-[#F4F4F5]">
+      <div className="min-w-0 flex-1">
+        <h4 className="truncate text-[14px] font-semibold leading-snug text-[#F4F4F5]">
           {resource.title}
         </h4>
-        <p className="mt-1 line-clamp-2 text-[11.5px] leading-relaxed text-[#A1A1AA]">
-          {resource.description}
-        </p>
+        <p className="mt-0.5 truncate text-[12px] text-[#9CA3AF]">{meta}</p>
+        {resource.description && (
+          <p className="mt-0.5 line-clamp-1 text-[12px] leading-relaxed text-[#71717A]">
+            {resource.description}
+          </p>
+        )}
       </div>
 
-      {/* Topic chips */}
-      {resource.topics && resource.topics.length > 0 && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5 pl-1.5">
-          {resource.topics.map((topic) => (
-            <span
-              key={topic}
-              className="rounded-full border border-white/[0.08] bg-white/[0.035] px-2 py-[3px] text-[10px] text-[#C4C4CA]"
-            >
-              {topic}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Three equal labelled pill actions: Preview / Download / Save */}
-      <div className="mt-3 flex items-center gap-2 border-t border-white/[0.07] pt-3">
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
           onClick={() => onPreview(resource)}
@@ -185,7 +130,7 @@ export const ResourceCard = memo(function ResourceCard({
           title={isSaved ? "Saved to Library" : "Save to Library"}
           aria-label={isSaved ? "Saved to Library" : "Save to Library"}
           className={`${ACTION_CLASS} ${
-            isSaved ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-400" : ""
+            isSaved ? "border-white/[0.16] bg-white/[0.08] text-white" : ""
           }`}
         >
           {isSaved ? (

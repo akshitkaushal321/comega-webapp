@@ -10,6 +10,7 @@ import { KnowledgeCardsPanel } from "./knowledge-cards-panel";
 import { MessageActions } from "./message-actions";
 import { isResourceSaved } from "@/lib/library-service";
 import { WebImageGallery } from "./web-image-gallery";
+import { SourceReferences } from "./source-references";
 import { ThinkingIndicator } from "./thinking-indicator";
 import type { SISMResearchStage } from "@/types/sism";
 
@@ -56,7 +57,6 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   const [showUserActions, setShowUserActions] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [contentHeight, setContentHeight] = useState(0);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
   const streamStartRef = useRef<number | null>(null);
   const [thoughtSeconds, setThoughtSeconds] = useState<number | null>(null);
   const userContentRef = useRef<HTMLDivElement | null>(null);
@@ -121,7 +121,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               setShowUserActions((value) => !value);
             }
           }}
-          className="cursor-pointer touch-manipulation px-[18px] py-[10px] rounded-tl-[20px] rounded-tr-[20px] rounded-bl-[6px] rounded-br-[20px] text-[16px] leading-[1.7] font-normal bg-[#1b181e] text-white select-text"
+          className="cursor-pointer touch-manipulation px-[18px] py-[10px] rounded-tl-[20px] rounded-tr-[20px] rounded-bl-[6px] rounded-br-[20px] text-[16px] leading-[1.7] font-normal bg-[var(--card-surface)] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
         >
           {msg.attachments && msg.attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached files">
@@ -162,7 +162,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             {isCollapsible && (
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#1b181e] via-[#1b181e]/85 to-transparent transition-opacity duration-150 ${
+                className={`pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#0a0a0b] via-[#0a0a0b]/85 to-transparent transition-opacity duration-150 ${
                   isExpanded ? "opacity-0" : "opacity-100"
                 }`}
               />
@@ -219,7 +219,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   // Assistant Message
   return (
     <div className="flex flex-col items-start mr-auto w-full max-w-none animate-gemini-in">
-      <div className="w-full text-[16px] leading-[1.7] font-normal text-[#dcd8de] select-text">
+      <div className="w-full text-[16px] leading-[1.7] font-normal text-[#E5E7EB] select-text">
         {/* Error State */}
         {msg.error ? (
           <div className="space-y-2 text-rose-400">
@@ -242,44 +242,14 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           </div>
         ) : (
           <>
-            {/* Reference status line: live stage while thinking, then
-                "Thought for Xs · N sources" (real values) toggling sources. */}
-            {(isStreaming || thoughtSeconds !== null || (msg.sources?.length ?? 0) > 0) && (
-              <>
-                <ThinkingIndicator
-                  mode={isStreaming && !msg.body ? "live" : "done"}
-                  stage={researchStage}
-                  thoughtSeconds={thoughtSeconds}
-                  sourceCount={msg.sources?.length ?? 0}
-                  sourcesOpen={sourcesOpen}
-                  onToggleSources={() => setSourcesOpen((open) => !open)}
-                />
-                {sourcesOpen && msg.sources && msg.sources.length > 0 && (
-                  <div className="my-2 flex flex-wrap gap-2">
-                    {msg.sources.map((source) => (
-                      <a
-                        key={source.id}
-                        href={source.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={source.title}
-                        className="inline-flex min-h-[28px] max-w-full items-center gap-1.5 rounded-full border border-white/10 px-3 py-[2px] text-[13px] leading-[1.4] text-[#bbb4be] transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#ff6fae] focus-visible:outline-offset-2"
-                      >
-                        {source.favicon && (
-                          <img
-                            src={source.favicon}
-                            alt=""
-                            aria-hidden="true"
-                            className="h-3.5 w-3.5 shrink-0 rounded-full"
-                            onError={(event) => { event.currentTarget.style.display = "none"; }}
-                          />
-                        )}
-                        <span className="max-w-[220px] truncate">{source.domain}</span>
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </>
+            {/* Status line: live backend stage while thinking, then the real
+                "Thought for Xs" once the answer starts. */}
+            {(isStreaming || thoughtSeconds !== null) && (
+              <ThinkingIndicator
+                mode={isStreaming && !msg.body ? "live" : "done"}
+                stage={researchStage}
+                thoughtSeconds={thoughtSeconds}
+              />
             )}
 
             {/* Real web images come first after the thinking state. */}
@@ -292,6 +262,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <div className="animate-fade-in">
                 <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} onOpenRunner={onOpenRunner} />
               </div>
+            )}
+
+            {/* Compact sources pill + expandable source list (below the answer). */}
+            {!isStreaming && msg.sources && msg.sources.length > 0 && (
+              <SourceReferences sources={msg.sources} />
             )}
 
             {/* Document Source Citations */}

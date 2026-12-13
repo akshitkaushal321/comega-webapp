@@ -1895,7 +1895,6 @@ export default function TutorPage() {
       {/* Home-screen-scoped styles (welcome state only; inert in chat) */}
       <style>{`
 .tutor-stage.tutor-home-scope{background:#050506;color:#eef4f0}
-.tutor-stage.tutor-stage-chat{background:#09080a}
 .cm-home-orb{animation:cm-home-breathe 9s ease-in-out infinite alternate}
 @keyframes cm-home-breathe{to{transform:translateY(-14px)}}
 @media (prefers-reduced-motion: reduce){.cm-home-orb{animation:none}}
@@ -2043,9 +2042,9 @@ export default function TutorPage() {
             ref={composerSurfaceRef}
             onClick={() => { if (composerCollapsed) expandComposer(); }}
             onBlur={() => { /* Keep the expanded composer stable after the first click. */ }}
-          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[28px] bg-[#151317]
-              border border-white/10 shadow-xl flex flex-col gap-1.5
-              focus-within:border-[#ff4d97]/50 transition-all duration-300 cm-input
+          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[28px] bg-[#0a0a0b]
+              border border-white/[0.08] shadow-xl flex flex-col gap-1.5
+              focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
               ${composerCollapsed ? "tutor-composer-collapsed" : "tutor-composer-open"}`}
           >
             {composerCollapsed ? (
@@ -2385,7 +2384,7 @@ export default function TutorPage() {
                   <button
                     type="button"
                     onClick={handleStopGeneration}
-                    className="h-10 w-10 rounded-full text-white flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] bg-[#ff2d87] hover:bg-[#ff2d87]/90 border border-transparent"
+                    className="h-10 w-10 rounded-full text-white flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] bg-white/[0.12] hover:bg-white/[0.22] border border-white/20"
                     title="Stop generation"
                     aria-label="Stop generation"
                   >
@@ -2396,7 +2395,7 @@ export default function TutorPage() {
                     type="button"
                     onClick={handleSubmit}
                     disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
-                    className={`h-10 w-10 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] cm-glow cm-sheen ${!inputValue.trim() && !selectedChip && attachments.length === 0 ? "bg-white/[0.08] text-white/40 hover:scale-100" : "bg-[#ff2d87] text-white hover:bg-[#ff2d87]/90"}`}
+                    className={`h-10 w-10 rounded-full flex items-center justify-center transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] cm-glow cm-sheen ${!inputValue.trim() && !selectedChip && attachments.length === 0 ? "bg-[#4c4c55] text-[#141416] hover:scale-100" : "bg-white text-[#121212] hover:bg-white"}`}
                     aria-label="Send"
                   >
                     <ArrowUp className="relative z-10 w-4 h-4 stroke-[2.2] animate-fade-in" />
@@ -2473,7 +2472,7 @@ export default function TutorPage() {
         <button
           type="button"
           onClick={scrollToLatest}
-          className="fixed bottom-[150px] left-1/2 z-30 inline-flex min-h-[36px] -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/10 bg-[#1b181e] px-4 py-[4px] text-[13px] text-white shadow-lg transition-colors hover:border-white/25 focus-visible:outline-2 focus-visible:outline-[#ff6fae] focus-visible:outline-offset-2 lg:bottom-[104px]"
+          className="fixed bottom-[150px] left-1/2 z-30 inline-flex min-h-[36px] -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/10 bg-[var(--card-surface)] px-4 py-[4px] text-[13px] text-white shadow-lg transition-colors hover:border-white/25 focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2 lg:bottom-[104px]"
         >
           <ArrowDown className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           Latest
