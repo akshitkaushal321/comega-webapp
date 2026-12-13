@@ -104,7 +104,7 @@ export const VoiceSpeakerButton = memo(function VoiceSpeakerButton({
           </>
         ) : (
           <>
-            <Volume2 className="h-4 w-4 text-white transition-transform duration-200 group-hover:scale-105" />
+            <Volume2 className="h-4 w-4 text-white transition-transform duration-200 group-hover:scale-105" strokeWidth={2.5} />
             <span className="sr-only">Listen</span>
           </>
         )}

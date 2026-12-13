@@ -1585,8 +1585,8 @@ button:disabled {
   flex: none;
 }
 .cm-think-dots > span {
-  width: 6px;
-  height: 6px;
+  width: 4.5px;
+  height: 4.5px;
   border-radius: 50%;
   background: #ff4d97;
 }

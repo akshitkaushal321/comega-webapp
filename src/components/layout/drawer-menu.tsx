@@ -145,7 +145,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
         <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-4">
           {/* Brand header — full Comega logo with icon + wordmark */}
           <div className="flex items-center justify-between px-1 pb-1">
-            <ComegaLogo height={26} />
+            <ComegaLogo height={30} />
             <button
               onClick={onClose}
               className="w-8 h-8 rounded-md text-[#8e8e96] hover:text-white flex items-center justify-center transition-colors"

@@ -43,8 +43,6 @@ export function ThinkingIndicator({
     <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] text-[#98919c]" role="status">
       <span className="cm-think-dots" aria-hidden="true">
         <span />
-        <span />
-        <span />
       </span>
       <span>Thought for {thoughtSeconds}s</span>
     </div>

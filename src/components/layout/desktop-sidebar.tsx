@@ -209,7 +209,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               aria-label="Comega home"
               className="flex shrink-0 items-center justify-center"
             >
-              <ComegaLogo height={26} />
+              <ComegaLogo height={30} />
             </Link>
             <div className="ml-auto flex items-center">
               <button
