@@ -36,9 +36,8 @@ export default function ThreeStage({ pulse = 0, onPulseReady, className }: Three
     if (!canvas) return;
 
     const loadThree = () => {
-      // @ts-expect-error - Three.js loaded globally from CDN script tag
-      const THREE = (window as unknown as { THREE?: typeof import("three") }).THREE;
-      if (!THREE) return;
+      const THREE = (window as unknown as { THREE: typeof import("three") }).THREE;
+      if (typeof THREE === "undefined") return;
 
       const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
       renderer.setSize(canvas.clientWidth, canvas.clientHeight);
