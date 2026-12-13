@@ -161,7 +161,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                   href={item.href}
                   transitionTypes={navTransitionTypes(pathname, item.href)}
                   onClick={onClose}
-                  className={`flex items-center gap-3.5 px-3.5 py-3 rounded-[12px] text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
+                  className={`flex items-center gap-3 px-3.5 py-3 rounded-[12px] text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
                     isActive
                       ? "bg-[var(--card-surface)] font-medium text-white"
                       : "font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white"
@@ -201,7 +201,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                     key={sub.id}
                     href={`/library/${sub.id}`}
                     onClick={onClose}
-                    className="group relative flex items-center gap-3.5 px-3 py-2.5 rounded-[12px] text-[14px] font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+                    className="group relative flex items-center gap-3 px-3 py-2.5 rounded-[12px] text-[14px] font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
                   >
                     <PikaBookMarked className="relative z-10 h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
                     <span className="relative z-10 truncate">{sub.title}</span>

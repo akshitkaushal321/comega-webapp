@@ -239,7 +239,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   title={item.label}
                   transitionTypes={navTransitionTypes(pathname, item.href)}
                   className={`group flex items-center rounded-[12px] text-[15px] transition-colors ${
-                    isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3.5 px-3.5 py-2.5"
+                    isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-3.5 py-2.5"
                   } ${
                     isActive
                       ? "bg-[var(--card-surface)] font-medium text-white"
@@ -281,7 +281,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   <Link
                     key={subject.id}
                     href={`/library/${subject.id}`}
-                    className="flex items-center gap-3.5 rounded-[12px] px-3.5 py-2.5 text-[14px] text-[#ededf0] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
+                    className="flex items-center gap-3 rounded-[12px] px-3.5 py-2.5 text-[14px] text-[#ededf0] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
                   >
                     <PikaBookMarked
                       className="h-[18px] w-[18px] shrink-0"
