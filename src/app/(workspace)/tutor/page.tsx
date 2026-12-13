@@ -1925,9 +1925,9 @@ export default function TutorPage() {
                 borderRadius: "50%",
                 translate: "-50% 0",
                 background:
-                  "radial-gradient(circle at 50% 0, #1e3d2c 0, #0a1611 22%, #050506 45%)",
+                  "radial-gradient(circle at 50% 0, #2e1220 0, #0d0a10 22%, #050506 45%)",
                 boxShadow:
-                  "inset 0 1px 0 rgba(220,255,238,.9), inset 0 22px 45px -18px rgba(99,242,168,.5), 0 -2px 24px rgba(99,242,168,.45), 0 -12px 70px -6px rgba(99,242,168,.38), 0 -60px 180px rgba(70,190,135,.22)",
+                  "inset 0 1px 0 rgba(255,214,236,.9), inset 0 22px 45px -18px rgba(255,46,136,.5), 0 -2px 24px rgba(255,46,136,.45), 0 -12px 70px -6px rgba(255,46,136,.38), 0 -60px 180px rgba(217,70,143,.22)",
                 backfaceVisibility: "hidden",
               }}
             />
