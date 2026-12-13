@@ -190,7 +190,7 @@ export default function QuizExecutionPage() {
       )}
 
       {/* Progress Bar */}
-      <div style={{ "--i": 1 } as React.CSSProperties} className="w-full bg-[#181818] h-1.5 rounded-full overflow-hidden border border-white/[0.08] cm-reveal">
+      <div style={{ "--i": 1 } as React.CSSProperties} className="w-full bg-[var(--card-surface)] h-1.5 rounded-full overflow-hidden border border-white/[0.08] cm-reveal">
         <div
           className="h-full bg-[#579BFF] transition-all duration-300 rounded-full cm-grow"
           style={{ width: `${((currentIdx + 1) / total) * 100}%` }}
@@ -199,7 +199,7 @@ export default function QuizExecutionPage() {
 
       {!isSubmitted ? (
         /* Active Question Card */
-        <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm cm-card cm-reveal">
+        <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm cm-card cm-reveal">
           <div className="space-y-1.5">
             <span className="text-[11px] font-semibold tracking-wider text-[#579BFF] uppercase">
               Topic: {question.topic}
@@ -216,7 +216,7 @@ export default function QuizExecutionPage() {
                 value={writtenAnswers[currentIdx] ?? ""}
                 onChange={(e) => setWrittenAnswers((prev) => ({ ...prev, [currentIdx]: e.target.value }))}
                 placeholder="Explain the concept in your own words. Cover the definition, the mechanism, and why it matters..."
-                className="w-full p-3.5 sm:p-4 rounded-[10px] bg-[#0a0a0b] border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-y"
+                className="w-full p-3.5 sm:p-4 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-y"
               />
               <p className="text-[11px] text-[#71717A]">
                 Long-form response — write at least a few sentences. You will see a model answer after submitting.
@@ -232,15 +232,15 @@ export default function QuizExecutionPage() {
                     onClick={() => handleSelectOption(idx)}
                     className={`w-full p-3.5 sm:p-4 rounded-[10px] border text-left text-[13px] sm:text-[14px] transition-all duration-200 flex items-start gap-3 cm-card cm-spot ${
                       isChosen
-                        ? "bg-[#282828] border-white/25 text-white shadow-sm"
-                        : "bg-[#181818]/80 border-white/[0.08] text-[#D1D5DB] hover:text-[#E5E5E5] hover:border-white/[0.18] hover:bg-[#202020]"
+                        ? "bg-[var(--card-surface)] border-white/25 text-white shadow-sm"
+                        : "bg-[var(--card-surface)] border border-white/[0.08] text-[#D1D5DB] hover:text-[#E5E5E5] hover:border-white/[0.18] hover:bg-[#202020]"
                     }`}
                   >
                     <span
                       className={`w-5 h-5 rounded-[6px] border flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5 transition-colors ${
                         isChosen
                           ? "bg-[#E5E5E5] text-[#121212] border-[#E5E5E5]"
-                          : "border-white/[0.1] bg-[#141414] text-[#A1A1AA]"
+                          : "border-white/[0.1] bg-[var(--card-surface)] text-[#A1A1AA]"
                       }`}
                     >
                       {String.fromCharCode(65 + idx)}
@@ -271,7 +271,7 @@ export default function QuizExecutionPage() {
         </div>
       ) : (
         /* Results & Review */
-        <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm animate-fade-in cm-card cm-reveal">
+        <div style={{ "--i": 2 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] space-y-5 shadow-sm animate-fade-in cm-card cm-reveal">
           <div className="text-center space-y-2 pb-4 border-b border-white/[0.08]">
             <div className={`inline-flex items-center justify-center w-9 h-9 rounded-[8px] border mb-1 ${
               calculateScore() >= 80
@@ -308,7 +308,7 @@ export default function QuizExecutionPage() {
               return (
                 <div
                   key={q.id}
-                  className="p-3.5 sm:p-4 rounded-[10px] bg-[#0a0a0b] border border-white/[0.08] space-y-2.5"
+                  className="p-3.5 sm:p-4 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="text-[13px] sm:text-[14px] font-medium text-[#E5E5E5] leading-relaxed">
@@ -325,7 +325,7 @@ export default function QuizExecutionPage() {
                     )}
                   </div>
 
-                  <div className="text-[12px] sm:text-[13px] text-[#A1A1AA] bg-[#141414] p-3 sm:p-3.5 rounded-[8px] border border-white/[0.06] space-y-1.5 leading-relaxed">
+                  <div className="text-[12px] sm:text-[13px] text-[#A1A1AA] bg-[var(--card-surface)] p-3 sm:p-3.5 rounded-[8px] border border-white/[0.06] space-y-1.5 leading-relaxed">
                     {longForm ? (
                       <>
                         <div className="font-medium text-[#E5E5E5]">

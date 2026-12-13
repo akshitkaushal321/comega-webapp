@@ -152,7 +152,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
 
   return (
     <aside
-      className={`desktop-sidebar hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col overflow-hidden border-r border-white/\[0.08\] bg-[rgba(13,13,15,0.82)] backdrop-blur-xl transition-[width] duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`desktop-sidebar hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col overflow-hidden border-r border-white/\[0.08\] bg-[rgba(13,13,15,0.65)] backdrop-blur-xl transition-[width] duration-[800ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isCollapsed ? "w-[68px]" : "w-[264px]"
       }`}
     >

@@ -190,7 +190,7 @@ export default function FlashcardsHubPage() {
 
         {/* ── 2. CPIE Weakness Action Banner (if weak topics detected) ── */}
         {weakTopics.length > 0 && (
-          <div className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-gradient-to-r from-[#242424]/90 to-[#1f232d]/90 border border-[#579BFF]/20 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] border border-[#579BFF]/20 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <Zap className="w-5 h-5 text-[#579BFF] shrink-0 mt-0.5" />
               <div>
@@ -226,7 +226,7 @@ export default function FlashcardsHubPage() {
 
         {/* ── 3. Overview Metrics ── */}
         <div style={{ "--i": 1 } as React.CSSProperties} className="grid grid-cols-2 sm:grid-cols-3 gap-3 cm-reveal ui-stat-grid">
-          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] cm-card ui-card">
+          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] cm-card ui-card">
             <div className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-[#579BFF]" />
               Active Decks
@@ -236,7 +236,7 @@ export default function FlashcardsHubPage() {
             </div>
           </div>
 
-          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] cm-card ui-card">
+          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] cm-card ui-card">
             <div className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5 text-[#55C98A]" />
               Total Cards
@@ -246,7 +246,7 @@ export default function FlashcardsHubPage() {
             </div>
           </div>
 
-          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] col-span-2 sm:col-span-1 cm-card ui-card">
+          <div className="p-4 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] col-span-2 sm:col-span-1 cm-card ui-card">
             <div className="text-[11px] font-medium text-[#A1A1AA] uppercase tracking-wider flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#E8C65A]" />
               Engine
@@ -269,7 +269,7 @@ export default function FlashcardsHubPage() {
           </div>
 
           {decks.length === 0 ? (
-            <div className="app-empty-state bg-[#242424]/40 border border-white/[0.06] text-[#A1A1AA] text-[13px] py-12 space-y-3">
+            <div className="app-empty-state bg-[var(--card-bg)] border border-white/[0.06] text-[#A1A1AA] text-[13px] py-12 space-y-3">
               <Layers className="w-8 h-8 text-[#71717A] mx-auto opacity-75 cm-float" />
               <p>No flashcard decks yet. Create your first deck to start practicing!</p>
               <button
@@ -288,11 +288,11 @@ export default function FlashcardsHubPage() {
                   <Link
                     key={deck.id}
                     href={`/flashcards/${deck.id}`}
-                    className="p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/70 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 flex flex-col justify-between space-y-4 group shadow-sm hover:shadow-md cm-card cm-spot ui-card"
+                    className="p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 flex flex-col justify-between space-y-4 group shadow-sm hover:shadow-md cm-card cm-spot ui-card"
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="px-2 py-0.5 rounded-[6px] bg-white/[0.05] border border-white/[0.08] text-[11px] font-medium text-[#A1A1AA]">
+                        <span className="px-2 py-0.5 rounded-[6px] bg-[var(--card-surface)] border border-white/[0.08] text-[11px] font-medium text-[#A1A1AA]">
                           {deck.subjectTitle}
                         </span>
                         <div className="flex items-center gap-2">
@@ -322,7 +322,7 @@ export default function FlashcardsHubPage() {
                         <span className="text-[#A1A1AA]">Mastery</span>
                         <span className="text-white font-medium tabular-nums">{mastery}%</span>
                       </div>
-                      <div className="w-full bg-[#181818] h-1.5 rounded-full overflow-hidden border border-white/[0.06]">
+                      <div className="w-full bg-[var(--card-surface)] h-1.5 rounded-full overflow-hidden border border-white/[0.06]">
                         <div
                           className="h-full bg-[#55C98A] rounded-full transition-all duration-300 cm-grow"
                           style={{ width: `${Math.max(4, mastery)}%` }}
@@ -347,7 +347,7 @@ export default function FlashcardsHubPage() {
         {/* ── 5. Create Deck Modal ── */}
         {isModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
-            <div className="w-full max-w-md p-6 rounded-[var(--radius-card-outer)] bg-[#1e1e1e] border border-white/[0.12] space-y-5 shadow-2xl animate-gemini-in">
+            <div className="w-full max-w-md p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.12] space-y-5 shadow-2xl animate-gemini-in">
               <div className="flex items-center justify-between pb-3 border-b border-white/[0.08]">
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#579BFF]" />
@@ -369,7 +369,7 @@ export default function FlashcardsHubPage() {
                   <select
                     value={selectedSubjectId}
                     onChange={(e) => setSelectedSubjectId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-[10px] bg-[#141414] border border-white/[0.1] text-white text-[13px] focus:outline-none focus:border-[#579BFF]"
+                    className="w-full px-3 py-2 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.1] text-white text-[13px] focus:outline-none focus:border-[#579BFF]"
                   >
                     {subjects.length === 0 ? (
                       <option value="general">General Study</option>
@@ -392,7 +392,7 @@ export default function FlashcardsHubPage() {
                     value={deckTopic}
                     onChange={(e) => setDeckTopic(e.target.value)}
                     placeholder="e.g. Pointer arithmetic, PESTLE analysis..."
-                    className="w-full px-3 py-2 rounded-[10px] bg-[#141414] border border-white/[0.1] text-white text-[13px] placeholder-[#71717A] focus:outline-none focus:border-[#579BFF]"
+                    className="w-full px-3 py-2 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.1] text-white text-[13px] placeholder-[#71717A] focus:outline-none focus:border-[#579BFF]"
                   />
                 </div>
 
@@ -409,7 +409,7 @@ export default function FlashcardsHubPage() {
                         className={`py-2 rounded-[8px] text-[12px] font-medium border transition-all cursor-pointer ${
                           cardCount === cnt
                             ? "bg-white text-black border-white"
-                            : "bg-[#141414] text-[#A1A1AA] border-white/[0.08] hover:text-white"
+                            : "bg-[var(--card-surface)] text-[#A1A1AA] border-white/[0.08] hover:text-white"
                         }`}
                       >
                         {cnt} Cards

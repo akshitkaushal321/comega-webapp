@@ -454,7 +454,7 @@ export default function PlannerPage() {
             Your exams
           </h2>
           {exams.length === 0 ? (
-            <div className="app-empty-state bg-[#242424]/40 border border-dashed border-white/[0.08] text-[#9B9BAA] text-[13px] ui-card">
+            <div className="app-empty-state bg-[var(--card-bg)] border border-dashed border-white/[0.08] text-[#9B9BAA] text-[13px] ui-card">
               <CalendarDays className="w-8 h-8 text-[#71717A] mx-auto cm-float" />
               <p>No exams yet. Add one to build a study plan.</p>
               <button
@@ -481,7 +481,7 @@ export default function PlannerPage() {
                 return (
                   <article
                     key={exam.id}
-                    className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 flex flex-col justify-between space-y-3 shadow-sm cm-card cm-spot ui-card"
+                    className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 flex flex-col justify-between space-y-3 shadow-sm cm-card cm-spot ui-card"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -543,7 +543,7 @@ export default function PlannerPage() {
 
         {/* Today's plan */}
         <div style={{ "--i": 2 } as React.CSSProperties} className="cm-reveal">
-          <div className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] shadow-sm space-y-4 ui-card">
+          <div className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] shadow-sm space-y-4 ui-card">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-[15px] font-semibold text-[#E5E5E5]">{formatDay(selectedDate || localDay())}</h2>
@@ -576,7 +576,7 @@ export default function PlannerPage() {
                   return (
                     <div
                       key={task.id}
-                      className={`flex items-center gap-3 p-3 rounded-[10px] border border-white/[0.06] bg-white/[0.02] ${task.done ? "opacity-60" : ""}`}
+                      className={`flex items-center gap-3 p-3 rounded-[10px] border border-white/[0.06] bg-[var(--card-surface)] ${task.done ? "opacity-60" : ""}`}
                     >
                       <button
                         type="button"
@@ -658,7 +658,7 @@ export default function PlannerPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   {examFocusReadiness && (
-                    <span className="rounded-[7px] border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-[11px] text-[#C4C4CA]">
+                    <span className="rounded-[7px] border border-white/[0.09] bg-[var(--card-surface)] px-2.5 py-1 text-[11px] text-[#C4C4CA]">
                       {examFocusReadiness.percent}% ready
                     </span>
                   )}
@@ -685,7 +685,7 @@ export default function PlannerPage() {
                     return (
                       <div
                         key={task.id}
-                        className={`flex items-center gap-3 rounded-[10px] border border-white/[0.07] bg-black/20 p-2.5 ${task.done ? "opacity-60" : ""}`}
+                        className={`flex items-center gap-3 rounded-[10px] border border-white/[0.07] bg-[var(--card-surface)] p-2.5 ${task.done ? "opacity-60" : ""}`}
                       >
                         <button
                           type="button"
@@ -750,7 +750,7 @@ export default function PlannerPage() {
                   onClick={() => setSelectedDate(day)}
                   aria-pressed={isSelected}
                   className={`min-w-[110px] flex-1 text-left p-3 rounded-[12px] border transition-colors cm-card ${
-                    isSelected ? "border-[#579BFF]/40 bg-[#579BFF]/10" : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05]"
+                    isSelected ? "border-[#579BFF]/40 bg-[#579BFF]/10" : "border-white/[0.08] bg-[var(--card-surface)] hover:bg-[var(--card-surface)]"
                   } ${isExamDay ? "ring-1 ring-[#E8C65A]/40" : ""}`}
                 >
                   <div className="text-[11px] text-[#A1A1AA]">{formatDay(day)}</div>
@@ -776,7 +776,7 @@ export default function PlannerPage() {
             Subject readiness
           </h2>
           {readiness.length === 0 ? (
-            <div className="app-empty-state bg-[#242424]/40 border border-white/[0.06] text-[#9B9BAA] text-[13px] ui-card">
+            <div className="app-empty-state bg-[var(--card-bg)] border border-white/[0.06] text-[#9B9BAA] text-[13px] ui-card">
               <Target className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
               <p>Add subjects and take a quiz to see readiness.</p>
             </div>
@@ -785,7 +785,7 @@ export default function PlannerPage() {
               {readiness.map((item) => (
                 <article
                   key={item.subjectId}
-                  className="p-4 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] shadow-sm space-y-3 cm-card ui-card"
+                  className="p-4 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] shadow-sm space-y-3 cm-card ui-card"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="text-[14px] font-medium text-[#E5E5E5] truncate">{item.subjectTitle}</h3>
@@ -820,7 +820,7 @@ export default function PlannerPage() {
           onClick={() => setShowAddExam(false)}
         >
           <div
-            className="relative w-full max-w-md max-h-[90vh] bg-[#181818] border border-white/[0.12] rounded-[var(--radius-card-outer)] overflow-hidden flex flex-col shadow-2xl animate-modal-in"
+            className="relative w-full max-w-md max-h-[90vh] bg-[var(--card-surface)] border border-white/[0.12] rounded-[var(--radius-card-outer)] overflow-hidden flex flex-col shadow-2xl animate-modal-in"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between p-4 border-b border-white/[0.08]">
@@ -837,7 +837,7 @@ export default function PlannerPage() {
                 <select
                   value={formSubjectId}
                   onChange={(event) => setFormSubjectId(event.target.value)}
-                  className="w-full h-11 px-3 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[13px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
+                  className="w-full h-11 px-3 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[13px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
                 >
                   {subjects.map((subject) => (
                     <option key={subject.id} value={subject.id}>{subject.title}</option>
@@ -861,7 +861,7 @@ export default function PlannerPage() {
                     type="date"
                     value={formDate}
                     onChange={(event) => setFormDate(event.target.value)}
-                    className="w-full h-11 px-3 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[13px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
+                    className="w-full h-11 px-3 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[13px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
                   />
                 </label>
                 <label className="block space-y-1.5">
@@ -872,7 +872,7 @@ export default function PlannerPage() {
                     max={480}
                     value={formMinutes}
                     onChange={(event) => setFormMinutes(Number(event.target.value))}
-                    className="w-full h-11 px-3 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[13px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
+                    className="w-full h-11 px-3 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[13px] text-[#E5E5E5] focus:outline-none focus:border-white/25"
                   />
                 </label>
               </div>
@@ -908,7 +908,7 @@ export default function PlannerPage() {
           onClick={() => setActiveExamId(null)}
         >
           <div
-            className="relative w-full max-w-lg max-h-[90vh] bg-[#181818] border border-white/[0.12] rounded-[var(--radius-card-outer)] overflow-hidden flex flex-col shadow-2xl animate-modal-in"
+            className="relative w-full max-w-lg max-h-[90vh] bg-[var(--card-surface)] border border-white/[0.12] rounded-[var(--radius-card-outer)] overflow-hidden flex flex-col shadow-2xl animate-modal-in"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between p-4 border-b border-white/[0.08]">
@@ -922,19 +922,19 @@ export default function PlannerPage() {
             </div>
             <div className="p-4 space-y-4">
               <div className="grid grid-cols-3 gap-3">
-                <div className="p-3 rounded-[10px] bg-white/[0.02] border border-white/[0.06]">
+                <div className="p-3 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.06]">
                   <div className="text-[11px] text-[#A1A1AA]">Countdown</div>
                   <div className="text-[20px] font-semibold text-[#E5E5E5] tabular-nums cm-num">
                     {Math.max(0, daysBetween(localDay(), activeExam.date))}d
                   </div>
                 </div>
-                <div className="p-3 rounded-[10px] bg-white/[0.02] border border-white/[0.06]">
+                <div className="p-3 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.06]">
                   <div className="text-[11px] text-[#A1A1AA]">Readiness</div>
                   <div className="text-[20px] font-semibold text-[#E5E5E5] tabular-nums cm-num">
                     {readinessBySubject.get(activeExam.subjectId)?.percent ?? 0}%
                   </div>
                 </div>
-                <div className="p-3 rounded-[10px] bg-white/[0.02] border border-white/[0.06]">
+                <div className="p-3 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.06]">
                   <div className="text-[11px] text-[#A1A1AA]">Tasks left</div>
                   <div className="text-[20px] font-semibold text-[#E5E5E5] tabular-nums cm-num">
                     {tasks.filter((task) => task.examId === activeExam.id && !task.done).length}
@@ -983,7 +983,7 @@ export default function PlannerPage() {
           aria-modal="true"
           aria-labelledby="mock-title"
         >
-          <div className="relative w-full max-w-xl max-h-[90vh] bg-[#181818] border border-white/[0.12] rounded-[var(--radius-card-outer)] overflow-hidden flex flex-col shadow-2xl animate-modal-in">
+          <div className="relative w-full max-w-xl max-h-[90vh] bg-[var(--card-surface)] border border-white/[0.12] rounded-[var(--radius-card-outer)] overflow-hidden flex flex-col shadow-2xl animate-modal-in">
             <div className="flex items-center justify-between p-4 border-b border-white/[0.08]">
               <div>
                 <h2 id="mock-title" className="text-[15px] font-semibold text-[#E5E5E5]">Mock test</h2>
@@ -1008,7 +1008,7 @@ export default function PlannerPage() {
                     written: { ...current.written, [current.index]: event.target.value },
                   } : null)}
                   placeholder="Explain your answer..."
-                  className="w-full p-3 rounded-[10px] bg-[#141414] border border-white/[0.08] text-[13px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 resize-y"
+                  className="w-full p-3 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[13px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 resize-y"
                 />
               ) : (
                 <div className="space-y-2">
@@ -1022,8 +1022,8 @@ export default function PlannerPage() {
                       } : null)}
                       className={`w-full p-3 rounded-[10px] border text-left text-[13px] cm-card cm-spot ${
                         mock.answers[mock.index] === idx
-                          ? "bg-[#282828] border-white/25 text-white"
-                          : "bg-[#181818]/80 border-white/[0.08] text-[#D1D5DB]"
+                          ? "bg-[var(--card-surface)] border-white/25 text-white"
+                          : "bg-[var(--card-surface)] border-white/[0.08] text-[#D1D5DB]"
                       }`}
                     >
                       <span className="font-medium mr-2">{String.fromCharCode(65 + idx)}.</span>{choice}

@@ -107,7 +107,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
 
       {/* Drawer Panel with smooth horizontal translateX sliding transition */}
       <div
-        className={`relative w-80 max-w-[85vw] h-full bg-[rgba(13,13,15,0.85)] backdrop-blur-xl border-r border-white/[0.08] flex flex-col justify-between z-10 shadow-2xl transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform motion-reduce:transition-none ${
+        className={`relative w-80 max-w-[85vw] h-full bg-[rgba(13,13,15,0.70)] backdrop-blur-xl border-r border-white/[0.08] flex flex-col justify-between z-10 shadow-2xl transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform motion-reduce:transition-none ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
