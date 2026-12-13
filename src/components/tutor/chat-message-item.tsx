@@ -208,7 +208,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   // Assistant Message
   return (
     <div className="flex flex-col items-start mr-auto w-full max-w-none animate-gemini-in">
-      <div className="w-full text-[11px] sm:text-[12px] leading-[1.65] font-normal text-[#E5E7EB] select-text">
+      <div className="w-full text-[11px] sm:text-[12px] leading-[1.65] font-light text-[#E5E7EB] select-text">
         {/* Error State */}
         {msg.error ? (
           <div className="space-y-2 text-rose-400">

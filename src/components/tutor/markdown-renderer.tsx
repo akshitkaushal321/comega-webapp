@@ -255,7 +255,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
               {rows.filter((row) => !row.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))).map((row, rowIndex) => (
                 <tr key={rowIndex} className="align-top transition-colors hover:bg-white/[0.035]">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed text-white sm:px-3.5 ${cellIndex === 0 ? "font-semibold" : "font-normal"}`}>
+                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-relaxed text-white sm:px-3.5 ${cellIndex === 0 ? "font-semibold" : "font-light"}`}>
                       {inline(cell.trim())}
                     </td>
                   ))}
@@ -346,7 +346,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       const quote = line.match(/^>\s?(.*)$/);
       if (quote) {
-        result.push(<blockquote key={index} className="my-3 border-l-2 border-white/15 pl-3 font-normal text-white">{inline(quote[1])}</blockquote>);
+        result.push(<blockquote key={index} className="my-3 border-l-2 border-white/15 pl-3 font-light text-white">{inline(quote[1])}</blockquote>);
         continue;
       }
       const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
@@ -368,7 +368,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 font-normal text-white marker:text-white">
+          <ul key={`ul-${index}`} className="my-2.5 list-disc space-y-1 pl-5 font-light text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
           </ul>
         );
@@ -392,13 +392,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 font-normal text-white marker:text-white">
+          <ol key={`ol-${index}`} className="my-2.5 list-decimal space-y-1 pl-5 font-light text-white marker:text-white">
             {items.map((item, itemIndex) => <li key={itemIndex} className="leading-[1.85]">{inline(item)}</li>)}
           </ol>
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.95] font-normal text-white first:mt-0">{inline(line)}</p>);
+      result.push(<p key={index} className="my-3 leading-[1.95] font-light text-white first:mt-0">{inline(line)}</p>);
     }
 
     if (inCode) {
