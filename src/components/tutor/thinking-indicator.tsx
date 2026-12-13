@@ -25,7 +25,11 @@ export function ThinkingIndicator({
   if (mode === "live") {
     return (
       <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] text-[#98919c]" role="status">
-        <span className="cm-think-dot live" aria-hidden="true" />
+        <span className="cm-think-dots live" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
         <span aria-live="polite" className="cm-shimmer-label">
           {stage ? RESEARCH_STAGE_LABELS[stage] : "Thinking…"}
         </span>
@@ -37,7 +41,11 @@ export function ThinkingIndicator({
 
   return (
     <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] text-[#98919c]" role="status">
-      <span className="cm-think-dot" aria-hidden="true" />
+      <span className="cm-think-dots" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
       <span>Thought for {thoughtSeconds}s</span>
     </div>
   );

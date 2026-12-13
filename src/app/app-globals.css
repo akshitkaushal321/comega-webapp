@@ -1578,20 +1578,37 @@ button:disabled {
   animation: cmStreamWordIn 250ms ease-out both;
 }
 
-/* Thinking status: pulsing pink dot + shimmer stage label (comega-chat reference). */
-.cm-think-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ffffff;
+/* Thinking status: three pulsing pink dots + shimmer stage label. */
+.cm-think-dots {
+  display: inline-flex;
+  gap: 4px;
   flex: none;
 }
-.cm-think-dot.live {
-  animation: cmThinkDotPulse 1.2s ease-in-out infinite;
+.cm-think-dots > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff4d97;
 }
-@keyframes cmThinkDotPulse {
-  50% {
-    opacity: 0.3;
+.cm-think-dots.live > span {
+  animation: cmThinkDotWave 1.2s ease-in-out infinite;
+}
+.cm-think-dots.live > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.cm-think-dots.live > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes cmThinkDotWave {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
   }
 }
 .cm-shimmer-label {
@@ -1607,7 +1624,7 @@ button:disabled {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cm-think-dot.live {
+  .cm-think-dots.live > span {
     animation: none;
   }
   .cm-shimmer-label {

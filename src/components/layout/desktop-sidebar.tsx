@@ -19,7 +19,6 @@ import {
   PikaGalleryVerticalEnd,
   PikaLayoutGrid,
   PikaLogIn,
-  PikaLogOut,
   PikaSettings,
   PikaSquarePen,
 } from "@/components/ui/pika-icons";
@@ -28,6 +27,8 @@ import { getStoredSubjects } from "@/lib/subject-store";
 import { resolveSubjectColor } from "@/lib/ui/subject-color";
 import type { Subject } from "@/types";
 import { navTransitionTypes } from "@/components/layout/top-nav";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useTutorChat } from "@/components/tutor/tutor-chat-context";
 import {
@@ -56,7 +57,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
   const pathname = usePathname();
   const router = useRouter();
   const { startNewChat } = useTutorChat();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
   const [recentChatsOpen, setRecentChatsOpen] = useState(true);
   const [recentChats, setRecentChats] = useState<Conversation[]>([]);
@@ -71,6 +72,38 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
     user?.user_metadata?.name ||
     user?.email?.split("@")[0] ||
     "Guest";
+
+  // Google profile photo: freshest OAuth metadata first, then the stored
+  // profiles.avatar_url, then the Google identity payload. Initials fallback
+  // (AvatarFallback) covers email/password users and broken image URLs.
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!user?.id) {
+      setProfileAvatarUrl(undefined);
+      return;
+    }
+    let cancelled = false;
+    void supabase
+      .from("profiles")
+      .select("avatar_url")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) setProfileAvatarUrl(typeof data?.avatar_url === "string" && data.avatar_url ? data.avatar_url : undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+  const googleIdentity = user?.identities?.find((identity) => identity.provider === "google");
+  const avatarUrl =
+    (typeof user?.user_metadata?.avatar_url === "string" && user.user_metadata.avatar_url) ||
+    (typeof user?.user_metadata?.picture === "string" && user.user_metadata.picture) ||
+    profileAvatarUrl ||
+    (typeof googleIdentity?.identity_data?.picture === "string" && googleIdentity.identity_data.picture) ||
+    (typeof googleIdentity?.identity_data?.avatar_url === "string" && googleIdentity.identity_data.avatar_url) ||
+    undefined;
+  const avatarInitial = displayName.charAt(0).toUpperCase();
 
   useEffect(() => {
     const refresh = () => setSubjects(getStoredSubjects());
@@ -398,17 +431,20 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               href="/settings"
               aria-label="Settings"
               title="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-[10px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
+              className="flex h-10 w-10 items-center justify-center rounded-[10px] text-white transition-colors hover:bg-white/[0.04]"
             >
-              <PikaSettings className="h-[18px] w-[18px]" strokeWidth={1.6} />
+              <PikaSettings className="h-5 w-5" strokeWidth={1.6} />
             </Link>
             <Link
               href="/settings"
               aria-label={displayName}
               title={displayName}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[12px] font-semibold text-white"
+              className="shrink-0"
             >
-              {displayName.charAt(0).toUpperCase()}
+              <Avatar className="h-9 w-9">
+                {avatarUrl ? <AvatarImage src={avatarUrl} alt={displayName} /> : null}
+                <AvatarFallback className="bg-[var(--card-surface)] text-[12px] font-semibold text-white">{avatarInitial}</AvatarFallback>
+              </Avatar>
             </Link>
           </div>
         ) : (
@@ -427,30 +463,21 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 title={displayName}
                 className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-3 py-2 transition-colors hover:bg-white/[0.04]"
               >
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[12px] font-semibold text-white">
-                  {displayName.charAt(0).toUpperCase()}
-                </span>
+                <Avatar className="h-8 w-8 shrink-0">
+                  {avatarUrl ? <AvatarImage src={avatarUrl} alt={displayName} /> : null}
+                  <AvatarFallback className="bg-[var(--card-surface)] text-[12px] font-semibold text-white">{avatarInitial}</AvatarFallback>
+                </Avatar>
                 <span className="truncate text-[13px] font-medium text-white">{displayName}</span>
               </Link>
               <Link
                 href="/settings"
                 aria-label="Settings"
                 title="Settings"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-white transition-colors hover:bg-white/[0.04]"
               >
-                <PikaSettings className="h-[16px] w-[16px]" strokeWidth={1.6} />
+                <PikaSettings className="h-5 w-5" strokeWidth={1.6} />
               </Link>
-              {user ? (
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  aria-label="Sign out"
-                  title="Sign out"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
-                >
-                  <PikaLogOut className="h-[16px] w-[16px]" strokeWidth={1.6} />
-                </button>
-              ) : (
+              {!user && (
                 <button
                   type="button"
                   onClick={() => router.push("/login")}

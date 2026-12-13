@@ -1900,7 +1900,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
 .cm-home-orb{animation:cm-home-breathe 9s ease-in-out infinite alternate}
 @keyframes cm-home-breathe{to{transform:translateY(-14px)}}
 @media (prefers-reduced-motion: reduce){.cm-home-orb{animation:none}}
-.tutor-home-scope .tutor-home-acts>button{background:rgba(10,10,11,0.85);border:1px solid rgba(255,255,255,.12);border-radius:18px !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tutor-home-scope .tutor-home-acts>button{background:rgba(10,10,11,0.62);border:1px solid rgba(255,255,255,.12);border-radius:18px !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .tutor-home-scope .tutor-home-acts>button svg{stroke:#d6d6da}
 .tutor-stage button:focus-visible{outline:2px solid #63f2a8;outline-offset:2px}
       `}</style>
