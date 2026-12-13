@@ -73,6 +73,17 @@ html:has(.landing-page){scroll-behavior:auto}
    rule above (keeps only -webkit-), which Chromium computes as none;
    restate it scoped to the landing nav. */
 .landing-page nav{backdrop-filter:blur(18px)}
+/* Colourful progress bars: each bar gets its own pink/blue/violet gradient
+   (reference paints every bar with the single pink --p). */
+.landing-page .bar{background:linear-gradient(90deg,#ff2e88,#ff7ab8 var(--w),#ffffff1a 0)}
+.landing-page #win .bar:nth-of-type(2){background:linear-gradient(90deg,#ff2e88,#ff7ab8 var(--w),#ffffff1a 0)}
+.landing-page #win .bar:nth-of-type(3){background:linear-gradient(90deg,#579bff,#8fc0ff var(--w),#ffffff1a 0)}
+.landing-page #win .bar:nth-of-type(4){background:linear-gradient(90deg,#a78bfa,#cdb8ff var(--w),#ffffff1a 0)}
+.landing-page #product .bar:nth-of-type(1){background:linear-gradient(90deg,#ff2e88,#ff7ab8 var(--w),#ffffff1a 0)}
+.landing-page #product .bar:nth-of-type(2){background:linear-gradient(90deg,#579bff,#8fc0ff var(--w),#ffffff1a 0)}
+.landing-page #product .bar:nth-of-type(3){background:linear-gradient(90deg,#a78bfa,#cdb8ff var(--w),#ffffff1a 0)}
+/* Step numbers in white (reference paints them pink --p). */
+.landing-page .steps b{color:#fff}
 /* Mobile only: the reference lets decorative orbs and the tilted dashboard
    window bleed past the viewport (scrollWidth 505 at 390px), making the page
    sideways-scrollable. Clip the bleed at the wrapper; overflow-x:clip does
