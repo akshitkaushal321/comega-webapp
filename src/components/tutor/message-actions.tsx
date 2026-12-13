@@ -74,12 +74,12 @@ export const MessageActions = memo(function MessageActions({
         <span className="inline-flex items-center justify-center">
           {copied ? (
             <>
-              <Check className="h-5 w-5 text-white animate-fade-in" />
+              <Check className="h-4 w-4 text-white animate-fade-in" strokeWidth={2} />
               <span className="sr-only">Copied</span>
             </>
           ) : (
             <>
-              <Copy className="h-5 w-5 text-white transition-transform duration-200" />
+              <Copy className="h-4 w-4 text-white transition-transform duration-200" strokeWidth={2} />
               <span className="sr-only">Copy</span>
             </>
           )}
@@ -93,7 +93,7 @@ export const MessageActions = memo(function MessageActions({
         title="Download as .txt file"
         aria-label="Download response as .txt file"
       >
-        <FileDown className="h-5 w-5 text-white" />
+        <FileDown className="h-4 w-4 text-white" strokeWidth={2} />
       </button>
 
       {/* 3. Regenerate Action with Subtle Loading/Spin Transition */}
@@ -106,9 +106,10 @@ export const MessageActions = memo(function MessageActions({
           aria-label="Regenerate response"
         >
           <RotateCcw
-            className={`h-5 w-5 text-white transition-transform duration-500 ${
+            className={`h-4 w-4 text-white transition-transform duration-500 ${
               isRegeneratingLocal ? "animate-spin text-white" : "hover:rotate-45"
             }`}
+            strokeWidth={2}
           />
           <span className="sr-only">{isRegeneratingLocal ? "Regenerating..." : "Regenerate"}</span>
         </button>
@@ -128,12 +129,12 @@ export const MessageActions = memo(function MessageActions({
         >
           {isSaved ? (
             <>
-              <Check className="h-5 w-5 text-white" />
+              <Check className="h-4 w-4 text-white" strokeWidth={2} />
               <span className="sr-only">Saved</span>
             </>
           ) : (
             <>
-              <BookmarkPlus className="h-5 w-5 text-white" />
+              <BookmarkPlus className="h-4 w-4 text-white" strokeWidth={2} />
               <span className="sr-only">Save Note</span>
             </>
           )}
@@ -150,7 +151,7 @@ export const MessageActions = memo(function MessageActions({
           title="Helpful explanation"
           aria-label="Helpful"
         >
-          <ThumbsUp className="h-5 w-5 text-white" />
+          <ThumbsUp className="h-4 w-4 text-white" strokeWidth={2} />
         </button>
         <button
           onClick={() => setFeedback((prev) => (prev === "unhelpful" ? null : "unhelpful"))}
@@ -160,7 +161,7 @@ export const MessageActions = memo(function MessageActions({
           title="Needs improvement"
           aria-label="Not helpful"
         >
-          <ThumbsDown className="h-5 w-5 text-white" />
+          <ThumbsDown className="h-4 w-4 text-white" strokeWidth={2} />
         </button>
       </div>
     </div>
