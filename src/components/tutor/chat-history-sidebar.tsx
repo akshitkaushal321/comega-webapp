@@ -146,11 +146,11 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
   };
 
   return (
-    <div className="space-y-2 pt-4">
+    <div className="mt-6 space-y-1.5">
       {/* Header with Clear History shortcut */}
-      <div className="flex items-center justify-between px-3.5">
+      <div className="flex items-center justify-between px-3">
         <span className="text-[13px] font-normal text-[#8e8e96]">
-          Chat History
+          Recent
         </span>
         {conversations.length > 0 && (
           <button
@@ -171,7 +171,7 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
             <span className="text-xs">Loading history...</span>
           </div>
         ) : conversations.length === 0 ? (
-          <p className="px-3.5 py-1.5 text-[13px] text-[#71717a]">No previous chats</p>
+          <p className="px-3 py-1.5 text-[13px] text-[#71717a]">No previous chats</p>
         ) : (
           conversations.map((conv) => {
             const isActive = pathname === `/tutor/${conv.id}`;
@@ -181,10 +181,10 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
             return (
               <div
                 key={conv.id}
-                className={`group relative flex items-center justify-between rounded-[10px] px-3.5 py-2.5 transition-colors ${
+                className={`group relative flex items-center justify-between rounded-[8px] px-3 py-2 transition-colors ${
                   isActive
-                    ? "bg-[#232327] text-white"
-                    : "text-[#ededf0] hover:bg-white/[0.04] hover:text-white"
+                    ? "bg-white/[0.08] text-white"
+                    : "text-[#d4d4d8] hover:bg-white/[0.04] hover:text-white"
                 }`}
               >
 
@@ -250,7 +250,7 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
                       {isMenuOpen && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute right-0 top-full mt-1 w-28 rounded-xl bg-[#181824] border border-white/10 shadow-2xl py-1 z-30 animate-in fade-in zoom-in-95 duration-150"
+                          className="absolute right-0 top-full mt-1 w-28 rounded-lg bg-[#1a1a1a] border border-white/10 shadow-2xl py-1 z-30 animate-in fade-in zoom-in-95 duration-150"
                         >
                           <button
                             type="button"

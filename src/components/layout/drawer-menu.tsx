@@ -7,6 +7,7 @@ import {
   X,
   Sparkles,
   Plus,
+  Home,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -107,20 +108,20 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
 
       {/* Drawer Panel with smooth horizontal translateX sliding transition */}
       <div
-        className={`relative w-80 max-w-[85vw] h-full bg-[rgba(13,13,15,0.70)] backdrop-blur-xl border-r border-white/[0.08] flex flex-col justify-between z-10 shadow-2xl transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform motion-reduce:transition-none ${
+        className={`relative w-80 max-w-[85vw] h-full bg-[rgba(13,13,15,0.70)] backdrop-blur-xl border-r border-white/[0.06] flex flex-col justify-between z-10 shadow-2xl transition-transform duration-[280ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform motion-reduce:transition-none ${
           isOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="space-y-6 flex-1 overflow-y-auto custom-scrollbar px-5 py-5">
+        <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-4">
           {/* Brand header — full Comega logo with icon + wordmark */}
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between px-1 pb-1">
             <ComegaLogo height={28} />
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-lg text-[#8e8e96] hover:text-white hover:bg-[var(--card-bg)] flex items-center justify-center transition-colors"
+              className="w-8 h-8 rounded-md text-[#8e8e96] hover:text-white flex items-center justify-center transition-colors"
               aria-label="Close menu"
             >
-              <X className="w-4 h-4" />
+              <X className="w-[18px] h-[18px]" strokeWidth={1.6} />
             </button>
           </div>
 
@@ -131,17 +132,14 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               onClose();
               router.push("/tutor");
             }}
-            className="flex h-11 w-full items-center gap-2.5 rounded-[14px] border border-white/[0.08] bg-[var(--card-surface)] px-3.5 text-[14px] font-medium text-white transition-colors hover:bg-[var(--card-bg)] active:scale-[0.99]"
+            className="mt-1 flex h-10 w-full items-center gap-3 rounded-[10px] bg-white/[0.08] px-3 text-[15px] font-medium text-white transition-colors hover:bg-white/[0.12] active:scale-[0.99]"
           >
-            <PikaSquarePen className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
+            <PikaSquarePen className="h-[18px] w-[18px] shrink-0 text-[#e5e5e5]" strokeWidth={1.6} />
             New chat
           </button>
 
           {/* Primary destinations */}
-          <div className="space-y-1">
-            <span className="text-[13px] font-normal text-[#8e8e96] px-3.5 mb-2 block">
-              Workspace
-            </span>
+          <div className="mt-2 space-y-0.5">
 
             {[
               { label: "AI Tutor", href: "/tutor", icon: ComegaIcon },
@@ -161,16 +159,16 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                   href={item.href}
                   transitionTypes={navTransitionTypes(pathname, item.href)}
                   onClick={onClose}
-                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-[15px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
                     isActive
-                      ? "bg-[var(--card-surface)] font-medium text-white"
-                      : "font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white"
+                      ? "bg-white/[0.08] font-medium text-white"
+                      : "font-normal text-[#e5e5e5] hover:bg-white/[0.04] hover:text-white"
                   }`}
                 >
                   {item.href === "/tutor" ? (
                     <ComegaIcon className="h-5 w-5 shrink-0" />
                   ) : (
-                    <Icon className="h-5 w-5 shrink-0" strokeWidth={1.6} />
+                    <Icon className={`h-5 w-5 shrink-0 ${isActive ? "text-white" : "text-[#a1a1aa]"}`} strokeWidth={1.5} />
                   )}
                   <span>{item.label}</span>
                 </Link>
@@ -179,16 +177,16 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
           </div>
 
           {/* Subjects Space */}
-          <div className="space-y-2 pt-2">
+          <div className="mt-6 space-y-1.5">
             <span className="text-[13px] font-normal text-[#8e8e96] px-3 block">
               Your Subjects
             </span>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {subjects.length === 0 ? (
                 <Link
                   href="/library"
                   onClick={onClose}
-                  className="flex items-center gap-2 rounded-[12px] px-3 py-2 text-[13px] text-[#c9c9ce] transition-colors hover:bg-[var(--card-bg)] hover:text-white"
+                  className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[14px] text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
                 >
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
                     <Plus className="h-3 w-3" />
@@ -201,9 +199,9 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                     key={sub.id}
                     href={`/library/${sub.id}`}
                     onClick={onClose}
-                    className="group relative flex items-center gap-2.5 px-3 py-2.5 rounded-[12px] text-[14px] font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+                    className="group relative flex items-center gap-3 px-3 py-2 rounded-[10px] text-[14px] font-normal text-[#d4d4d8] hover:bg-white/[0.04] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
                   >
-                    <PikaBookMarked className="relative z-10 h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
+                    <PikaBookMarked className="relative z-10 h-[16px] w-[16px] shrink-0" strokeWidth={1.5} />
                     <span className="relative z-10 truncate">{sub.title}</span>
                   </Link>
                 ))
@@ -216,58 +214,76 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
         </div>
 
         {/* Footer profile & Welcome overlay launcher */}
-        <div className="px-5 pb-5 pt-3 space-y-1">
+        <div className="px-3 pb-4 pt-2 space-y-0.5">
           <button
             onClick={() => {
               onClose();
               onOpenWelcome();
             }}
-            className="group relative w-full py-2.5 px-3.5 rounded-[12px] hover:bg-[var(--card-bg)] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+            className="group relative w-full py-2 px-3 rounded-[10px] hover:bg-white/[0.04] text-[13px] font-normal text-[#a1a1aa] hover:text-white flex items-center gap-3 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
           >
-            <Sparkles className="relative z-10 h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+            <Sparkles className="relative z-10 h-4 w-4 shrink-0" strokeWidth={1.6} />
             <span className="relative z-10">Open Welcome Guide</span>
           </button>
 
           <Link
-            href="/settings"
-            transitionTypes={navTransitionTypes(pathname, "/settings")}
+            href="/"
             onClick={onClose}
-            className="group relative flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] hover:bg-[var(--card-bg)] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+            className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[13px] font-normal text-[#a1a1aa] transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
           >
-            <div className="relative z-10 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[13px] font-semibold text-white">
-              {displayName.charAt(0).toUpperCase()}
-            </div>
-            <div className="relative z-10 flex-1 min-w-0">
-              <p className="text-[13px] font-medium text-white truncate">{displayName}</p>
-              <p className="text-[12px] text-[#8e8e96] truncate">
-                {user ? user.email || "Signed in" : "Guest mode"}
-              </p>
-            </div>
-            <PikaSettings className="relative z-10 h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
+            <Home className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+            Comega website
           </Link>
 
-          {user ? (
-            <button
-              type="button"
-              onClick={async () => {
-                await signOut();
-                onClose();
-              }}
-              className="w-full py-2.5 px-3.5 rounded-[12px] hover:bg-[var(--card-bg)] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors"
-            >
-              <PikaLogOut className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
-              Sign out
-            </button>
-          ) : (
+          <div className="flex items-center gap-1">
             <Link
-              href="/login"
+              href="/settings"
+              transitionTypes={navTransitionTypes(pathname, "/settings")}
               onClick={onClose}
-              className="w-full py-2.5 px-3.5 rounded-[12px] hover:bg-[var(--card-bg)] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors"
+              aria-label={displayName}
+              title={displayName}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[10px] px-3 py-2 transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
             >
-              <PikaLogIn className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
-              Sign in / Create account
+              <div className="relative z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[12px] font-semibold text-white">
+                {displayName.charAt(0).toUpperCase()}
+              </div>
+              <span className="relative z-10 truncate text-[14px] font-medium text-white">{displayName}</span>
             </Link>
-          )}
+            <Link
+              href="/settings"
+              transitionTypes={navTransitionTypes(pathname, "/settings")}
+              onClick={onClose}
+              aria-label="Settings"
+              title="Settings"
+              className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+            >
+              <PikaSettings className="h-[17px] w-[17px]" strokeWidth={1.6} />
+            </Link>
+            {user ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  await signOut();
+                  onClose();
+                }}
+                aria-label="Sign out"
+                title="Sign out"
+                className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+              >
+                <PikaLogOut className="h-[17px] w-[17px]" strokeWidth={1.6} />
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                onClick={onClose}
+                aria-label="Sign in / Create account"
+                title="Sign in / Create account"
+                className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+              >
+                <PikaLogIn className="h-[17px] w-[17px]" strokeWidth={1.6} />
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     </div>
