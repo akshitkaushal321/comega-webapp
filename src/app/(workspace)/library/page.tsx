@@ -466,6 +466,7 @@ export default function LibraryPage() {
         </div>
 
         {/* ── 4. Content Lists with Smooth Transitions ── */}
+        {subjects.length > 0 && (
         <div style={{ "--i": 2 } as React.CSSProperties} className={`grid gap-6 items-start cm-reveal ui-content-grid ${activeTab === "all" ? "grid-cols-1 lg:grid-cols-[3fr_2fr]" : "grid-cols-1"}`}>
           {/* Source Materials */}
           {(activeTab === "all" || activeTab === "materials") && (
@@ -716,6 +717,7 @@ export default function LibraryPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* Add Subject Modal */}
         <AddSubjectModal
