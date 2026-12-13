@@ -238,8 +238,8 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   aria-label={item.label}
                   title={item.label}
                   transitionTypes={navTransitionTypes(pathname, item.href)}
-                  className={`group flex items-center rounded-[12px] text-[15px] transition-colors ${
-                    isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-3 px-3.5 py-2.5"
+                  className={`group flex items-center rounded-[12px] text-[13px] transition-colors ${
+                    isCollapsed ? "mx-auto h-10 w-10 justify-center" : "gap-2 px-3 py-2"
                   } ${
                     isActive
                       ? "bg-[var(--card-surface)] font-medium text-white"
@@ -247,11 +247,11 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   }`}
                 >
                   {item.href === "/tutor" ? (
-                    <ComegaIcon className={isCollapsed ? "h-[18px] w-[18px]" : "h-5 w-5"} />
+                    <ComegaIcon className={isCollapsed ? "h-[16px] w-[16px]" : "h-4 w-4"} />
                   ) : (
                     <Icon className={`${
-                      isCollapsed ? "h-[18px] w-[18px]" : "h-5 w-5"
-                    } shrink-0`} strokeWidth={1.6} />
+                      isCollapsed ? "h-[16px] w-[16px]" : "h-4 w-4"
+                    } shrink-0`} strokeWidth={1.4} />
                   )}
                   <span className={isCollapsed ? "sr-only" : "truncate"}>{item.label}</span>
                 </Link>
