@@ -253,7 +253,13 @@ export function ChatChart({ spec }: { spec: ChartSpec }) {
               <YAxis stroke="rgba(255,255,255,0.14)" tick={axisStyle} width={42} label={spec.yLabel ? { value: spec.yLabel, angle: -90, position: "insideLeft", fill: "#8E8E9E", fontSize: 10 } : undefined} />
               {tooltip}
               {(hasSeries ? series : [{ key: valueKey, name: spec.yLabel || "Value" }]).map((item, index) => (
-                <Bar key={item.key} dataKey={item.key} name={item.name} fill={colorFor(index, item.color)} radius={[5, 5, 0, 0]} maxBarSize={38} isAnimationActive={!reduceMotion} />
+                <Bar key={item.key} dataKey={item.key} name={item.name} fill={colorFor(index, item.color)} radius={[5, 5, 0, 0]} maxBarSize={38} isAnimationActive={!reduceMotion}>
+                  {/* Single-series charts: every bar gets the next palette colour. */}
+                  {!hasSeries &&
+                    spec.data.map((_, cellIndex) => (
+                      <Cell key={cellIndex} fill={colorFor(cellIndex, item.color)} />
+                    ))}
+                </Bar>
               ))}
             </BarChart>
           ) : spec.type === "area" ? (

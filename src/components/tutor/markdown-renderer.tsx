@@ -326,14 +326,17 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         continue;
       }
 
-      const heading = line.match(/^(#{1,4})\s+(.+)$/);
+      const heading = line.match(/^\s*(#{1,4})\s+(.+)$/);
       if (heading) {
         const level = heading[1].length;
         const Tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
         const size = level === 1 ? "text-[19px]" : level === 2 ? "text-[17px]" : "text-[16px]";
+        // Never show "#" markers in chat headings, even if the model emits
+        // doubled/closed ATX markers or indents the heading.
+        const headingText = heading[2].replace(/^#+\s*/, "").replace(/\s*#+\s*$/, "").trim();
         result.push(
           <Tag key={index} className={`mb-2 mt-7 font-semibold leading-[1.4] text-white first:mt-0 ${size}`}>
-            {inline(heading[2])}
+            {inline(headingText)}
           </Tag>
         );
         continue;
@@ -392,7 +395,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.7] font-normal first:mt-0">{inline(line)}</p>);
+      result.push(<p key={index} className="my-3 leading-[1.7] font-normal first:mt-0">{inline(line.trim().replace(/^#+\s*/, ""))}</p>);
     }
 
     if (inCode) {

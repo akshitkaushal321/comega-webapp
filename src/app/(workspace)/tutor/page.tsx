@@ -1894,18 +1894,14 @@ export default function TutorPage() {
     } ${!hasMessages ? "tutor-home-scope" : ""}`}>
       {/* Home-screen-scoped styles (welcome state only; inert in chat) */}
       <style>{`
-.tutor-stage.tutor-home-scope{background:#050506;color:#eef4f0}
+.tutor-stage{background:#000}
+.tutor-stage.tutor-home-scope{background:#000;color:#eef4f0}
 .cm-home-orb{animation:cm-home-breathe 9s ease-in-out infinite alternate}
 @keyframes cm-home-breathe{to{transform:translateY(-14px)}}
 @media (prefers-reduced-motion: reduce){.cm-home-orb{animation:none}}
-.tutor-stage.tutor-home-scope .tutor-composer-surface{border-radius:28px !important;background:rgba(10,10,11,0.9) !important;border:1px solid rgba(255,255,255,.12) !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);padding:18px 14px 14px !important;min-height:0 !important;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 30px 70px -20px #000}
-.tutor-stage.tutor-home-scope .tutor-composer-surface:focus-within{border-color:rgba(255,255,255,.28) !important}
-.tutor-stage.tutor-home-scope .tutor-composer-surface button[aria-label="Send"]{width:38px;height:38px;background:#f2f2f3 !important;color:#0a0a0b !important;border:0 !important}
-.tutor-stage.tutor-home-scope .tutor-composer-surface button[aria-label="Send"]:disabled{background:#29292c !important;color:#93939a !important}
-.tutor-stage.tutor-home-scope .tutor-composer-surface button[aria-label="Open composer to send a message"]{width:38px;height:38px;background:#29292c !important;color:#93939a !important;border:0 !important}
 .tutor-home-scope .tutor-home-acts>button{background:rgba(10,10,11,0.85);border:1px solid rgba(255,255,255,.12);border-radius:18px !important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 .tutor-home-scope .tutor-home-acts>button svg{stroke:#d6d6da}
-.tutor-home-scope button:focus-visible{outline:2px solid #63f2a8;outline-offset:2px}
+.tutor-stage button:focus-visible{outline:2px solid #63f2a8;outline-offset:2px}
       `}</style>
       {/* ── Home orb backdrop (welcome only; fades out in chat) ──────────── */}
       <div

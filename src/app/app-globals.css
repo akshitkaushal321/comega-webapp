@@ -1829,16 +1829,9 @@ button:disabled {
   display: none !important;
 }
 
-/* Frosted surface — blur sits on the background layer only, never on the
-   text or controls inside it. Slightly translucent so the glass reads, but
-   opaque enough that typed text keeps strong contrast. */
-.tutor-composer-dock .tutor-composer-surface {
-  padding-top: 6px;
-  padding-bottom: 6px;
-  background-color: rgba(28, 28, 28, 0.9);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-}
+/* The docked composer uses the exact same surface styling as the welcome
+   composer (base .tutor-composer-surface utilities) — only its position
+   changes between states, never its appearance. */
 
 /* Give the conversation the full vertical space without the extra top bar. */
 .workspace-root:has(.tutor-stage-chat) .desktop-topbar,
