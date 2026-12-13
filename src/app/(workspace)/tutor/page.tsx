@@ -624,72 +624,15 @@ const SplitTextGreeting = memo(function SplitTextGreeting({
   greetingIndex,
   userName,
 }: SplitTextGreetingProps) {
-  const [typed, setTyped] = useState("");
-  const [charIndex, setCharIndex] = useState(0);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [cycleCount, setCycleCount] = useState(0);
-
   const lines = getGreetingLines(greetingIndex, userName);
   const fullText = lines.flat().join(" ");
 
-  useEffect(() => {
-    if (cycleCount >= 1) return;
-
-    let timer: ReturnType<typeof setTimeout>;
-
-    const step = () => {
-      if (!isDeleting) {
-        const next = charIndex + 1;
-        setCharIndex(next);
-        setTyped(fullText.slice(0, next));
-
-        if (next === fullText.length) {
-          setIsDeleting(true);
-          timer = setTimeout(step, 700);
-          return;
-        }
-        timer = setTimeout(step, 24);
-      } else {
-        const next = charIndex - 1;
-        setCharIndex(next);
-        setTyped(fullText.slice(0, next));
-
-        if (next === 0) {
-          setIsDeleting(false);
-          setCycleCount((c) => c + 1);
-          timer = setTimeout(step, 300);
-          return;
-        }
-        timer = setTimeout(step, 14);
-      }
-    };
-
-    timer = setTimeout(step, 100);
-    return () => clearTimeout(timer);
-  }, [isDeleting, charIndex, fullText, cycleCount]);
-
   return (
     <div
-      className="text-[clamp(32px,5vw,46px)] font-medium tracking-[-0.035em] text-[#eef4f0]"
+      className="cm-reveal text-[clamp(32px,5vw,46px)] font-medium tracking-[-0.035em] text-[#eef4f0]"
       style={{ lineHeight: 1.12, textShadow: "0 2px 24px #000" }}
     >
-      <span className="relative inline-block">
-        {typed
-          .split("")
-          .map((char, i) => (
-            <span
-              key={i}
-              className="word-reveal inline-block"
-              style={{ animationDelay: `${i * 18}ms` }}
-            >
-              {char === " " ? "\u00A0" : char}
-            </span>
-          ))}
-        <span
-          className="inline-block w-[2px] h-full bg-[#63f2a8] animate-pulse ml-[1px]"
-          aria-hidden="true"
-        />
-      </span>
+      {fullText}
     </div>
   );
 });
