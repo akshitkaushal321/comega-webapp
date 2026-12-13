@@ -34,6 +34,7 @@ import { STARTER_SUBJECT } from "@/lib/starter-data";
 import { Message, GeneratedResource, Subject } from "@/types";
 import type { ExternalSource, WebImage } from "@/types/research";
 import { ChatMessageItem } from "@/components/tutor/chat-message-item";
+import { StarSky } from "@/components/tutor/star-sky";
 import type { KnowledgeCard } from "@/lib/ai/knowledge-cards";
 import { ResourcePreviewModal } from "@/components/tutor/resource-preview-modal";
 import { SaveToLibraryModal, SaveTargetResource } from "@/components/tutor/save-to-library-modal";
@@ -1941,6 +1942,7 @@ export default function TutorPage() {
           ? "justify-center tutor-welcome-centered"
           : "justify-between min-h-0"
       }`}>
+        {!hasMessages && !isLoadingHistory && <StarSky />}
         {isLoadingHistory ? (
           <div style={{ "--i": 0 } as React.CSSProperties} className="flex-1 flex flex-col items-center justify-center py-20 text-gray-400 gap-3 cm-reveal cm-skeleton">
             <Loader2 className="w-5 h-5 animate-spin text-[#D4D4D8]" />

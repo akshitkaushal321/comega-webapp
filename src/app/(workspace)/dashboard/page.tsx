@@ -259,7 +259,7 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div className="relative ml-auto flex items-center gap-2.5 shrink-0 flex-wrap ui-action-card">
+          <div className="relative ml-auto flex items-center gap-2.5 shrink-0 flex-wrap">
             <Link
               href="/tutor"
               className="inline-flex h-11 items-center gap-1.5 px-4 rounded-[10px] border border-white/[0.08] bg-[var(--card-surface)] hover:bg-[var(--card-bg)] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium transition-all duration-200 active:scale-95"
