@@ -2329,7 +2329,7 @@ export default function TutorPage() {
                       ? "text-[#D4D4D8] bg-white/[0.08] border border-white/[0.16]"
                       : isTranscribing
                         ? "text-[#D4D4D8] bg-zinc-500/20 border border-zinc-400/30 animate-pulse"
-                      : "text-white border border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"
+                      : "text-[#eef4f0] border border-white/10 bg-white/[0.04] hover:bg-white/[0.08]"
                   }`}
                   title="Open voice mode"
                   aria-label="Open voice mode"

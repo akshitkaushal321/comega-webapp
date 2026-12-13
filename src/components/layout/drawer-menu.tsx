@@ -131,7 +131,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               onClose();
               router.push("/tutor");
             }}
-            className="flex h-10 w-full items-center gap-2 rounded-[14px] border border-white/[0.08] bg-[var(--card-surface)] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[var(--card-bg)] active:scale-[0.99]"
+            className="flex h-11 w-full items-center gap-2.5 rounded-[14px] border border-white/[0.08] bg-[var(--card-surface)] px-3.5 text-[14px] font-medium text-white transition-colors hover:bg-[var(--card-bg)] active:scale-[0.99]"
           >
             <PikaSquarePen className="h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
             New chat
@@ -161,16 +161,16 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                   href={item.href}
                   transitionTypes={navTransitionTypes(pathname, item.href)}
                   onClick={onClose}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-[12px] text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
+                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-[12px] text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 ${
                     isActive
                       ? "bg-[var(--card-surface)] font-medium text-white"
                       : "font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white"
                   }`}
                 >
                   {item.href === "/tutor" ? (
-                    <ComegaIcon className="h-4 w-4 shrink-0" />
+                    <ComegaIcon className="h-5 w-5 shrink-0" />
                   ) : (
-                    <Icon className="h-4 w-4 shrink-0" strokeWidth={1.4} />
+                    <Icon className="h-5 w-5 shrink-0" strokeWidth={1.6} />
                   )}
                   <span>{item.label}</span>
                 </Link>
@@ -201,9 +201,9 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                     key={sub.id}
                     href={`/library/${sub.id}`}
                     onClick={onClose}
-                    className="group relative flex items-center gap-2 px-3 py-2 rounded-[12px] text-[13px] font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+                    className="group relative flex items-center gap-2.5 px-3 py-2.5 rounded-[12px] text-[14px] font-normal text-[#ededf0] hover:bg-[var(--card-bg)] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
                   >
-                    <PikaBookMarked className="relative z-10 h-[16px] w-[16px] shrink-0" strokeWidth={1.4} />
+                    <PikaBookMarked className="relative z-10 h-[18px] w-[18px] shrink-0" strokeWidth={1.6} />
                     <span className="relative z-10 truncate">{sub.title}</span>
                   </Link>
                 ))
@@ -222,9 +222,9 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               onClose();
               onOpenWelcome();
             }}
-            className="group relative w-full py-2 px-3 rounded-[12px] hover:bg-[var(--card-bg)] text-[13px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+            className="group relative w-full py-2.5 px-3.5 rounded-[12px] hover:bg-[var(--card-bg)] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
           >
-            <Sparkles className="relative z-10 h-[16px] w-[16px] shrink-0 text-[#8e8e96]" strokeWidth={1.4} />
+            <Sparkles className="relative z-10 h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
             <span className="relative z-10">Open Welcome Guide</span>
           </button>
 
@@ -232,9 +232,9 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
             href="/settings"
             transitionTypes={navTransitionTypes(pathname, "/settings")}
             onClick={onClose}
-            className="group relative flex items-center gap-2 px-3 py-2 rounded-[12px] hover:bg-[var(--card-bg)] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+            className="group relative flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] hover:bg-[var(--card-bg)] transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
           >
-            <div className="relative z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[13px] font-semibold text-white">
+            <div className="relative z-10 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--card-surface)] text-[13px] font-semibold text-white">
               {displayName.charAt(0).toUpperCase()}
             </div>
             <div className="relative z-10 flex-1 min-w-0">
@@ -243,7 +243,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                 {user ? user.email || "Signed in" : "Guest mode"}
               </p>
             </div>
-            <PikaSettings className="relative z-10 h-[16px] w-[16px] shrink-0 text-[#8e8e96]" strokeWidth={1.4} />
+            <PikaSettings className="relative z-10 h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
           </Link>
 
           {user ? (
@@ -253,18 +253,18 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                 await signOut();
                 onClose();
               }}
-              className="w-full py-2 px-3 rounded-[12px] hover:bg-[var(--card-bg)] text-[13px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-2 transition-colors"
+              className="w-full py-2.5 px-3.5 rounded-[12px] hover:bg-[var(--card-bg)] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors"
             >
-              <PikaLogOut className="h-[16px] w-[16px] shrink-0 text-[#8e8e96]" strokeWidth={1.4} />
+              <PikaLogOut className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
               Sign out
             </button>
           ) : (
             <Link
               href="/login"
               onClick={onClose}
-              className="w-full py-2 px-3 rounded-[12px] hover:bg-[var(--card-bg)] text-[13px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-2 transition-colors"
+              className="w-full py-2.5 px-3.5 rounded-[12px] hover:bg-[var(--card-bg)] text-[14px] font-normal text-[#c9c9ce] hover:text-white flex items-center gap-3 transition-colors"
             >
-              <PikaLogIn className="h-[16px] w-[16px] shrink-0 text-[#8e8e96]" strokeWidth={1.4} />
+              <PikaLogIn className="h-[18px] w-[18px] shrink-0 text-[#8e8e96]" strokeWidth={1.6} />
               Sign in / Create account
             </Link>
           )}
