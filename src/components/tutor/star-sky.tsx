@@ -61,10 +61,16 @@ export function StarSky() {
         const X = W / 2 + (s.x * W * 0.6 - cx * 60 * depth) * k * 1.6;
         const Y = H / 2 + (s.y * H * 0.6 - cy * 40 * depth) * k * 1.6;
         if (X < 0 || X > W || Y < 0 || Y > H) continue;
-        const a = Math.min(1, (1 - s.z) * 1.4 + 0.1) * (0.75 + 0.25 * Math.sin(t * 0.002 + s.p));
-        x.fillStyle = `rgba(205,255,228,${a})`;
+        const a = Math.min(1, (1 - s.z) * 1.5 + 0.22) * (0.85 + 0.15 * Math.sin(t * 0.002 + s.p));
+        const r = 0.45 + depth * 1.5;
+        // soft green halo (like the orb rim glow), then a bright mint core
+        x.fillStyle = `rgba(99,242,168,${a * 0.28})`;
         x.beginPath();
-        x.arc(X, Y, 0.3 + depth * 1.2, 0, 6.283);
+        x.arc(X, Y, r * 2.6, 0, 6.283);
+        x.fill();
+        x.fillStyle = `rgba(235,255,244,${a})`;
+        x.beginPath();
+        x.arc(X, Y, r, 0, 6.283);
         x.fill();
         if (Math.hypot(X - px, Y - py) < 120) near.push([X, Y]);
       }
@@ -74,7 +80,7 @@ export function StarSky() {
         for (let j = i + 1; j < near.length; j++) {
           const d = Math.hypot(near[i][0] - near[j][0], near[i][1] - near[j][1]);
           if (d > 90) continue;
-          x.strokeStyle = `rgba(99,242,168,${(1 - d / 90) * 0.22})`;
+          x.strokeStyle = `rgba(99,242,168,${(1 - d / 90) * 0.3})`;
           x.beginPath();
           x.moveTo(near[i][0], near[i][1]);
           x.lineTo(near[j][0], near[j][1]);
@@ -87,13 +93,13 @@ export function StarSky() {
         shoot.life += dt / 900;
         const X = shoot.x + shoot.life * 320;
         const Y = shoot.y + shoot.life * 130;
-        const g = x.createLinearGradient(X - 90, Y - 37, X, Y);
+        const g = x.createLinearGradient(X - 110, Y - 45, X, Y);
         g.addColorStop(0, "rgba(99,242,168,0)");
-        g.addColorStop(1, `rgba(230,255,242,${Math.max(0, Math.sin(Math.min(1, shoot.life) * 3.14))})`);
+        g.addColorStop(1, `rgba(235,255,244,${Math.max(0, Math.sin(Math.min(1, shoot.life) * 3.14))})`);
         x.strokeStyle = g;
-        x.lineWidth = 1.5;
+        x.lineWidth = 2;
         x.beginPath();
-        x.moveTo(X - 90, Y - 37);
+        x.moveTo(X - 110, Y - 45);
         x.lineTo(X, Y);
         x.stroke();
         if (shoot.life >= 1) {
