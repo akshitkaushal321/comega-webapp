@@ -149,7 +149,7 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
     <div className="mt-6 space-y-1.5">
       {/* Header with Clear History shortcut */}
       <div className="flex items-center justify-between px-3">
-        <span className="text-[13px] font-normal text-[#8e8e96]">
+        <span className="text-[12px] font-normal text-[#8e8e96]">
           Recent
         </span>
         {conversations.length > 0 && (
@@ -171,7 +171,7 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
             <span className="text-xs">Loading history...</span>
           </div>
         ) : conversations.length === 0 ? (
-          <p className="px-3 py-1.5 text-[13px] text-[#71717a]">No previous chats</p>
+          <p className="px-3 py-1.5 text-[12px] text-[#71717a]">No previous chats</p>
         ) : (
           conversations.map((conv) => {
             const isActive = pathname === `/tutor/${conv.id}`;
@@ -225,7 +225,7 @@ export const ChatHistorySidebar = memo(function ChatHistorySidebar({
                       className="relative z-10 flex flex-1 min-w-0 pr-2 focus-visible:outline-none"
                       title={conv.title}
                     >
-                      <span className="truncate text-[14px] font-normal leading-normal">
+                      <span className="truncate text-[13px] font-normal leading-normal">
                         {conv.title}
                       </span>
                     </Link>
