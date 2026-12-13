@@ -26,6 +26,7 @@ export function LandingClient() {
   const [sismIndex, setSismIndex] = useState(0);
   const [sismPlaying, setSismPlaying] = useState(true);
   const rafRef = useRef<number | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
 
   // Under reduced motion the reference flow starts paused.
   useEffect(() => {
@@ -60,6 +61,7 @@ export function LandingClient() {
     // in the reference page.
     // @ts-expect-error -- anchors is not part of lenis 1.1.14's LenisOptions
     const lenis = new Lenis({ lerp: 0.09, anchors: true });
+    lenisRef.current = lenis;
     const parallaxEls = Array.from(
       document.querySelectorAll<HTMLElement>("[data-speed]")
     );
@@ -120,6 +122,7 @@ export function LandingClient() {
       io.disconnect();
       cleanups.forEach((fn) => fn());
       lenis.destroy();
+      lenisRef.current = null;
       document.documentElement.classList.remove("js");
     };
   }, []);
@@ -148,7 +151,7 @@ export function LandingClient() {
 <section className="hero mid">
 <div className="orb" data-speed=".35">
 </div>
-<h1>Everything you study.<br />One mind behind it.</h1>
+<h1>Learning makes more sense<br />when it comes together.</h1>
 <p className="lead">Your subjects, notes, AI tutor and progress, finally talking to each other.</p>
 <a className="btn" href="https://comega.online/tutor">Try Comega</a> <a className="btn ghost" href="#product">See how it thinks</a>
 <div className="stage">
@@ -368,7 +371,53 @@ Biology 76%<div className="bar" style={{ "--w": "76%" } as React.CSSProperties}>
 <br />
 <a className="btn" href="https://comega.online/tutor">Ask your first question</a>
 </section>
-<footer>Comega</footer>
+<footer>
+<div className="footer-inner">
+<div className="footer-grid">
+<div className="footer-brand">
+<img src="/brand/comega-new-lockup.svg" alt="Comega" onError={(e) => { e.currentTarget.outerHTML = "<b>Comega</b>"; }} />
+<p>Your AI study tutor.</p>
+<a className="btn" href="https://comega.online/tutor">Try Comega</a>
+</div>
+<nav className="footer-col" aria-label="Product">
+<h3>Product</h3>
+<a href="https://comega.online/tutor">AI Tutor</a>
+<a href="https://comega.online/library">Study Library</a>
+<a href="https://comega.online/assessment">Skill Assessment</a>
+<a href="https://comega.online/planner">Planner</a>
+<a href="https://comega.online/flashcards">AI Flashcards</a>
+</nav>
+<nav className="footer-col" aria-label="Company">
+<h3>Company</h3>
+<a href="#about">About</a>
+</nav>
+<nav className="footer-col" aria-label="Legal">
+<h3>Legal</h3>
+<a href="https://comega.online/privacy">Privacy</a>
+<a href="https://comega.online/terms">Terms</a>
+</nav>
+</div>
+<div className="footer-bottom">
+<span>© {new Date().getFullYear()} Comega</span>
+<span>Comega is AI and can make mistakes.</span>
+<button
+type="button"
+data-instant=""
+className="footer-top"
+onClick={() => {
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (lenisRef.current) {
+lenisRef.current.scrollTo(0, { duration: reduce ? 0 : 1.2 });
+} else {
+window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+}
+}}
+>
+Back to top
+</button>
+</div>
+</div>
+</footer>
     </div>
   );
 }
