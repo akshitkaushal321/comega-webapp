@@ -370,69 +370,72 @@ export default function AssessmentLandingPage() {
                 </p>
               </div>
 
-              <div style={{ "--i": 2 } as React.CSSProperties} className="assess-card assess-rec cm-card cm-reveal">
-                <p className="assess-eyebrow">RECOMMENDED NEXT</p>
-                {recommendation ? (
-                  <>
-                    <div className="assess-row" style={{ margin: "6px 0 14px" }}>
-                      <div className="min-w-0">
-                        <h3 className="text-[18px] font-semibold text-[#E5E5E5] truncate">{recommendation.topic}</h3>
-                        <span className="text-[12px] text-[#A1A1AA]">{recommendation.subjectTitle}</span>
+              {subjects.length > 0 && (
+                <div style={{ "--i": 2 } as React.CSSProperties} className="assess-card assess-rec cm-card cm-reveal">
+                  <p className="assess-eyebrow">RECOMMENDED NEXT</p>
+                  {recommendation ? (
+                    <>
+                      <div className="assess-row" style={{ margin: "6px 0 14px" }}>
+                        <div className="min-w-0">
+                          <h3 className="text-[18px] font-semibold text-[#E5E5E5] truncate">{recommendation.topic}</h3>
+                          <span className="text-[12px] text-[#A1A1AA]">{recommendation.subjectTitle}</span>
+                        </div>
+                        <div
+                          className="assess-ring cm-num"
+                          style={{ "--p": recommendation.score, "--c": ringColor(recommendation.score) } as React.CSSProperties}
+                        >
+                          <span>{recommendation.score}%</span>
+                        </div>
                       </div>
-                      <div
-                        className="assess-ring cm-num"
-                        style={{ "--p": recommendation.score, "--c": ringColor(recommendation.score) } as React.CSSProperties}
+                      <p className="text-[13px] text-[#A1A1AA] mb-4">
+                        Your lowest topic. A short focused quiz can lift your average the fastest.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedSubjectId(recommendation.subjectId)}
+                        className="assess-ghost"
                       >
-                        <span>{recommendation.score}%</span>
-                      </div>
+                        Practice this →
+                      </button>
+                    </>
+                  ) : (
+                    <div className="flex flex-1 flex-col justify-center">
+                      <p className="text-[13px] text-[#A1A1AA]">Take your first quiz to get a recommendation.</p>
                     </div>
-                    <p className="text-[13px] text-[#A1A1AA] mb-4">
-                      Your lowest topic. A short focused quiz can lift your average the fastest.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSubjectId(recommendation.subjectId)}
-                      className="assess-ghost"
-                    >
-                      Practice this →
-                    </button>
-                  </>
-                ) : (
-                  <div className="flex flex-1 flex-col justify-center">
-                    <p className="text-[13px] text-[#A1A1AA]">Take your first quiz to get a recommendation.</p>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Quizzes section */}
-            <div style={{ "--i": 3 } as React.CSSProperties} className="assess-qhead cm-reveal">
-              <div className="assess-tabs" role="group" aria-label="Filter quizzes">
-                {([
-                  { id: "all" as const, label: "All", count: assessments.length },
-                  { id: "r" as const, label: "Ready", count: readyCount },
-                  { id: "c" as const, label: "Completed", count: completedCount },
-                ]).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-pressed={filter === tab.id}
-                    onClick={() => setFilter(tab.id)}
-                    className={filter === tab.id ? "on" : ""}
-                  >
-                    {tab.label}<em>{tab.count}</em>
-                  </button>
-                ))}
+            {subjects.length > 0 && (
+              <div style={{ "--i": 3 } as React.CSSProperties} className="assess-qhead cm-reveal">
+                <div className="assess-tabs" role="group" aria-label="Filter quizzes">
+                  {([
+                    { id: "all" as const, label: "All", count: assessments.length },
+                    { id: "r" as const, label: "Ready", count: readyCount },
+                    { id: "c" as const, label: "Completed", count: completedCount },
+                  ]).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      aria-pressed={filter === tab.id}
+                      onClick={() => setFilter(tab.id)}
+                      className={filter === tab.id ? "on" : ""}
+                    >
+                      {tab.label}<em>{tab.count}</em>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search quizzes…"
+                  aria-label="Search quizzes"
+                  className="assess-search"
+                />
               </div>
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search quizzes…"
-                aria-label="Search quizzes"
-                className="assess-search"
-              />
-            </div>
+            )}
 
             {filteredQuizzes.length === 0 ? (
               <div className="assess-empty">
