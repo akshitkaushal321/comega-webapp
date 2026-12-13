@@ -88,3 +88,25 @@ export function BooksIcon({ className = "w-4 h-4" }: { className?: string }) {
     </svg>
   );
 }
+
+/**
+ * SidebarToggleIcon — minimal modern panel icon: thin rounded rectangle
+ * with a left divider strip (same glyph as the reference sidebar toggle).
+ */
+export function SidebarToggleIcon({ className = "w-[18px] h-[18px]" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="3" y="4.5" width="18" height="15" rx="3.5" />
+      <path d="M9.5 4.5v15" />
+    </svg>
+  );
+}

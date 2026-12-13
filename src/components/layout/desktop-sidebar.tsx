@@ -10,8 +10,6 @@ import {
   Check,
   X,
   Home,
-  PanelLeftClose,
-  PanelLeftOpen,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -25,7 +23,7 @@ import {
   PikaSettings,
   PikaSquarePen,
 } from "@/components/ui/pika-icons";
-import { ComegaIcon, ComegaLogo } from "@/components/ui/comega-icons";
+import { ComegaIcon, ComegaLogo, SidebarToggleIcon } from "@/components/ui/comega-icons";
 import { getStoredSubjects } from "@/lib/subject-store";
 import { resolveSubjectColor } from "@/lib/ui/subject-color";
 import type { Subject } from "@/types";
@@ -52,7 +50,6 @@ const NAV_ITEMS = [
   { label: "Skill Assessment", href: "/assessment", icon: PikaBadgeCheck },
   { label: "Planner", href: "/planner", icon: PikaCalendarClock },
   { label: "AI Flashcards", href: "/flashcards", icon: PikaGalleryVerticalEnd },
-  { label: "Settings", href: "/settings", icon: PikaSettings },
 ];
 
 export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: DesktopSidebarProps) {
@@ -170,7 +167,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
             className="group relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] transition-colors hover:bg-white/[0.06]"
           >
             <ComegaIcon className="h-8 w-8 transition-opacity duration-200 group-hover:opacity-0" />
-            <PanelLeftOpen className="absolute h-5 w-5 stroke-[2] text-[#E5E5E5] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+            <SidebarToggleIcon className="absolute h-[18px] w-[18px] text-[#E5E5E5] opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
           </button>
         ) : (
           <>
@@ -189,7 +186,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                 title="Close sidebar"
                 className="flex w-8 h-8 items-center justify-center rounded-md text-[#8e8e96] transition-colors hover:text-white"
               >
-                <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.6} />
+                <SidebarToggleIcon className="h-[18px] w-[18px]" />
               </button>
             </div>
           </>

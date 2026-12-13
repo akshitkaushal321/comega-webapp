@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  X,
   Sparkles,
   Plus,
   Home,
@@ -21,7 +20,7 @@ import {
   PikaSettings,
   PikaSquarePen,
 } from "@/components/ui/pika-icons";
-import { ComegaIcon, ComegaLogo } from "@/components/ui/comega-icons";
+import { ComegaIcon, ComegaLogo, SidebarToggleIcon } from "@/components/ui/comega-icons";
 import { getStoredSubjects } from "@/lib/subject-store";
 import { Subject } from "@/types";
 import { ChatHistorySidebar } from "@/components/tutor/chat-history-sidebar";
@@ -121,7 +120,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               className="w-8 h-8 rounded-md text-[#8e8e96] hover:text-white flex items-center justify-center transition-colors"
               aria-label="Close menu"
             >
-              <X className="w-[18px] h-[18px]" strokeWidth={1.6} />
+              <SidebarToggleIcon className="w-[18px] h-[18px]" />
             </button>
           </div>
 
@@ -148,7 +147,6 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
               { label: "Skill Assessment", href: "/assessment", icon: PikaBadgeCheck },
               { label: "Planner", href: "/planner", icon: PikaCalendarClock },
               { label: "AI Flashcards", href: "/flashcards", icon: PikaGalleryVerticalEnd },
-              { label: "Settings", href: "/settings", icon: PikaSettings },
             ].map((item) => {
               const Icon = item.icon as unknown as LucideIcon;
               const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
