@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   Check,
   X,
-  Home,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -18,7 +17,6 @@ import {
   PikaCalendarClock,
   PikaGalleryVerticalEnd,
   PikaLayoutGrid,
-  PikaLogIn,
   PikaSettings,
   PikaSquarePen,
 } from "@/components/ui/pika-icons";
@@ -449,13 +447,6 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
           </div>
         ) : (
           <>
-            <Link
-              href="/"
-              className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[12px] font-normal text-[#a1a1aa] transition-colors hover:bg-white/[0.04] hover:text-white"
-            >
-              <Home className="h-4 w-4 shrink-0" strokeWidth={1.6} />
-              Comega website
-            </Link>
             <div className="flex items-center gap-1">
               <Link
                 href="/settings"
@@ -477,17 +468,6 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               >
                 <PikaSettings className="h-5 w-5" strokeWidth={1.6} />
               </Link>
-              {!user && (
-                <button
-                  type="button"
-                  onClick={() => router.push("/login")}
-                  aria-label="Sign in / Create account"
-                  title="Sign in / Create account"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white"
-                >
-                  <PikaLogIn className="h-[16px] w-[16px]" strokeWidth={1.6} />
-                </button>
-              )}
             </div>
           </>
         )}

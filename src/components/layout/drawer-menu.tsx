@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Sparkles,
   Plus,
-  Home,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -15,7 +14,6 @@ import {
   PikaCalendarClock,
   PikaGalleryVerticalEnd,
   PikaLayoutGrid,
-  PikaLogIn,
   PikaSettings,
   PikaSquarePen,
 } from "@/components/ui/pika-icons";
@@ -255,15 +253,6 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
             <span className="relative z-10">Open Welcome Guide</span>
           </button>
 
-          <Link
-            href="/"
-            onClick={onClose}
-            className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[12px] font-normal text-[#a1a1aa] transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
-          >
-            <Home className="h-4 w-4 shrink-0" strokeWidth={1.6} />
-            Comega website
-          </Link>
-
           <div className="flex items-center gap-1">
             <Link
               href="/settings"
@@ -289,17 +278,6 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
             >
               <PikaSettings className="h-5 w-5" strokeWidth={1.6} />
             </Link>
-            {!user && (
-              <Link
-                href="/login"
-                onClick={onClose}
-                aria-label="Sign in / Create account"
-                title="Sign in / Create account"
-                className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[#8e8e96] transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
-              >
-                <PikaLogIn className="h-[16px] w-[16px]" strokeWidth={1.6} />
-              </Link>
-            )}
           </div>
         </div>
       </div>
