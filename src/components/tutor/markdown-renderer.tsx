@@ -65,7 +65,7 @@ function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockPr
     <div className="cm-code-block my-4 w-full max-w-full overflow-hidden rounded-xl border border-white/10 bg-[#151317]">
       {/* ── Header: language label + copy button ───────────────────────── */}
       <div className="flex h-9 items-center justify-between gap-3 border-b border-white/[0.07] bg-[#111113] px-3.5">
-        <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-[#71717A] select-none">
+        <span className="font-mono text-[11px] font-normal tracking-widest uppercase text-[#71717A] select-none">
           {label}
         </span>
         <div className="flex items-center gap-1.5">
@@ -74,7 +74,7 @@ function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockPr
           onClick={copyCode}
           title={copied ? "Copied!" : "Copy code"}
           aria-label={copied ? "Code copied to clipboard" : "Copy code to clipboard"}
-          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 select-none
+          className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-normal transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20 select-none
             ${copied
               ? "bg-[#7FD1C8]/10 text-[#7FD1C8]"
               : "text-[#71717A] hover:bg-white/[0.07] hover:text-[#D4D4D8] active:scale-[0.96]"
@@ -97,7 +97,7 @@ function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockPr
             type="button"
             onClick={() => onOpenRunner(code, runnerLang)}
             title="Open in Code Runner"
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#E4E4E7] transition-colors hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/25 active:scale-[0.96]"
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-[11px] font-normal text-[#E4E4E7] transition-colors hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/25 active:scale-[0.96]"
           >
             <Play size={11} strokeWidth={2.2} fill="currentColor" />
             <span>Open in Runner</span>
@@ -255,7 +255,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
               {rows.filter((row) => !row.every((cell) => /^\s*:?-{3,}:?\s*$/.test(cell))).map((row, rowIndex) => (
                 <tr key={rowIndex} className="align-top transition-colors hover:bg-white/[0.035]">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-[1.7] sm:px-3.5 ${cellIndex === 0 ? "font-semibold text-white" : "font-normal"}`}>
+                    <td key={cellIndex} className={`break-words px-3 py-2.5 leading-[1.7] sm:px-3.5 ${cellIndex === 0 ? "font-medium text-white" : "font-light"}`}>
                       {inline(cell.trim())}
                     </td>
                   ))}
@@ -343,7 +343,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       const quote = line.match(/^>\s?(.*)$/);
       if (quote) {
-        result.push(<blockquote key={index} className="my-5 border-l-2 border-white/15 py-0.5 pl-4 font-normal">{inline(quote[1])}</blockquote>);
+        result.push(<blockquote key={index} className="my-5 border-l-2 border-white/15 py-0.5 pl-4 font-light">{inline(quote[1])}</blockquote>);
         continue;
       }
       const bullet = line.match(/^\s*[-*•]\s+(.+)$/);
@@ -365,7 +365,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ul key={`ul-${index}`} className="my-3 list-disc pl-[22px] font-normal marker:text-white/60">
+          <ul key={`ul-${index}`} className="my-3 list-disc pl-[22px] font-light marker:text-white/60">
             {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ul>
         );
@@ -389,13 +389,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ol key={`ol-${index}`} className="my-3 list-decimal pl-[22px] font-normal marker:text-white/60">
+          <ol key={`ol-${index}`} className="my-3 list-decimal pl-[22px] font-light marker:text-white/60">
             {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ol>
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.7] font-normal first:mt-0">{inline(line.trim().replace(/^#+\s*/, ""))}</p>);
+      result.push(<p key={index} className="my-3 leading-[1.7] font-light first:mt-0">{inline(line.trim().replace(/^#+\s*/, ""))}</p>);
     }
 
     if (inCode) {
@@ -440,7 +440,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
 
   return (
     <div
-      className={`${compact ? "chat-compact" : ""}${isStreaming ? " response-streaming" : ""}`}
+      className={`font-light ${compact ? "chat-compact" : ""}${isStreaming ? " response-streaming" : ""}`}
     >
       {elements}
     </div>
@@ -507,7 +507,7 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         aria-label={`Source ${source.id}: ${source.title} (${publisher})`}
-        className="citation-badge group inline-grid h-[17px] min-w-[17px] place-items-center rounded-[5px] border border-white/10 bg-white/[0.08] px-1 align-super font-[inherit] text-[11px] font-semibold leading-[17px] text-white no-underline transition-colors hover:bg-white/[0.14] focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2"
+        className="citation-badge group inline-grid h-[17px] min-w-[17px] place-items-center rounded-[5px] border border-white/10 bg-white/[0.08] px-1 align-super font-[inherit] text-[11px] font-medium leading-[17px] text-white no-underline transition-colors hover:bg-white/[0.14] focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2"
       >
         {marker.replace(/^\[|\]$/g, "")}
       </a>
@@ -539,7 +539,7 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
               rel="noopener noreferrer"
               aria-label={`Open source: ${source.title}`}
               onClick={(event) => event.stopPropagation()}
-              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-white transition-colors hover:text-white underline underline-offset-1"
+              className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-normal text-white transition-colors hover:text-white underline underline-offset-1"
             >
               <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
               <span>Open source</span>
@@ -589,7 +589,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("***") && part.endsWith("***")) {
       const inner = part.slice(3, -3).trim();
       return (
-        <strong key={index} className="font-semibold italic text-white">
+        <strong key={index} className="font-medium italic text-white">
           {animateWords ? renderWordSpans(inner, `bi${index}`) : inner}
         </strong>
       );
@@ -597,7 +597,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("**") && part.endsWith("**")) {
       const inner = part.slice(2, -2).trim();
       return (
-        <strong key={index} className="font-semibold text-white">
+        <strong key={index} className="font-medium text-white">
           {animateWords ? renderWordSpans(inner, `b${index}`) : inner}
         </strong>
       );

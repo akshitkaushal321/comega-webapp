@@ -34,7 +34,7 @@ export function SourceReferences({ sources }: SourceReferencesProps) {
         aria-expanded={open}
         whileTap={{ scale: 0.98 }}
         transition={{ type: "spring", stiffness: 400, damping: 30 }}
-        className="group inline-flex min-h-[36px] items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] py-1.5 pl-2 pr-3 text-[12px] font-medium text-[#d4d4d8] transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2"
+        className="group inline-flex min-h-[36px] items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] py-1.5 pl-2 pr-3 text-[12px] font-normal text-[#d4d4d8] transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2"
       >
         <span className="flex -space-x-1.5">
           {visible.map((source) =>
@@ -87,13 +87,13 @@ export function SourceReferences({ sources }: SourceReferencesProps) {
                       onError={(event) => { event.currentTarget.style.display = "none"; }}
                     />
                   ) : (
-                    <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-[4px] bg-white/[0.08] text-[9px] font-semibold text-[#d4d4d8]">
+                    <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-[4px] bg-white/[0.08] text-[9px] font-medium text-[#d4d4d8]">
                       {source.id}
                     </span>
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
-                      <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium leading-snug text-[#E5E7EB] group-hover:text-white">
+                      <span className="min-w-0 flex-1 truncate text-[12.5px] font-normal leading-snug text-[#E5E7EB] group-hover:text-white">
                         {source.title}
                       </span>
                       <ExternalLink className="h-3 w-3 shrink-0 text-[#6B7280] transition-colors group-hover:text-white" aria-hidden="true" />

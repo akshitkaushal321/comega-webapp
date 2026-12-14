@@ -121,7 +121,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               setShowUserActions((value) => !value);
             }
           }}
-          className="cursor-pointer touch-manipulation px-[18px] py-[10px] rounded-tl-[20px] rounded-tr-[20px] rounded-bl-[6px] rounded-br-[20px] text-[16px] leading-[1.7] font-normal bg-[var(--card-surface)] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
+          className="cursor-pointer touch-manipulation px-[18px] py-[10px] rounded-tl-[20px] rounded-tr-[20px] rounded-bl-[6px] rounded-br-[20px] text-[16px] leading-[1.7] font-light bg-[var(--card-surface)] text-white border border-white/[0.08] shadow-sm select-text transition-colors hover:border-white/[0.16]"
         >
           {msg.attachments && msg.attachments.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2" aria-label="Attached files">
@@ -176,7 +176,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                   event.stopPropagation();
                   setIsExpanded((value) => !value);
                 }}
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-white"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-normal text-[#A1A1AA] transition-colors hover:bg-white/[0.06] hover:text-white"
               >
                 <span>{isExpanded ? "Show less" : "Show more"}</span>
                 {isExpanded ? (
@@ -219,7 +219,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   // Assistant Message
   return (
     <div className="flex flex-col items-start mr-auto w-full max-w-none animate-gemini-in">
-      <div className="w-full text-[16px] leading-[1.7] font-normal text-[#E5E7EB] select-text">
+      <div className="w-full text-[16px] leading-[1.7] font-light text-[#E5E7EB] select-text">
         {/* Error State */}
         {msg.error ? (
           <div className="space-y-2 text-rose-400">
@@ -233,7 +233,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             {onRetry && (
               <button
                 onClick={onRetry}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-xs font-medium text-rose-300 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-xs font-normal text-rose-300 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Try Again</span>
@@ -281,12 +281,12 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                     key={cite.id}
                     className="p-2.5 rounded-[8px] bg-white/[0.03] border border-white/[0.06] text-[11px] text-[#9CA3AF] space-y-1 transition-all duration-200 hover:border-white/10"
                   >
-                    <div className="flex items-center justify-between text-white font-normal">
+                    <div className="flex items-center justify-between text-white font-light">
                       <span className="truncate flex items-center gap-1.5">
                         <FileText className="w-3 h-3 text-[#D4D4D8]" />
                         {cite.documentTitle}
                       </span>
-                      <span className="text-[10px] text-[#D4D4D8] px-1.5 py-0.5 rounded bg-zinc-500/15 font-semibold">
+                      <span className="text-[10px] text-[#D4D4D8] px-0.5 rounded bg-zinc-500/15 font-medium">
                         {cite.pageLocator}
                       </span>
                     </div>

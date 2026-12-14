@@ -41,7 +41,7 @@ function typeMeta(type: GeneratedResource["type"]): { icon: ReactNode; label: st
 
 /** Compact pill actions (Preview / Download / Save) in existing neutral tokens. */
 const ACTION_CLASS =
-  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-[12px] font-medium text-[#c9c9ce] transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2";
+  "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-[12px] font-normal text-[#c9c9ce] transition-colors hover:border-white/[0.16] hover:bg-white/[0.06] hover:text-white active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2";
 
 export const ResourceCard = memo(function ResourceCard({
   resource,

@@ -34,7 +34,7 @@ export const KnowledgeCardsPanel = memo(function KnowledgeCardsPanel({
             title={card.description}
             className="group flex w-full items-center justify-between gap-3 rounded-[11px] border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5 text-left transition-colors hover:border-white/[0.18] hover:bg-white/[0.05]"
           >
-            <span className="min-w-0 flex-1 truncate text-[15px] font-medium leading-[1.3] text-[#E8E8EC]">
+            <span className="min-w-0 flex-1 truncate text-[15px] font-normal leading-[1.3] text-[#E8E8EC]">
               {card.title}
             </span>
             <ArrowUpRight

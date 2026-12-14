@@ -393,7 +393,7 @@ const ActionCard = memo(function ActionCard({
           {title}
         </span>
         {subtitle ? (
-          <span className="mt-0.5 block text-[13px] leading-snug text-[#93939a]">
+          <span className="mt-0.5 block text-[13px] font-light leading-snug text-[#93939a]">
             {subtitle}
           </span>
         ) : null}
@@ -411,7 +411,7 @@ interface PromptChipProps {
 const PromptChip = memo(function PromptChip({ chip, onRemove }: PromptChipProps) {
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] text-[11px] font-medium select-none shrink-0 transition-all duration-200 ease-out animate-fade-in shadow-sm"
+      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] text-[11px] font-normal select-none shrink-0 transition-all duration-200 ease-out animate-fade-in shadow-sm"
       style={{
         color: chip.color,
         backgroundColor: chip.bg,
@@ -487,8 +487,8 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
         title={title}
         className={`inline-flex items-center whitespace-nowrap transition-colors duration-200 rounded-full ${
           roomy
-            ? "gap-0.5 h-9 px-2 text-[13px] font-normal leading-none hover:bg-white/[0.06]"
-            : "gap-0.5 h-9 px-1.5 text-[13px] font-normal hover:bg-white/[0.06]"
+            ? "gap-0.5 h-9 px-2 text-[13px] font-light leading-none hover:bg-white/[0.06]"
+            : "gap-0.5 h-9 px-1.5 text-[13px] font-light hover:bg-white/[0.06]"
         } ${
           tone === "chatOnly"
             ? "text-[#579BFF] hover:text-[#8DBBFF]"
@@ -551,7 +551,7 @@ function ComposerMenuItem({
       role="menuitemradio"
       aria-checked={active}
       onClick={onSelect}
-      className={`flex w-full items-center justify-between gap-3 rounded-[7px] px-2.5 py-2 text-left text-[12.5px] font-normal transition-colors hover:bg-white/[0.06] ${
+      className={`flex w-full items-center justify-between gap-3 rounded-[7px] px-2.5 py-2 text-left text-[12.5px] font-light transition-colors hover:bg-white/[0.06] ${
         active ? "bg-[#579BFF]/15" : ""
       } ${blue ? "text-[#579BFF] hover:text-[#8DBBFF]" : "text-[#E5E5E5]"}`}
     >
@@ -684,7 +684,7 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-normal text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-light text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
           title="Model and reasoning settings appear when the composer opens"
         >
           <span className="max-w-[54px] truncate sm:max-w-[110px]">{modelLabel}</span>
@@ -693,7 +693,7 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-normal text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-light text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
           title="Reasoning effort — adjustable when the composer opens"
         >
           <span className="max-w-[40px] truncate sm:max-w-[90px]">{effortLabel}</span>
@@ -771,7 +771,7 @@ const TypewriterPlaceholder = memo(function TypewriterPlaceholder({
 
   return (
     <span
-      className="absolute left-0 top-0.5 text-[17px] font-normal text-[#93939a] pointer-events-none select-none flex items-center"
+      className="absolute left-0 top-0.5 text-[17px] font-light text-[#93939a] pointer-events-none select-none flex items-center"
       aria-hidden="true"
     >
       <span>{displayed}</span>
@@ -1906,7 +1906,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
       {!authLoading && !user && (
         <Link
           href="/login"
-          className="absolute right-4 top-4 z-30 inline-flex h-9 items-center rounded-full bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 lg:fixed lg:right-6 lg:top-[14px] lg:z-40"
+          className="absolute right-4 top-4 z-30 inline-flex h-9 items-center rounded-full bg-white px-4 text-[13px] font-medium text-black transition-colors hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 lg:fixed lg:right-6 lg:top-[14px] lg:z-40"
         >
           Log in
         </Link>
@@ -2020,7 +2020,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
               {isTyping && messages[messages.length - 1]?.role === "user" && (
                 <div className="flex items-center gap-2.5 p-3 rounded-[10px] bg-[var(--card-bg)] border border-white/[0.07] text-[13px] text-[#9CA3AF] w-fit animate-fade-in shadow-sm">
                   <div className="cm-typing"><span /><span /><span /></div>
-                  <span className="leading-none font-normal">Comega is finding answers in your notes...</span>
+                  <span className="leading-none font-light">Comega is finding answers in your notes...</span>
                 </div>
               )}
 
@@ -2046,7 +2046,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
             ref={composerSurfaceRef}
             onClick={() => { if (composerCollapsed) expandComposer(); }}
             onBlur={() => { /* Keep the expanded composer stable after the first click. */ }}
-          className={`tutor-composer-surface min-h-[108px] p-2 sm:p-2.5 rounded-[28px] bg-[#0a0a0b]
+          className={`tutor-composer-surface min-h-[108px] font-light p-2 sm:p-2.5 rounded-[28px] bg-[#0a0a0b]
               border border-white/[0.08] shadow-xl flex flex-col gap-1.5
               focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
               ${composerCollapsed ? "tutor-composer-collapsed" : "tutor-composer-open"}`}
@@ -2143,11 +2143,11 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                           setAttachMenuOpen(false);
                           setCameraOpen(true);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-medium text-[#8FC0FF] hover:bg-[#579BFF]/10 transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#8FC0FF] hover:bg-[#579BFF]/10 transition-colors text-left"
                       >
                         <Camera className="w-3.5 h-3.5 shrink-0" />
                         Camera
-                        <span className="ml-auto text-[9px] font-normal text-[#71717A]">NEW</span>
+                        <span className="ml-auto text-[9px] font-light text-[#71717A]">NEW</span>
                       </button>
                       <div className="h-px bg-white/[0.06] mx-3" />
                       <button
@@ -2156,7 +2156,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                           setAttachMenuOpen(false);
                           fileInputRef.current?.click();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-light text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
                       >
                         <FileText className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
                         Upload files
@@ -2168,7 +2168,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                           setAttachMenuOpen(false);
                           photoInputRef.current?.click();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-light text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
                       >
                         <ImageIcon className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
                         Add photos
@@ -2196,7 +2196,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    className="tutor-composer-input block w-full resize-none bg-transparent py-2 text-[17px] font-normal text-[#eef4f0] caret-[#63f2a8] focus:outline-none placeholder:text-transparent leading-6 min-h-[40px] max-h-[200px]"
+                    className="tutor-composer-input block w-full resize-none bg-transparent py-2 text-[17px] font-light text-[#eef4f0] caret-[#63f2a8] focus:outline-none placeholder:text-transparent leading-6 min-h-[40px] max-h-[200px]"
                     placeholder=" "
                     spellCheck
                     aria-label="Ask Comega AI Tutor"
@@ -2204,7 +2204,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                   <TypewriterPlaceholder active={isInputEmpty && !selectedChip && !hasMessages && attachments.length === 0} />
                   {isInputEmpty && (hasMessages || selectedChip) && attachments.length === 0 && (
                     <span
-                      className="absolute left-0 top-1/2 -translate-y-1/2 text-[17px] font-normal text-[#93939a] pointer-events-none select-none leading-6"
+                      className="absolute left-0 top-1/2 -translate-y-1/2 text-[17px] font-light text-[#93939a] pointer-events-none select-none leading-6"
                       aria-hidden="true"
                     >
                       {selectedChip ? "Type your topic..." : "Ask anything..."}
@@ -2473,7 +2473,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
         <button
           type="button"
           onClick={scrollToLatest}
-          className="fixed bottom-[150px] left-1/2 z-30 inline-flex min-h-[36px] -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/10 bg-[var(--card-surface)] px-4 py-[4px] text-[13px] text-white shadow-lg transition-colors hover:border-white/25 focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2 lg:bottom-[104px]"
+          className="fixed bottom-[150px] left-1/2 z-30 inline-flex min-h-[36px] -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/10 bg-[var(--card-surface)] px-4 py-[4px] text-[13px] font-light text-white shadow-lg transition-colors hover:border-white/25 focus-visible:outline-2 focus-visible:outline-white/60 focus-visible:outline-offset-2 lg:bottom-[104px]"
         >
           <ArrowDown className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
           Latest

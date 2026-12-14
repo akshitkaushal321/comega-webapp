@@ -24,7 +24,7 @@ export function ThinkingIndicator({
 }: ThinkingIndicatorProps) {
   if (mode === "live") {
     return (
-      <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] text-[#98919c]" role="status">
+      <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] font-light text-[#98919c]" role="status">
         <span className="cm-think-dots live" aria-hidden="true">
           <span />
           <span />
@@ -40,7 +40,7 @@ export function ThinkingIndicator({
   if (thoughtSeconds === null) return null;
 
   return (
-    <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] text-[#98919c]" role="status">
+    <div className="flex min-h-[28px] items-center gap-2.5 text-[14px] font-light text-[#98919c]" role="status">
       <span className="cm-think-dots" aria-hidden="true">
         <span />
       </span>
