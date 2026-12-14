@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, memo, useCallback, type ReactNode } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
   Plus,
@@ -783,7 +784,7 @@ const TypewriterPlaceholder = memo(function TypewriterPlaceholder({
 export default function TutorPage() {
   const params = useParams();
   const router = useRouter();
-  const { user, session } = useAuth();
+  const { user, session, loading: authLoading } = useAuth();
   const { openRunner } = useRunnerStore();
   const routeConvId = params?.conversationId as string | undefined;
 
@@ -1901,6 +1902,15 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
 .tutor-home-scope .tutor-home-acts>button svg{stroke:#d6d6da}
 .tutor-stage button:focus-visible{outline:2px solid #63f2a8;outline-offset:2px}
       `}</style>
+      {/* Guests (skipped login): Log in shortcut in the top-right corner. */}
+      {!authLoading && !user && (
+        <Link
+          href="/login"
+          className="absolute right-4 top-4 z-30 inline-flex h-9 items-center rounded-full bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 sm:right-6 sm:top-5"
+        >
+          Log in
+        </Link>
+      )}
       {/* ── Home orb backdrop (welcome only; fades out in chat) ──────────── */}
       <div
         className="tutor-glow-layer pointer-events-none fixed inset-0 z-0 overflow-hidden"
