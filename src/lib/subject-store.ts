@@ -48,6 +48,68 @@ function dataUrlToBytes(url: string): Uint8Array | null {
   return bytes;
 }
 
+/**
+ * Best-effort RAG indexing for a remotely mirrored document (parity with
+ * mobile). The ingest route chunks + embeds into the shared
+ * `document_chunks` table both apps read. Failures only warn: the document
+ * stays usable via the client-sent subject-context excerpt path.
+ */
+async function triggerRagIngest(documentId: string, subjectId: string): Promise<void> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    const res = await fetch("/api/rag/ingest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ documentId, subjectId }),
+    });
+    if (!res.ok) console.warn("RAG ingest unavailable for document:", documentId, res.status);
+  } catch (err) {
+    console.warn("RAG ingest trigger failed:", err);
+  }
+}
+
+/** Mirror one local document to study_documents (+ storage) and index it for RAG. */
+async function mirrorDocumentRemotely(doc: StudyDocument, userId: string): Promise<void> {
+  const subject = getSubjectsFromStarter().find((s) => s.id === doc.subjectId);
+  if (subject) {
+    const { error } = await supabase.from("subjects").upsert(subjectRow(subject, userId));
+    if (error) console.warn("Could not mirror subject for document ingest:", error.message);
+  }
+  let storageKey: string | null = (doc.storageKey && doc.storageKey !== `docs/${doc.filename}` ? doc.storageKey : null);
+  const bytes = doc.fileUrl ? dataUrlToBytes(doc.fileUrl) : null;
+  if (bytes && !storageKey) {
+    const path = `${userId}/${doc.subjectId}/${doc.filename}`;
+    const { error } = await supabase.storage.from("study-files").upload(path, bytes, {
+      contentType: doc.mimeType || "application/octet-stream",
+      upsert: true,
+    });
+    if (!error) storageKey = `study-files/${path}`;
+  }
+  const { error } = await supabase.from("study_documents").upsert({
+    id: doc.id,
+    user_id: userId,
+    subject_id: doc.subjectId,
+    filename: doc.filename,
+    storage_key: storageKey,
+    file_url: null,
+    mime_type: doc.mimeType || "text/plain",
+    file_size: doc.fileSize || 0,
+    status: doc.status || "ready",
+    page_count: doc.pageCount ?? 1,
+    content: doc.content ?? null,
+    created_at: doc.createdAt,
+  });
+  if (error) {
+    console.warn("Could not mirror document remotely:", error.message);
+    return;
+  }
+  if (doc.content?.trim() || storageKey) {
+    await triggerRagIngest(doc.id, doc.subjectId);
+  }
+}
+
 /** One-time import of a guest's local library into the signed-in account. */
 async function importLocalLibrary(userId: string): Promise<void> {
   if (typeof window === "undefined") return;
@@ -93,7 +155,11 @@ async function importLocalLibrary(userId: string): Promise<void> {
       content: doc.content ?? null,
       created_at: doc.createdAt,
     });
-    if (error) console.warn("Could not import document:", error.message);
+    if (error) {
+      console.warn("Could not import document:", error.message);
+    } else if (doc.content?.trim() || storageKey) {
+      void triggerRagIngest(doc.id, doc.subjectId);
+    }
   }
 
   if (outputs.length) {
@@ -180,9 +246,19 @@ export async function syncRemoteLibrary(userId: string): Promise<void> {
     createdAt: r.created_at,
   })) as StudyOutput[];
 
-  writeLocal(STORAGE_KEYS.SUBJECTS, subjects);
-  writeLocal(STORAGE_KEYS.DOCUMENTS, documents);
-  writeLocal(STORAGE_KEYS.OUTPUTS, outputs);
+  // Merge instead of replace: a just-uploaded local document whose remote
+  // mirror is still pending must not vanish when remote rows already exist.
+  const localSubjects = getStoredSubjects();
+  const localDocuments = getDocsFromStarter();
+  const localOutputs = JSON.parse(localStorage.getItem(STORAGE_KEYS.OUTPUTS) || "[]") as StudyOutput[];
+  const mergeById = <T extends { id: string }>(remote: T[], local: T[]): T[] => {
+    const byId = new Map(remote.map((item) => [item.id, item]));
+    for (const item of local) if (!byId.has(item.id)) byId.set(item.id, item);
+    return [...byId.values()];
+  };
+  writeLocal(STORAGE_KEYS.SUBJECTS, mergeById(subjects, localSubjects));
+  writeLocal(STORAGE_KEYS.DOCUMENTS, mergeById(documents, localDocuments));
+  writeLocal(STORAGE_KEYS.OUTPUTS, mergeById(outputs, localOutputs));
   window.dispatchEvent(new CustomEvent("comega_subjects_updated"));
   window.dispatchEvent(new CustomEvent("comega_documents_updated"));
   window.dispatchEvent(new CustomEvent("comega_outputs_updated"));
@@ -212,12 +288,55 @@ export function saveNewSubject(
     void supabase.from("subjects").upsert(subjectRow(subject, userId)).then(({ error }) => {
       if (error) console.warn("Could not save subject remotely:", error.message);
     });
+    // Parity with mobile: initial documents are mirrored + indexed, not local-only.
+    for (const doc of initialDocs) {
+      void mirrorDocumentRemotely(doc, userId);
+    }
   }
   return result;
 }
 
 export function addDocumentToSubject(doc: StudyDocument): StudyDocument[] {
-  return addDocToStarter(doc);
+  const result = addDocToStarter(doc);
+  const userId = getRemoteUserId();
+  if (isRemoteEnabled() && userId) {
+    // Mirror to study_documents + index for RAG so signed-in uploads are
+    // retrievable by the shared backend (previously localStorage-only).
+    void mirrorDocumentRemotely(doc, userId);
+  }
+  return result;
+}
+
+/**
+ * Creates or updates a subject (used by the CUIMS syllabus import).
+ *
+ * Writes the local cache first so the Library updates instantly, then mirrors
+ * to Supabase for signed-in users. New optional fields (semester, syllabus)
+ * live on the Subject object and are preserved in the local cache; the remote
+ * row keeps the existing columns only.
+ */
+export function upsertImportedSubject(subject: Subject): Subject[] {
+  if (typeof window === "undefined") return [subject];
+  const currentSubjects = getStoredSubjects();
+  const index = currentSubjects.findIndex((existing) => existing.id === subject.id);
+  const updatedSubjects =
+    index >= 0
+      ? currentSubjects.map((existing, i) => (i === index ? subject : existing))
+      : [subject, ...currentSubjects];
+  try {
+    localStorage.setItem(STORAGE_KEYS.SUBJECTS, JSON.stringify(updatedSubjects));
+    window.dispatchEvent(new CustomEvent("comega_subjects_updated"));
+  } catch (error) {
+    console.warn("Could not cache imported subject locally:", error);
+  }
+
+  const userId = getRemoteUserId();
+  if (isRemoteEnabled() && userId) {
+    void supabase.from("subjects").upsert(subjectRow(subject, userId)).then(({ error }) => {
+      if (error) console.warn("Could not save imported subject remotely:", error.message);
+    });
+  }
+  return updatedSubjects;
 }
 
 export function deleteDocumentFromStore(docId: string): StudyDocument[] {

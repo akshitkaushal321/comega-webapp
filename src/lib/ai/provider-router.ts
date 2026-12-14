@@ -420,13 +420,12 @@ function buildRequestBody(params: ProviderChatParams, provider: AiProviderId, mo
     max_tokens: params.effort.maxTokens,
     stream,
   };
-  if (provider === "nvidia" && (params.requiresVision || params.effortLevel === "low")) {
-    // Verified live (2026-12-12): without this, Nemotron VL streams a long
+  if (provider === "nvidia") {
+    // Verified live (2026-12-13): without this, Nemotron VL streams a long
     // silent reasoning_content preamble (8-30s+) before the first content
-    // token, which trips client stall watchdogs. Disabling hidden thinking
-    // cuts time-to-first-content to <0.3s on probe prompts. Complex/high
-    // text turns keep thinking enabled — that is exactly the traffic routed
-    // to NVIDIA for depth, and disabling it flattened those answers.
+    // token, which delays time-to-first-token. Disabling hidden thinking
+    // cuts first content to <0.3s on probe prompts. Case/mode routing and
+    // research sources are unchanged.
     body.chat_template_kwargs = { enable_thinking: false };
   }
   if (stream) body.stream_options = { include_usage: true };

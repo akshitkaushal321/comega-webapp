@@ -3,7 +3,7 @@ const { autoUpdater } = require("electron-updater"); // eslint-disable-line @typ
 const fs = require("node:fs"); // eslint-disable-line @typescript-eslint/no-require-imports
 const path = require("node:path"); // eslint-disable-line @typescript-eslint/no-require-imports
 
-const APP_URL = "https://www.comega.online/onboarding";
+const APP_URL = "https://www.comega.online/login";
 const APP_ORIGIN = new URL(APP_URL).origin;
 const SUPABASE_ORIGIN = "https://rvivoqjvcymtaqzjpqor.supabase.co";
 const APP_ORIGINS = new Set([APP_ORIGIN, "https://comega.online"]);
@@ -14,7 +14,29 @@ const STATE_FILE = path.join(app.getPath("userData"), "window-state.json");
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.setAppUserModelId("com.kaux.comega");
+  app.setAsDefaultProtocolClient("comega-desktop");
   let win;
+
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === "comega-desktop:" && parsed.host === "auth" && parsed.pathname === "/callback") {
+        const code = parsed.searchParams.get("code");
+        if (code) {
+          const callbackUrl = `https://www.comega.online/auth/callback?code=${code}`;
+          if (win && !win.isDestroyed()) {
+            win.loadURL(callbackUrl).catch(() => {});
+          } else {
+            createWindow();
+            setTimeout(() => win && !win.isDestroyed() && win.loadURL(callbackUrl).catch(() => {}), 500);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed URLs
+    }
+  });
   let tray;
   let retryTimer;
   let quitting = false;

@@ -21,9 +21,16 @@ export async function publishAssessmentEvent(input: {
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
     if (!token || data.session?.user.id !== input.userId) return;
-    await fetch("/api/cpie/assessment-events", {
+    const deliver = () => fetch("/api/cpie/assessment-events", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ ...input, userId: undefined }), keepalive: true,
     });
+    // fetch only rejects on network failure; HTTP errors resolve quietly, so
+    // check status explicitly and retry once (idempotency key makes it safe).
+    let response = await deliver().catch(() => null);
+    if (!response || response.status >= 500) response = await deliver().catch(() => null);
+    if (!response || !response.ok) {
+      console.warn(`CPIE Assessment event delivery failed (${response ? `HTTP ${response.status}` : "network error"}); event ${input.idempotencyKey} may be missing.`);
+    }
   } catch (error) { console.warn("CPIE Assessment event delivery failed:", error); }
 }

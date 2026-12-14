@@ -1,5 +1,6 @@
 import type { EmotionalSignal, EmotionalState, QueryAnalysis } from "@/types/research";
 import { EFFORT_PROFILES, type ReasoningEffort } from "./effort.ts";
+import { normalizeQuery } from "./query-normalizer.ts";
 
 const STOPWORDS = new Set([
   "about", "above", "after", "again", "against", "all", "also", "and", "any", "are", "because", "been",
@@ -300,24 +301,54 @@ function inferAdaptiveProfile(text: string, history: ConversationTurn[]): NonNul
 }
 
 export function detectVerbosityRequest(text: string): QueryAnalysis["verbosityRequest"] {
-  if (/\b(shorter|brief|concise|chhota|chhoti|kam words|tl;?dr)\b/i.test(text)) return "shorter";
-  if (/\b(longer|more detail|in detail|elaborate|zyada|detail se)\b/i.test(text)) return "longer";
-  if (/\b(simpler|simple words|easy words|samjhao easy|aasan bhasha)\b/i.test(text)) return "simpler";
+  const lower = text.toLowerCase();
+  if (/\b(shorter|brief|concise|chhota|chhoti|kam words|tl;?dr|halka|halka karo|light karo)\b/i.test(lower)) return "shorter";
+  if (/\b(longer|more detail|in detail|elaborate|zyada|detail se|vistar se|detail mein)\b/i.test(lower)) return "longer";
+  if (/\b(simpler|simple words|easy words|samjhao easy|aasan bhasha|aur simple|karo simple|simple karo|saral karo|halka se)\b/i.test(lower)) return "simpler";
   return undefined;
 }
 
-export function detectIntent(text: string): QueryAnalysis["intent"] {
+export interface IntentWithConfidence {
+  intent: QueryAnalysis["intent"];
+  confidence: number;
+}
+
+export function detectIntentWithConfidence(text: string): IntentWithConfidence {
   const lower = text.toLowerCase();
-  // Most specific / time-sensitive intents first, so a phrase like "solve for
-  // x using the formula" cannot be swallowed by the generic procedure rule.
-  if (/\b(latest|today|current|currently|now|recent|news|202[0-9])\b/.test(lower)) return "current_info";
-  if (/\b(compare|comparison|difference|differences|versus|vs\.?|similar|contrast|differentiate)\b/.test(lower)) return "comparison";
-  if (/\b(how to|steps?|procedure|implement|algorithm|walk me through)\b/.test(lower)) return "procedure";
-  if (/\b(calculate|compute|value of|solve|formula|equation|find the value|derive|derivation)\b/.test(lower)) return "calculation";
-  if (/\b(why|reason|cause|causes|because|what makes|how does|how do|mechanism|kyun|kyon|kisliye|kaise)\b/.test(lower)) return "causal";
-  if (/\b(quiz|exam|mcq|revision|revise|practice questions?)\b/.test(lower)) return "exam_prep";
-  if (/\b(what is|what are|define|definition|meaning|who is|who was|explain|describe)\b|क्या|kya\b/.test(lower)) return "definition";
-  return "general";
+  const hasDevanagari = /\p{Script=Devanagari}/u.test(lower);
+  // Hindi word boundary: \b doesn't work with Devanagari in JS, so check words directly.
+  const hindiWords = hasDevanagari ? lower.split(/\s+/) : [];
+  const hindiIntentMap: Array<[QueryAnalysis["intent"], string[]]> = [
+    ["definition", ["क्या", "बताओ", "बताना", "के बारे में"]],
+    ["causal", ["क्यों", "क्युन", "क्यूं", "कैसे"]],
+    ["comparison", ["भिन्नता", "तुलना"]],
+    ["calculation", ["गणना", "हल करना"]],
+  ];
+  if (hasDevanagari) {
+    for (const [intent, words] of hindiIntentMap) {
+      if (words.some((w) => hindiWords.includes(w))) {
+        return { intent, confidence: 0.9 };
+      }
+    }
+  }
+  const patterns: Array<[QueryAnalysis["intent"], RegExp, number]> = [
+    ["current_info", /\b(latest|today|current|currently|now|recent|news|202[0-9])\b/, 0.9],
+    ["comparison", /\b(compare|comparison|difference|differences|versus|vs\.?|similar|contrast|differentiate)\b/, 0.9],
+    ["procedure", /\b(how to|steps?|procedure|implement|algorithm|walk me through)\b/, 0.9],
+    ["calculation", /\b(calculate|compute|value of|solve|formula|equation|find the value|derive|derivation)\b/, 0.9],
+    ["causal", /\b(why|reason|cause|causes|because|what makes|how does|how do|mechanism|kyun|kyon|kisliye|kaise)\b/, 0.9],
+    ["exam_prep", /\b(quiz|exam|mcq|revision|revise|practice questions?)\b/, 0.9],
+    ["definition", /\b(what is|what are|define|definition|meaning|who is|who was|explain|describe|बताओ|बताना)\b|क्या|kya\b/, 0.9],
+  ];
+  // Return the first matching pattern (most specific first) with high confidence.
+  for (const [intent, re, conf] of patterns) {
+    if (re.test(lower)) return { intent, confidence: conf };
+  }
+  return { intent: "general", confidence: 0.4 };
+}
+
+export function detectIntent(text: string): QueryAnalysis["intent"] {
+  return detectIntentWithConfidence(text).intent;
 }
 
 /** Tokenize both Latin and Devanagari text — Hindi questions need retrieval terms too. */
@@ -339,7 +370,7 @@ export function extractKeyphrases(text: string, subjectTitle = ""): string[] {
   });
   tokenizeTerms(subjectTitle).forEach((word) => {
     if (isStopword(word)) return;
-    counts.set(word, (counts.get(word) || 0) + 2);
+    counts.set(word, (counts.get(word) || 0) + 1);
   });
   return [...counts]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -367,16 +398,16 @@ const RESOLUTION_STOP_WORDS = new Set([
 
 const REACTION_RE = /^(acha|accha|achha|ok|okay|okk|theek|haan|hmm|oh|ohho|really|sach|wah|aisi baat|aisa hi|matlab)\b|^aisi baat hai kya/i;
 const CORRECTION_RE = /^(nahi|no|actually|i mean|mera matlab|maine kaha|galat|wrong|sahi nahi)\b/i;
-const CONTINUATION_RE = /^(aur batao|batao aur|tell me more|go on|continue|one more|another|also|aur|phir|and then)\b/i;
-const ELABORATION_RE = /^(simpler|simply|shorter|briefer|elaborate|details|in detail|make it|say it|try again|explain it)\b/i;
+const CONTINUATION_RE = /^(aur batao|batao aur|tell me more|go on|continue|one more|another|also|aur|phir|and then|aur simple kro|karo aur|simple karo aur|keep going|carry on)\b/i;
+const ELABORATION_RE = /^(simpler|simply|shorter|briefer|elaborate|details|in detail|make it|say it|try again|explain it|explain again|karo simple|simple karo|aur simple|halka karo|saral karo)\b/i;
 const ANAPHORIC_RE = /\b(it|its|this|that|those|these|them|their|he|she|same|above|previous|iska|iski|isliye|ye|wo|wahi|yehi|pichhle|what about|how about|the second|the first|the last)\b/i;
 const BARE_WHY_RE = /^(why|how so|how|kyun|kyon|kaise)\s*[?.!]*$/i;
-const TOPIC_OWNED_RE = /\b(of|about|on|for)\s+[a-z\u0900-\u097F]{3,}/i;
+const TOPIC_OWNED_RE = /\b(of|about|on|for|के\s+बारे\s+में|के\s+लिए|पर)\s+[a-z\u0900-\u097F]{3,}/i;
 
 function compactTopic(text: string): string {
   const terms = tokenizeTerms(text)
     .filter((term) => !RESOLUTION_STOP_WORDS.has(term) && !isStopword(term))
-    .slice(0, 3);
+    .slice(0, 5);
   return terms.join(" ");
 }
 
@@ -403,7 +434,7 @@ export function classifyFollowUp(question: string): FollowUpClassification {
   // one inside a message with its own subject ("Research SpaceX and its
   // launches") is part of that new request.
   const ownSubjectRequest =
-    /^(research|explain|describe|compare|analyse|analyze|tell me|what is|what are|define|show me)\b/i.test(
+    /^(research|explain|describe|compare|analyse|analyze|tell me|what is|what are|define|show me)\b(?!\s+(?:it|that|this|about\s+it|about\s+that))/i.test(
       trimmed
     ) && words.length >= 4;
   const earlyReference = ANAPHORIC_RE.test(words.slice(0, 3).join(" "));
@@ -466,14 +497,71 @@ export function resolveFollowUp(
   if (!followUp.isFollowUp) return trimmed;
 
   const lastAssistant = [...recentHistory].reverse().find((item) => item.role === "assistant");
+  // Anaphoric pronouns ("it", "that", "this") refer to the previous topic,
+  // not the assistant's response — even for continuation/elaboration kinds.
+  const hasAnaphoricReference = ANAPHORIC_RE.test(trimmed);
   const useAssistantStatement =
-    followUp.kind === "reaction" ||
-    followUp.kind === "correction" ||
-    followUp.kind === "elaboration" ||
-    followUp.kind === "continuation";
+    (followUp.kind === "reaction" ||
+      followUp.kind === "correction" ||
+      followUp.kind === "elaboration" ||
+      followUp.kind === "continuation") &&
+    !hasAnaphoricReference;
+
+  // Detect whether this is a topic switch or a follow-up on an existing topic.
+  // This prevents a new topic ("What is mitosis?" after discussing photosynthesis)
+  // from being incorrectly resolved against the previous topic.
+  const topicChange = detectTopicChange(trimmed, recentQuestions, recentHistory);
+
+  // A genuine new topic carries its own antecedent — do not resolve it against
+  // an earlier topic. But if classifyFollowUp already determined this is a
+  // follow-up (reference/elaboration/correction/continuation/reaction), never
+  // short-circuit it as a new topic even if the topic detector is unsure.
+  if (topicChange.isNewTopic && topicChange.confidence > 0.7 && !followUp.isFollowUp) {
+    return trimmed;
+  }
+
+  // For pure references, score prior user turns by overlap with the current
+  // question's content terms (recency breaks ties) instead of blindly taking
+  // the latest turn — the intended antecedent may be several exchanges back.
+  // When returning to an older topic after a switch, boost exchanges from that
+  // topic cluster so the reference resolves correctly.
+  const questionTerms = new Set(
+    tokenizeTerms(trimmed).filter(
+      (term) => term.length >= 3 && !RESOLUTION_STOP_WORDS.has(term) && !isStopword(term)
+    )
+  );
+  let scoredAntecedent: string | undefined;
+  if (!useAssistantStatement && recentHistory.length) {
+    let bestScore = -1;
+    const anchorTerms = questionTerms.size
+      ? questionTerms
+      : new Set(
+          tokenizeTerms(lastAssistant?.content || "").filter(
+            (term) => term.length >= 3 && !RESOLUTION_STOP_WORDS.has(term) && !isStopword(term)
+          )
+        );
+    recentHistory.forEach((entry, index) => {
+      if (entry.role !== "user") return;
+      const entryTerms = tokenizeTerms(entry.content);
+      let overlap = entryTerms.filter((term) => anchorTerms.has(term)).length;
+      // When returning to an older topic cluster, boost exchanges whose topic
+      // matches the matched cluster so we don't lose the earlier topic.
+      if (topicChange.matchedCluster?.topic) {
+        const clusterTerms = new Set(tokenizeTerms(topicChange.matchedCluster.topic));
+        const clusterOverlap = entryTerms.filter((term) => clusterTerms.has(term)).length;
+        if (clusterOverlap > 0) overlap += 3;
+      }
+      // Prefer recent exchanges but let topical overlap win.
+      const score = overlap * 10 - (recentHistory.length - index) * 0.1;
+      if (score > bestScore) {
+        bestScore = score;
+        scoredAntecedent = entry.content;
+      }
+    });
+  }
   const antecedent = useAssistantStatement
     ? lastAssistant?.content || [...recentQuestions].reverse().find((item) => item.trim().length > 8)
-    : [...recentQuestions].reverse().find((item) => item.trim().length > 8);
+    : scoredAntecedent || [...recentQuestions].reverse().find((item) => item.trim().length > 8);
 
   const topic = compactTopic(antecedent || "");
   if (followUp.kind === "reaction") return trimmed;
@@ -499,6 +587,209 @@ function hasAmbiguousAntecedents(recentQuestions: string[]): boolean {
     .filter(Boolean)
     .slice(-3);
   return new Set(topics).size > 1;
+}
+
+/** Meta-words that don't carry topic meaning on their own. */
+const META_TOPIC_WORDS = new Set([
+  "back", "to", "the", "first", "second", "third", "fourth", "fifth",
+  "topic", "explain", "more", "return", "previous", "earlier", "last",
+  "next", "again", "also", "then",
+]);
+
+/** Matches explicit references like "back to the first topic", "return to the second topic". */
+const BACK_TO_TOPIC_RE =
+  /\b(back|return|go)\s+to\s+(?:the\s+)?(first|second|third|fourth|fifth|last|previous|earlier)\s+topic\b/i;
+
+/** All topics mentioned in conversation order (with their exchange indices). */
+interface TopicMention {
+  topic: string;
+  index: number;
+}
+
+/**
+ * Groups conversation exchanges into topic clusters based on shared keyphrases.
+ * Used to detect topic switches and to return to earlier topics after a switch.
+ * Explicit "back to the Nth topic" references resolve to the earlier topic
+ * instead of forming a new cluster.
+ */
+export function getTopicClusters(
+  history: ConversationTurn[]
+): TopicCluster[] {
+  const clusters: TopicCluster[] = [];
+  const seenTopics = new Map<string, number>(); // topic -> cluster index
+  const mentions: TopicMention[] = []; // all topic mentions in order
+
+  history.forEach((entry, index) => {
+    if (entry.role !== "user") return;
+    const topic = compactTopic(entry.content);
+
+    // Explicit "back to the Nth topic" reference — resolve to the earlier topic
+    // instead of forming a new cluster.
+    const backToMatch = BACK_TO_TOPIC_RE.exec(entry.content);
+    if (backToMatch && topic) {
+      const ordinalMap: Record<string, number> = {
+        first: 0, second: 1, third: 2, fourth: 3, fifth: 4,
+        last: -1, previous: -2, earlier: -2,
+      };
+      const ordinal = ordinalMap[backToMatch[2]];
+      if (ordinal !== undefined) {
+        const targetIndex =
+          ordinal < 0
+            ? mentions.length + ordinal
+            : ordinal;
+        if (targetIndex >= 0 && targetIndex < mentions.length) {
+          const targetTopic = mentions[targetIndex].topic;
+          const ci = seenTopics.get(targetTopic);
+          if (ci !== undefined) {
+            clusters[ci].lastIndex = index;
+            clusters[ci].count += 1;
+          } else {
+            seenTopics.set(targetTopic, clusters.length);
+            clusters.push({ topic: targetTopic, lastIndex: index, count: 1 });
+          }
+          mentions.push({ topic: targetTopic, index });
+          return;
+        }
+      }
+    }
+
+    if (!topic) return;
+    // Skip clusters whose topic is entirely meta-words (no real topic content).
+    const topicWords = topic.split(/\s+/);
+    if (topicWords.every((w) => META_TOPIC_WORDS.has(w))) return;
+    if (seenTopics.has(topic)) {
+      const ci = seenTopics.get(topic)!;
+      clusters[ci].lastIndex = index;
+      clusters[ci].count += 1;
+    } else {
+      seenTopics.set(topic, clusters.length);
+      clusters.push({ topic, lastIndex: index, count: 1 });
+    }
+    mentions.push({ topic, index });
+  });
+
+  // Sort by most recent activity first.
+  clusters.sort((a, b) => b.lastIndex - a.lastIndex);
+  return clusters;
+}
+
+/**
+ * Detects whether the current message starts a genuinely new topic or follows
+ * up on an existing one. Compares the current question's keyphrases against
+ * recent topic clusters. Returns the best matching cluster (if any) and a
+ * confidence that this is a topic switch.
+ */
+export function detectTopicChange(
+  question: string,
+  recentQuestions: string[],
+  recentHistory: ConversationTurn[] = []
+): {
+  isNewTopic: boolean;
+  confidence: number;
+  matchedCluster?: TopicCluster;
+  clusters: TopicCluster[];
+} {
+  // Build clusters from both the full conversation history and the recent
+  // question list (callers may pass only recent questions without full turns).
+  const historyTurns: ConversationTurn[] = [...recentHistory];
+  recentQuestions.forEach((q) => {
+    if (!historyTurns.some((t) => t.content === q)) {
+      historyTurns.push({ role: "user", content: q });
+    }
+  });
+  const clusters = getTopicClusters(historyTurns);
+  const currentTerms = new Set(
+    tokenizeTerms(question).filter(
+      (term) => term.length >= 3 && !isStopword(term)
+    )
+  );
+
+  // No prior topics — everything is a new topic.
+  if (clusters.length === 0) {
+    return { isNewTopic: true, confidence: 1, clusters: [] };
+  }
+
+  // Find the cluster with the highest overlap with the current question.
+  let bestCluster: TopicCluster | undefined;
+  let bestOverlap = 0;
+  for (const cluster of clusters) {
+    const clusterTerms = new Set(tokenizeTerms(cluster.topic));
+    let overlap = 0;
+    for (const term of currentTerms) {
+      if (clusterTerms.has(term)) overlap++;
+    }
+    // Also check fuzzy containment (one term contains the other).
+    for (const term of currentTerms) {
+      for (const cterm of clusterTerms) {
+        if (cterm.includes(term) || term.includes(cterm)) overlap += 0.5;
+      }
+    }
+    if (overlap > bestOverlap) {
+      bestOverlap = overlap;
+      bestCluster = cluster;
+    }
+  }
+
+  // compactTopic already filters stopwords, so non-empty means the question
+  // states its own topic. TOPIC_OWNED_RE is too restrictive (it misses
+  // uppercase-starting words and Hindi postpositions).
+  const hasOwnTopic = compactTopic(question).length > 0;
+  const intent = detectIntent(question);
+  const isAcademic = intent !== "general";
+  // Pronoun references ("its", "it", "that", "this", "their") signal a
+  // follow-up on a prior topic, not a new topic — even when the content term
+  // (e.g. "disadvantages") doesn't overlap with the earlier cluster.
+  const hasAnaphoricReference = ANAPHORIC_RE.test(question);
+
+  // A message with its own academic topic that doesn't overlap any prior
+  // cluster is a genuine topic switch — unless it contains anaphoric
+  // pronouns, in which case it's a follow-up referencing an earlier topic.
+  if (hasOwnTopic && isAcademic && bestOverlap === 0 && !hasAnaphoricReference) {
+    return {
+      isNewTopic: true,
+      confidence: 0.85,
+      clusters,
+    };
+  }
+
+  // A short reference with no content terms follows up on the most recent topic.
+  if (!hasOwnTopic || currentTerms.size === 0) {
+    return {
+      isNewTopic: false,
+      confidence: 0.9,
+      matchedCluster: clusters[0],
+      clusters,
+    };
+  }
+
+  // With anaphoric pronouns ("its", "it", "that"), follow up on the most
+  // recent topic cluster regardless of keyword overlap.
+  if (hasAnaphoricReference) {
+    return {
+      isNewTopic: false,
+      confidence: 0.85,
+      matchedCluster: clusters[0],
+      clusters,
+    };
+  }
+
+  // Some overlap but not strong — could be a related follow-up or a weak switch.
+  if (bestOverlap > 0 && bestOverlap < 2) {
+    return {
+      isNewTopic: false,
+      confidence: 0.6,
+      matchedCluster: bestCluster,
+      clusters,
+    };
+  }
+
+  // Strong overlap — clearly following up on an existing topic.
+  return {
+    isNewTopic: false,
+    confidence: 0.9,
+    matchedCluster: bestCluster,
+    clusters,
+  };
 }
 
 export function expandQueries(input: {
@@ -665,24 +956,47 @@ export function analyseQuestion(
   recentHistory: ConversationTurn[] = [],
   effort: ReasoningEffort = "medium"
 ): QueryAnalysis {
-  const followUp = classifyFollowUp(question);
+  // Typo-tolerant normalization used only for intent detection and retrieval.
+  // The original `message` is preserved by callers for display; normalized text
+  // never reaches the user.
+  const norm = normalizeQuery(question);
+  const working = norm.changed ? norm.normalized : question;
+
+  const followUp = classifyFollowUp(working);
   const profile = EFFORT_PROFILES[effort];
   const contextTurns = profile.analysis.contextTurns;
   const resolvedQuestion = resolveFollowUp(
-    question,
+    working,
     recentQuestions.slice(-contextTurns),
     recentHistory.slice(-contextTurns * 2)
   );
-  const intent = detectIntent(resolvedQuestion);
+  const intentResult = detectIntentWithConfidence(resolvedQuestion);
+  const intent = intentResult.intent;
   // Detect language/tone from the user's OWN words — the resolved question is
   // prefixed with an earlier turn and would skew both signals. Short follow-ups
   // inherit the language of the ongoing conversation.
   const languageProfile = resolveResponseLanguage(question, recentHistory);
   const language = languageProfile.language;
   const tone = detectTone(question);
+  const topicChange = detectTopicChange(question, recentQuestions, recentHistory);
+  // If topic change detection says this follows up on an existing topic with
+  // high confidence, treat it as a follow-up even if keyword-based detection
+  // missed it (e.g. "what are DNA replication stages?" matching a previous
+  // "DNA replication" topic).
+  if (
+    !followUp.isFollowUp &&
+    !topicChange.isNewTopic &&
+    topicChange.confidence >= 0.85 &&
+    topicChange.matchedCluster
+  ) {
+    followUp.isFollowUp = true;
+    followUp.kind = "reference";
+  }
   const ambiguousFollowUp =
     followUp.kind !== "new" &&
-    (recentQuestions.length === 0 || hasAmbiguousAntecedents(recentQuestions));
+    (recentQuestions.length === 0 ||
+      hasAmbiguousAntecedents(recentQuestions) ||
+      (topicChange.isNewTopic && topicChange.confidence < 0.7));
   const keyphrases = extractKeyphrases(resolvedQuestion, subjectTitle).slice(
     0,
     profile.analysis.entityLimit
@@ -727,9 +1041,11 @@ export function analyseQuestion(
     mixedLanguage: languageProfile.mixed,
     languageExplicit: Boolean(languageProfile.explicit),
     tone,
+    intentConfidence: intentResult.confidence,
     isFollowUp: followUp.isFollowUp,
     followUpKind: followUp.kind,
     ambiguousFollowUp,
+    topicChange: { isNewTopic: topicChange.isNewTopic, confidence: topicChange.confidence },
     emotion: emotionalSignal.state === "neutral" && emotionalSignal.inherited
       ? "neutral"
       : coarseEmotion(emotionalSignal.state),
@@ -737,6 +1053,7 @@ export function analyseQuestion(
     adaptiveProfile,
     verbosityRequest: detectVerbosityRequest(question),
     resolvedQuestion,
+    normalizedQuery: norm.changed ? norm.normalized : undefined,
     queries,
     effort,
     complexity: adjustedComplexity,
@@ -754,7 +1071,7 @@ const META_PATTERN =
 
 /** Short greetings, thanks and acknowledgements — essentially the whole message. */
 const PURE_CASUAL_PATTERN =
-  /^(hi|hello|hey|yo|hii|helo|good (?:morning|afternoon|evening|night)|how are you|how's it going|hows it going|what's up|whats up|what's up with you|how was your day|thanks|thank you|thx|thank u|appreciate it|bye|goodbye|see ya|see you|good night|gn|ok|okay|k|cool|nice|great|yes|yeah|yep|no|nope|sure|alright|fine|tell me a joke)[!.\s]*$/i;
+  /^(hi|hello|hey|yo|hii|helo|good (?:morning|afternoon|evening|night)|how are you|how's it going|hows it going|what's up|whats up|what's up with you|how was your day|thanks|thank you|thx|thank u|appreciate it|bye|goodbye|see ya|see you|good night|gn|ok|okay|k|cool|nice|great|yes|yeah|yep|no|nope|sure|alright|fine|tell me a joke|namaste|namaskar|vanakkam|sat sri akal|nomoshkar|ram ram|pranam|hello bhai|namaste ji)[!.\s]*$/i;
 
 /** Pure reaction / acknowledgement chatter — no information requested. */
 const CHATTER_PATTERN =
@@ -826,7 +1143,10 @@ const PURE_REFERENCE_PATTERN =
  * self-introductions and Comega product/account questions.
  */
 export function classifyRequestKind(question: string, analysis: QueryAnalysis): RequestKind {
-  const raw = question.trim();
+  // Use the typo-normalized text so obvious typos ("hio", "helo") are treated
+  // as greetings/casual conversation rather than research queries. The original
+  // message is preserved elsewhere for display.
+  const raw = (analysis.normalizedQuery || question).trim();
   const text = raw.toLowerCase().replace(/[!?.]+$/, "");
   const wordCount = text.split(/\s+/).filter(Boolean).length;
 

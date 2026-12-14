@@ -24,14 +24,6 @@ export default function OnboardingEntry() {
     setIsDesktop(typeof window !== "undefined" && window.comegaDesktop?.isDesktop === true);
   }, []);
 
-  // Non-desktop: browser behavior unchanged — go straight to tutor.
-  // (Redirects must live in an effect, never during render.)
-  useEffect(() => {
-    if (mounted && !isDesktop) {
-      router.replace("/tutor");
-    }
-  }, [mounted, isDesktop, router]);
-
   const onboarding = getStoredOnboarding();
   const onboardingComplete = Boolean(onboarding.completed);
 
@@ -69,8 +61,9 @@ export default function OnboardingEntry() {
   // If not mounted yet, show nothing to avoid hydration mismatch
   if (!mounted) return null;
 
-  // If not desktop, the effect above redirects to tutor
+  // If not desktop, skip dots entirely
   if (!isDesktop) {
+    router.replace("/tutor");
     return null;
   }
 

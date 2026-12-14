@@ -72,10 +72,11 @@ export default function LoginPage() {
 
     try {
       setIsGoogleLoading(true);
-      const redirectUrl =
-        typeof window !== "undefined"
-          ? `${window.location.origin}/auth/callback`
-          : "/auth/callback";
+      const isDesktop =
+        typeof window !== "undefined" && window.comegaDesktop?.isDesktop === true;
+      const redirectUrl = isDesktop
+        ? "comega-desktop://auth/callback"
+        : `${window.location.origin}/auth/callback`;
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",

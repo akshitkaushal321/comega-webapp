@@ -1,5 +1,5 @@
 import type { RAGContext, RAGSearchQuery, SimilaritySearchResult } from "./types.ts";
-import { generateTextEmbedding } from "./embeddings.ts";
+import { generateQueryEmbedding } from "./embeddings.ts";
 
 /**
  * Canonical retrieval acceptance threshold. Single source of truth shared by
@@ -225,6 +225,25 @@ export function rerankChunks(
 }
 
 /**
+ * Drops chunks with no meaningful evidence link to the query: low cosine
+ * similarity, negligible keyword overlap, and absent from the top of either
+ * ranking. Top-ranked chunks from either ranking are always kept — this only
+ * prunes the long weak tail that invites generic/hallucinated answers.
+ */
+export function filterWeakEvidence(
+  chunks: SimilaritySearchResult[],
+  query: string
+): SimilaritySearchResult[] {
+  return chunks.filter(
+    (chunk) =>
+      chunk.similarity >= 0.3 ||
+      keywordOverlap(query, chunk.content) >= FALLBACK_MIN_OVERLAP ||
+      (chunk.vectorRank !== undefined && chunk.vectorRank <= 3) ||
+      (chunk.ftsRankPos !== undefined && chunk.ftsRankPos <= 3)
+  );
+}
+
+/**
  * Interface for the canonical Supabase hybrid retrieval RPC
  * (`match_chunks_hybrid`, user-scoped 8-argument signature).
  *
@@ -258,7 +277,7 @@ export async function retrieveRelevantChunks(
 
   // 1. Generate the query embedding (may be null if GEMINI_API_KEY is unset;
   // the RPC still performs the full-text half of the hybrid search).
-  const queryEmbedding = await generateTextEmbedding(query);
+  const queryEmbedding = await generateQueryEmbedding(query, `${userId}:${params.subjectId}`);
 
   const headers = {
     "Content-Type": "application/json",
@@ -312,9 +331,10 @@ export async function retrieveRelevantChunks(
     rrfScore: row.rrf_score ?? 0,
   }));
 
-  const finalChunks = postRerankHybridChunks(matchedChunks, query, limit, {
+  const reranked = postRerankHybridChunks(matchedChunks, query, limit, {
     similarityThreshold: params.similarityThreshold ?? DEFAULT_SIMILARITY_THRESHOLD,
   });
+  const finalChunks = filterWeakEvidence(reranked, query);
 
   const formattedContext = finalChunks
     .map(

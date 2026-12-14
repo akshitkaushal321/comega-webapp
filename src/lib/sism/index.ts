@@ -7,7 +7,7 @@
 
 export { createNLPSystem } from "./nlp";
 export { createContextAwarenessSystem } from "./context";
-export { createMemorySystem } from "./memory";
+export { createMemorySystem, saveConversationSummary } from "./memory";
 export { createKnowledgeSystem } from "./knowledge";
 export { createImageRetrievalSystem } from "./image-search";
 export { classifyImagePermission } from "./image-permission";

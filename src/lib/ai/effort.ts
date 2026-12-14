@@ -37,7 +37,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     analysis: {
       depth: "basic",
       maxSecondaryIntents: 0,
-      contextTurns: 1,
+      contextTurns: 2,
       entityLimit: 4,
       queryExpansion: 1,
     },
@@ -53,7 +53,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     analysis: {
       depth: "balanced",
       maxSecondaryIntents: 1,
-      contextTurns: 3,
+      contextTurns: 4,
       entityLimit: 6,
       queryExpansion: 2,
     },
@@ -69,7 +69,7 @@ export const EFFORT_PROFILES: Record<ReasoningEffort, EffortProfile> = {
     analysis: {
       depth: "deep",
       maxSecondaryIntents: 3,
-      contextTurns: 5,
+      contextTurns: 6,
       entityLimit: 8,
       queryExpansion: 3,
     },

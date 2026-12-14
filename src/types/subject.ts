@@ -7,6 +7,10 @@ export interface Subject {
   color?: string;
   createdAt: string;
   documentCount?: number;
+  /** Semester label, e.g. "3" or "III". Optional and backward compatible. */
+  semester?: string;
+  /** Units/topics/subtopics — from manual entry or a CUIMS syllabus import. */
+  syllabus?: import("./syllabus").SyllabusStructure;
 }
 
 export type DocumentStatus = "queued" | "processing" | "ready" | "failed";

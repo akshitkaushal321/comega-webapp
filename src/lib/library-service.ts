@@ -10,6 +10,7 @@ import {
   STARTER_SUBJECT,
 } from "@/lib/starter-data";
 import { recordIntelligenceEvent } from "@/lib/intelligence-sharing";
+import { validateUploadSize } from "@/lib/documents/limits";
 import { publishLibraryEvent } from "@/lib/cpie/library-events-client";
 import { isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
 
@@ -286,6 +287,24 @@ export async function saveFileToLibrary({
       }
 
       const fileSize = fileBlob.size;
+      const sizeCheck = validateUploadSize(fileSize, filename);
+      if (!sizeCheck.ok) {
+        return {
+          success: false,
+          data: {
+            id: docId,
+            subjectId,
+            storageKey: `local/${docId}`,
+            filename,
+            mimeType: "application/pdf",
+            fileSize,
+            status: "failed",
+            createdAt: new Date().toISOString(),
+            error: sizeCheck.error,
+          },
+          error: sizeCheck.error,
+        };
+      }
       const calcPages = pageCount || Math.max(1, Math.ceil(rawTextContent.length / 2400));
       const now = new Date().toISOString();
 

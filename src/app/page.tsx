@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./landing.css";
 import { LandingClient } from "@/components/marketing/landing-client";
 
@@ -34,9 +35,11 @@ export default function HomePage() {
         href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800&display=swap"
         rel="stylesheet"
       />
-      {/* The pre-paint "js" motion class script lives in the root layout
-          (beforeInteractive scripts belong there); LandingClient also adds
-          and removes it on mount/unmount. */}
+      {/* Mirrors the reference script: <html class="js"> only when motion is
+          allowed, set before first paint so .rv reveals start hidden. */}
+      <Script id="landing-motion-class" strategy="beforeInteractive">
+        {"if(!matchMedia('(prefers-reduced-motion:reduce)').matches)document.documentElement.classList.add('js')"}
+      </Script>
       <LandingClient />
     </>
   );

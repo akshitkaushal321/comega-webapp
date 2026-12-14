@@ -81,7 +81,7 @@ function chunkLocalFiles(
         documentTitle: file.name,
         content,
         pageNumber: 1,
-        similarity: 0.5,
+        similarity: 0,
       });
       return;
     }
@@ -94,7 +94,7 @@ function chunkLocalFiles(
         content: chunk.content,
         pageNumber: chunk.pageNumber,
         sectionHeading: chunk.metadata?.sectionHeading,
-        similarity: 0.5,
+        similarity: 0,
       });
     }
   });
@@ -126,7 +126,7 @@ function rankLocalChunksHybrid(
       const bodyHit = keywordOverlap(headingAndPhraseQuery, chunk.content);
       return {
         ...chunk,
-        similarity: Math.min(1, bodyHit * 0.75 + headingHit * 0.25 + 0.1),
+        similarity: Math.min(1, bodyHit * 0.75 + headingHit * 0.25),
       };
     })
     .sort((a, b) => b.similarity - a.similarity);
@@ -411,7 +411,8 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       rankedChunks.forEach((chunk, index) => {
         if (usedChars >= evidenceBudget && evidence.length > 0) return;
         const remaining = Math.max(200, evidenceBudget - usedChars);
-        const text = chunk.content.slice(0, remaining);
+        const headingPrefix = chunk.sectionHeading ? `[${chunk.sectionHeading}] ` : "";
+        const text = `${headingPrefix}${chunk.content}`.slice(0, remaining);
         const sourceId = `local-${index + 1}`;
         evidence.push({
           id: chunk.chunkId || sourceId,
@@ -455,11 +456,12 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       const shouldRunWeb =
         analysis.requestKind === "research" &&
         bundle.sources.length === 0 &&
-        !deps.initialSearchAttempted &&
         (allowWeb || (correctiveFallbackNeeded && allowWeb));
 
       if (shouldRunWeb) {
-        const cacheKey = hashKey(`${analysis.resolvedQuestion}|${subjectId}`);
+        // User-scoped cache key: a shared process cache must never serve one
+        // user's local evidence to another user asking the same question.
+        const cacheKey = hashKey(`${userId || "guest"}|${analysis.resolvedQuestion}|${subjectId}`);
         if (cache?.has(cacheKey)) return copyBundle(cache.get(cacheKey)!);
 
         try {
@@ -486,7 +488,15 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
             }),
             // Must exceed the slowest configured search budget (Exa auto 9s,
             // deep-lite 20s on high) or research silently returns nothing.
-            effort === "high" ? 21_000 : 10_000
+            // When route preflight already timed out, retry once with a short
+            // bound instead of silently generating with no web evidence.
+            deps.initialSearchAttempted
+              ? effort === "high"
+                ? 6_000
+                : 4_000
+              : effort === "high"
+                ? 21_000
+                : 10_000
           );
           if (!result) throw new Error("knowledge web search timed out");
 

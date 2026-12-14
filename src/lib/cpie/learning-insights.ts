@@ -134,7 +134,7 @@ export function computeLearningInsights(input: ComputeLearningInsightsInput): Le
         const acc = getOrCreateTopic(weakTopic, subId, subTitle);
         acc.occurrences.push({
           date,
-          accuracy: Math.min(attempt.score, 50),
+          accuracy: Number.isFinite(attempt.score) ? Math.min(attempt.score, 50) : 40,
           total: 2,
           correct: 0,
           isWeak: true,
@@ -188,7 +188,7 @@ export function computeLearningInsights(input: ComputeLearningInsightsInput): Le
         const acc = getOrCreateTopic(weakTopic, subId, subTitle);
         acc.occurrences.push({
           date,
-          accuracy: typeof event.metadata.score === "number" ? Math.min(event.metadata.score, 50) : 40,
+          accuracy: typeof event.metadata.score === "number" && Number.isFinite(event.metadata.score) ? Math.min(event.metadata.score, 50) : 40,
           total: 2,
           correct: 0,
           isWeak: true,

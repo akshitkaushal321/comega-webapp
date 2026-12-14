@@ -456,13 +456,16 @@ export function createValidatorSystem(): ValidatorSystem {
       }
 
       const grounding: SISMValidationGrounding = {
+        // "High" requires actual evidence and zero unsupported sentences:
+        // degraded retrieval or any unsupported claim caps confidence lower.
         confidence:
           ungroundedTagged.length > 0 ||
           unsupportedNumerical.length > 0 ||
           allTier3Sources ||
-          context.degraded === "knowledge_unavailable"
+          context.degraded === "knowledge_unavailable" ||
+          context.degraded === "search_unavailable"
             ? "low"
-            : unsupportedSentences.length > 2
+            : unsupportedSentences.length > 0 || Boolean(context.degraded) || (sourceCount === 0 && !hasLocalEvidence)
               ? "medium"
               : "high",
         unsupportedCount: unsupportedSentences.length + ungroundedTagged.length,

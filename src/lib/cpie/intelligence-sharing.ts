@@ -70,7 +70,7 @@ export class InMemoryIntelligenceSharing implements CpieEventPublisher, CpieCont
     const copy: ComegaEvent = { ...event, metadata: event.metadata ? { ...event.metadata } : undefined };
     this.dedupe.set(key, copy.id);
     this.events.push(copy);
-    this.trim();
+    this.trimForUser(event.userId);
     await Promise.all([...this.subscriptions]
       .filter((sub) => allowedSources[sub.consumer].includes(event.section)
         && (!sub.source || sub.source === event.section)
@@ -87,10 +87,21 @@ export class InMemoryIntelligenceSharing implements CpieEventPublisher, CpieCont
     if (!sections.includes(query.section)) return { ok: false, error: { code: "VALIDATION", message: "Unknown requesting section.", requestId: context.requestId } };
     const visible = this.events.filter((event) => event.userId === context.userId && allowedSources[query.section].includes(event.section)
       && (!query.subjectId || event.subjectId === query.subjectId));
+    const seenTopics = new Set<string>();
+    const relevantTopics = visible
+      .filter((event) => event.type === "topic_studied")
+      .map((event) => String(event.metadata?.topic ?? event.resourceId ?? "").trim())
+      .filter((topic) => {
+        if (!topic) return false;
+        const key = topic.toLowerCase();
+        if (seenTopics.has(key)) return false;
+        seenTopics.add(key);
+        return true;
+      });
     return {
       ok: true,
       data: {
-        relevantTopics: visible.filter((event) => event.type === "topic_studied").map((event) => String(event.metadata?.topic ?? event.resourceId ?? "")).filter(Boolean),
+        relevantTopics,
         recentEvents: visible.slice(-25).reverse().map((event) => ({ ...event, metadata: event.metadata ? { ...event.metadata } : undefined })),
         recommendations: [],
       },
@@ -98,12 +109,27 @@ export class InMemoryIntelligenceSharing implements CpieEventPublisher, CpieCont
   }
 
   async listRecent(context: ServiceContext, limit: number): Promise<ComegaEvent[]> {
-    const safeLimit = Math.max(0, Math.min(50, Math.floor(limit)));
+    const safeLimit = Math.max(0, Math.min(200, Math.floor(limit)));
     return this.events.filter((event) => event.userId === context.userId).slice(-safeLimit).reverse().map((event) => ({ ...event, metadata: event.metadata ? { ...event.metadata } : undefined }));
   }
 
-  private trim(): void {
-    while (this.events.length > this.maxEvents) {
+  /**
+   * Per-user eviction: one busy user can never evict another user's history
+   * (the previous global FIFO silently dropped other users' events). A large
+   * global safety bound still caps absolute memory across all users.
+   */
+  private trimForUser(userId: string): void {
+    let guard = 0;
+    while (guard++ < 10_000) {
+      const userEvents = this.events.filter((event) => event.userId === userId);
+      if (userEvents.length <= this.maxEvents) break;
+      const oldest = userEvents[0];
+      const index = this.events.indexOf(oldest);
+      if (index < 0) break;
+      this.events.splice(index, 1);
+      this.dedupe.delete(`${oldest.userId}:${oldest.idempotencyKey}`);
+    }
+    while (this.events.length > 5_000) {
       const removed = this.events.shift();
       if (removed) this.dedupe.delete(`${removed.userId}:${removed.idempotencyKey}`);
     }

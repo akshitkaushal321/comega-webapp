@@ -12,10 +12,14 @@ import {
   FileCode,
   Loader2,
 } from "lucide-react";
-import { Subject, StudyDocument } from "@/types";
+import { Subject, StudyDocument, SyllabusUnit } from "@/types";
 import { formatFileSize, getStoredSubjects } from "@/lib/subject-store";
 import { extractFileContent } from "@/lib/library/file-extractor";
 import { getSubjectColorAt } from "@/lib/ui/subject-color";
+import { SyllabusEditor } from "@/components/library/syllabus-editor";
+import { validateUploadSize } from "@/lib/documents/limits";
+
+const SEMESTER_OPTIONS = ["1", "2", "3", "4", "5", "6", "7", "8"];
 
 interface AddSubjectModalProps {
   isOpen: boolean;
@@ -62,7 +66,9 @@ export const AddSubjectModal = memo(function AddSubjectModal({
 }: AddSubjectModalProps) {
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
+  const [semester, setSemester] = useState("");
   const [description, setDescription] = useState("");
+  const [units, setUnits] = useState<SyllabusUnit[]>([]);
   const [files, setFiles] = useState<SelectedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -74,7 +80,9 @@ export const AddSubjectModal = memo(function AddSubjectModal({
   const handleReset = useCallback(() => {
     setTitle("");
     setCode("");
+    setSemester("");
     setDescription("");
+    setUnits([]);
     setFiles([]);
     setErrorMessage(null);
     setIsSubmitting(false);
@@ -120,24 +128,32 @@ export const AddSubjectModal = memo(function AddSubjectModal({
     setErrorMessage(null);
     const newFiles: SelectedFile[] = [];
     const rejectedFiles: string[] = [];
+    const oversizedFiles: string[] = [];
 
     Array.from(fileList).forEach((file) => {
-      if (isSupportedFile(file.name)) {
-        newFiles.push({
-          id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          name: file.name,
-          size: file.size,
-          type: file.type || "application/pdf",
-          status: "uploading",
-          progress: 0,
-          rawFile: file,
-        });
-      } else {
+      if (!isSupportedFile(file.name)) {
         rejectedFiles.push(file.name);
+        return;
       }
+      const sizeCheck = validateUploadSize(file.size, file.name);
+      if (!sizeCheck.ok) {
+        oversizedFiles.push(sizeCheck.error ?? file.name);
+        return;
+      }
+      newFiles.push({
+        id: `file-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        name: file.name,
+        size: file.size,
+        type: file.type || "application/pdf",
+        status: "uploading",
+        progress: 0,
+        rawFile: file,
+      });
     });
 
-    if (rejectedFiles.length > 0) {
+    if (oversizedFiles.length > 0) {
+      setErrorMessage(oversizedFiles[0]);
+    } else if (rejectedFiles.length > 0) {
       setErrorMessage(
         `Unsupported format: ${rejectedFiles.join(", ")}. Please upload PDF, Word, PPT or text documents.`
       );
@@ -238,6 +254,8 @@ export const AddSubjectModal = memo(function AddSubjectModal({
         color: assignedColor,
         documentCount: files.length,
         createdAt: timestamp,
+        semester: semester.trim() || undefined,
+        syllabus: units.length ? { units } : undefined,
       };
 
       // Extract file content from rawFile references before creating StudyDocument objects
@@ -274,7 +292,7 @@ export const AddSubjectModal = memo(function AddSubjectModal({
       onSubjectCreated(newSubject, newDocs);
       handleClose();
     },
-    [title, code, description, files, onSubjectCreated, handleClose]
+    [title, code, semester, description, units, files, onSubjectCreated, handleClose]
   );
 
   if (!isOpen && !isClosing) return null;
@@ -368,6 +386,26 @@ export const AddSubjectModal = memo(function AddSubjectModal({
             />
           </div>
 
+          {/* Semester */}
+          <div className="space-y-1">
+            <label className="text-[13px] font-medium text-[#E5E5E5] flex items-center justify-between">
+              <span>Semester</span>
+              <span className="text-[11px] text-[#737373] font-normal">Optional</span>
+            </label>
+            <select
+              value={semester}
+              onChange={(e) => setSemester(e.target.value)}
+              className="w-full px-3 py-2 rounded-[8px] bg-[#141414] border border-[#262626] focus:border-[#383838] text-[13px] sm:text-[14px] text-[#E5E5E5] focus:outline-none transition-all duration-200"
+            >
+              <option value="">Select semester</option>
+              {SEMESTER_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  Semester {option}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Short Description */}
           <div className="space-y-1">
             <label className="text-[13px] font-medium text-[#E5E5E5] flex items-center justify-between">
@@ -381,6 +419,17 @@ export const AddSubjectModal = memo(function AddSubjectModal({
               placeholder="What topics or exams does this subject cover?"
               className="w-full px-3 py-2 rounded-[8px] bg-[#141414] border border-[#262626] focus:border-[#383838] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#525252] focus:outline-none transition-all duration-200 resize-none"
             />
+          </div>
+
+          {/* Syllabus outline (units, topics, subtopics) */}
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-between">
+              <label className="text-[13px] font-medium text-[#E5E5E5]">Syllabus Outline</label>
+              <span className="text-[11px] text-[#737373]">
+                {units.length} {units.length === 1 ? "unit" : "units"}
+              </span>
+            </div>
+            <SyllabusEditor units={units} onChange={setUnits} />
           </div>
 
           {/* File Upload Zone */}

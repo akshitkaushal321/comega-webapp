@@ -6,7 +6,13 @@
  * the current question; reference resolution stays in the NLP system.
  */
 
-import { detectIntent, extractKeyphrases, classifyFollowUp } from "./nlp.ts";
+import {
+  detectIntent,
+  extractKeyphrases,
+  classifyFollowUp,
+  detectTopicChange,
+  type TopicCluster,
+} from "./nlp.ts";
 
 export type HistoryEntry = { role: "user" | "assistant"; content: string };
 
@@ -23,6 +29,10 @@ export interface ContextAnalysisInput {
   isFollowUp?: boolean;
   followUpKind?: string;
   ambiguous?: boolean;
+  /** Topic change detection result, if computed by the caller. */
+  topicChange?: { isNewTopic: boolean; confidence: number; matchedCluster?: TopicCluster };
+  /** When true, keep context even across topic switches (caller forced context retention). */
+  keepContext?: boolean;
 }
 
 export interface ScoredExchange {
@@ -125,6 +135,14 @@ export function scoreExchanges(
   const correction = input.followUpKind === "correction";
   const newest = exchanges.length - 1;
 
+  // Detect topic change from the input if the caller provided it; otherwise
+  // derive it inline from the resolved question and exchange topics.
+  const topicChange = input.topicChange ?? detectTopicChange(
+    input.resolvedQuestion,
+    exchanges.map((e) => e.user.content),
+    exchanges.map((e) => ({ role: "user" as const, content: e.user.content }))
+  );
+
   return exchanges.map((exchange) => {
     const text = `${exchange.user.content} ${exchange.assistant?.content || ""}`;
     const topics = extractKeyphrases(text).slice(0, 6);
@@ -134,19 +152,32 @@ export function scoreExchanges(
     let score = overlap * 10 + (intentMatch ? 3 : 0) + (exchange.assistant ? 2 : 0) + Math.max(0, 4 - distance) * 0.5;
     let reason: ScoredExchange["reason"] = overlap > 0 ? "entity" : intentMatch ? "intent" : "recent";
 
-    if (followUp) {
+    // A genuine topic switch should not carry unrelated prior-topic context,
+    // unless the caller explicitly requested context retention (keepContext).
+    if (topicChange.isNewTopic && topicChange.confidence > 0.7 && !input.keepContext) {
+      score -= 25;
+      reason = "excluded";
+    }
+    // Returning to an older topic cluster: boost exchanges from that cluster.
+    else if (topicChange.matchedCluster && exchange.user.content.toLowerCase().includes(topicChange.matchedCluster.topic)) {
+      score += 12;
+      reason = "follow_up";
+    }
+    else if (followUp) {
       if (correction) {
         score += distance === 0 ? 24 : -20;
         reason = distance === 0 ? "correction" : "excluded";
-      } else if (distance <= 2 && (overlap > 0 || distance === 0)) {
+      } else if (distance <= 8 && (overlap > 0 || distance === 0)) {
         score += 14 - distance * 4;
         reason = "follow_up";
       } else {
-        score -= 12;
+        score -= 10;
         reason = "excluded";
       }
     } else if (overlap === 0 && currentEntities.length > 0) {
-      score -= 18;
+      // Paraphrased references may share no keywords with earlier exchanges;
+      // penalise but do not fully exclude them so long-range context survives.
+      score -= 8;
       reason = "excluded";
     }
 
@@ -166,13 +197,20 @@ export function selectContextExchanges(
     return { exchanges: [], messages: [], topics: [], ambiguous: false, truncated: false, compressed: false };
   }
 
-  const scored = scoreExchanges(exchanges, input);
   const followUp = input.isFollowUp ?? classifyFollowUp(input.resolvedQuestion).isFollowUp;
+  const topicChange = input.topicChange ?? detectTopicChange(
+    input.resolvedQuestion,
+    exchanges.map((e) => e.user.content),
+    exchanges.map((e) => ({ role: "user" as const, content: e.user.content }))
+  );
+
+  const scored = scoreExchanges(exchanges, { ...input, topicChange });
+
   const eligible = scored
     .filter(
       (item) =>
         item.overlap > 0 ||
-        (followUp && item.distance <= 2 && (item.reason === "follow_up" || item.reason === "correction"))
+        (followUp && item.distance <= 8 && (item.reason === "follow_up" || item.reason === "correction"))
     )
     .sort((a, b) => b.score - a.score);
 

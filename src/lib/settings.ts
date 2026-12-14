@@ -1,6 +1,36 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { supabase, getRemoteUserId } from "@/lib/supabase";
+
+/**
+ * Persist the server-authoritative consent flag (and goals, when known) into
+ * the existing SISM memory preferences row. Fire-and-forget: local settings
+ * remain the UI source of truth, and failures only warn — the tutor route
+ * still honours the per-request client flag when no server row exists yet.
+ */
+function syncMemoryPreferences(extra: Record<string, string | boolean> = {}): void {
+  try {
+    const userId = getRemoteUserId();
+    if (!userId) return;
+    const prefs = getStoredPreferences();
+    void supabase
+      .from("sism_memory_preferences")
+      .upsert(
+        {
+          user_id: userId,
+          preferences: { allowDataPersonalization: prefs.allowDataPersonalization, ...extra },
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      )
+      .then(({ error }) => {
+        if (error) console.warn("Could not sync memory preferences:", error.message);
+      });
+  } catch {
+    /* remote sync unavailable — local preference still applies */
+  }
+}
 
 export interface UserPreferences {
   // 1. Appearance
@@ -85,6 +115,10 @@ export function saveOnboarding(partial: Partial<OnboardingState>): void {
     const updated = { ...current, ...partial };
     localStorage.setItem(ONBOARDING_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent("comega:onboarding-updated", { detail: updated }));
+    syncMemoryPreferences({
+      ...(updated.goal ? { preparingFor: updated.goal } : {}),
+      ...(updated.dailyGoal ? { dailyGoal: updated.dailyGoal } : {}),
+    });
   } catch {
     /* storage unavailable — onboarding state will reset on reload */
   }
@@ -167,6 +201,7 @@ export function savePreferences(prefs: UserPreferences): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
     applyThemeAndAppearance(prefs);
     window.dispatchEvent(new CustomEvent("comega:preferences-updated", { detail: prefs }));
+    syncMemoryPreferences();
   } catch (err) {
     console.error("Failed to save preferences:", err);
   }

@@ -64,7 +64,15 @@ export function selectRelevantHistoryWithReason(
   const analysis = options.analysis || fallbackAnalysis(latestPrompt, keepContext);
   const selection = selectContextExchanges(
     history,
-    analysis,
+    {
+      ...analysis,
+      topicChange: analysis.topicChange
+        ? { isNewTopic: analysis.topicChange.isNewTopic, confidence: analysis.topicChange.confidence }
+        : undefined,
+      // When no explicit analysis is provided, keepContext is the only signal
+      // that the caller wants context retained across topic switches.
+      keepContext: !options.analysis && keepContext,
+    },
     maxCharacters,
     Boolean(options.compress)
   );

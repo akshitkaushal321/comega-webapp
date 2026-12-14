@@ -252,7 +252,15 @@ export function createSISMOrchestrator(deps: SISMOrchestratorDependencies): SISM
             excerptBudgetChars: config.documentCharBudget[request.effort],
           })
         ),
-        memory.recall({ userId: request.userId, query: analysis.resolvedQuestion, maxItems: config.maxMemoryItems }),
+        memory.recall({
+          userId: request.userId,
+          conversationId: request.conversationId,
+          query: analysis.resolvedQuestion,
+          maxItems: config.maxMemoryItems,
+          includeUserContext: Boolean(request.includeUserContext),
+          subjectId: request.subjectContext?.subjectId,
+          subjectTitle: request.subjectContext?.subjectTitle,
+        }),
         knowledge.retrieve({
           analysis,
           subjectContext: request.subjectContext,

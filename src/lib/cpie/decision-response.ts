@@ -16,6 +16,14 @@ export class DefaultDecisionMaker implements DecisionMaker {
       else if (signal.key === "assessment_strong_topic" && typeof signal.value === "string") add("generate_assessment", "skill_assessment", `Take advanced challenge on ${signal.value}`, "Solid performance on this topic! Test your mastery with deeper practice.", signal.key, signal.value);
       else if (signal.key === "topic_studied" && typeof signal.value === "string") add("generate_assessment", "skill_assessment", `Check your understanding of ${signal.value}`, "Practice can reinforce a recently studied topic.", signal.key, signal.value);
     }
-    return decisions;
+    // Repeated signals for the same topic/kind must not spawn duplicate
+    // decisions (e.g. the same weak topic across several assessments).
+    const seen = new Set<string>();
+    return decisions.filter((decision) => {
+      const key = `${decision.kind}|${decision.targetSection}|${(decision.topic ?? decision.title).toLowerCase()}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 }

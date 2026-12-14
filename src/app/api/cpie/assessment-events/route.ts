@@ -28,6 +28,15 @@ export async function POST(request: Request) {
   const parsed = Schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid event payload" }, { status: 400 });
 
+  // Validate ownership when a persisted subject exists; don't trust IDs from
+  // the browser. Local starter-data subjects are supported. A database row
+  // owned by a different user is rejected.
+  const { data: subject, error: subjectError } = await client.from("subjects").select("id")
+    .eq("id", parsed.data.subjectId).eq("user_id", auth.userId).maybeSingle();
+  if (subjectError) return NextResponse.json({ error: "Could not validate subject" }, { status: 503 });
+  const { data: anyOwnerSubject } = await client.from("subjects").select("id").eq("id", parsed.data.subjectId).maybeSingle();
+  if (anyOwnerSubject && !subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+
   const context: CpieUserContext = { userId: auth.userId, requestId: randomUUID(), section: "skill_assessment", subjectId: parsed.data.subjectId };
   const event: ComegaEvent = {
     id: randomUUID(), userId: auth.userId, section: "skill_assessment", type: parsed.data.type,

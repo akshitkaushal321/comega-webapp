@@ -157,6 +157,8 @@ export interface SISMRequest {
   allowExternalResearch: boolean;
   /** Separate from text RAG — controls real web image lookup only. Defaults to true. */
   allowWebImages?: boolean;
+  /** User consented to personalization (client's saved `allowDataPersonalization`). Verified server-side via the caller. */
+  includeUserContext?: boolean;
   /** Optional authoritative context assembled by an existing caller (identity, learning signals). */
   systemContext?: string;
   /** Request-scoped emotional read from the shared NLP pass; never persisted. */
@@ -241,10 +243,34 @@ export interface SISMConversationSummary {
 }
 
 /** Memory System output — persistent state, consent-aware. */
+export interface SISMUserContext {
+  profile?: { name?: string };
+  goals?: { preparingFor?: string; dailyGoal?: string };
+  subjects: Array<{ title: string; code?: string }>;
+  recentDocuments: Array<{ filename: string; subjectTitle: string }>;
+  recentNotes: Array<{ title: string; type: string }>;
+  studyActivity?: {
+    activeMinutes30d: number;
+    sessions30d: number;
+    topSubject?: string;
+  };
+  assessments?: {
+    averageScore?: number;
+    strengths: string[];
+    weaknesses: string[];
+  };
+  recentTopics?: string[];
+  recentConversations: Array<{ title: string; updatedAt: string }>;
+}
+
 export interface SISMMemorySnapshot {
   preferences: Record<string, string | number | boolean>;
   summaries: SISMConversationSummary[];
   consentedFacts: SISMConsentedFact[];
+  /** Compact server-assembled real app data (authenticated users only). */
+  userContext?: SISMUserContext;
+  /** Ready-to-inject prompt text derived from userContext (budgeted ~1,500 chars). */
+  userContextText?: string;
   degraded?: SISMDegradationReason;
 }
 
@@ -512,8 +538,12 @@ export interface ContextAwarenessSystem {
 export interface MemorySystem {
   recall(input: {
     userId?: string;
+    conversationId?: string;
     query: string;
     maxItems: number;
+    includeUserContext?: boolean;
+    subjectId?: string;
+    subjectTitle?: string;
   }): Promise<SISMMemorySnapshot>;
   remember(input: {
     userId: string;

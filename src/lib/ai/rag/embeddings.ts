@@ -52,21 +52,68 @@ export async function generateTextEmbedding(
 
 /**
  * Batch generate embeddings for document chunks during PDF indexing.
+ * Runs bounded-concurrency batches, then retries any failures twice with a
+ * short backoff so transient provider/rate-limit errors don't silently leave
+ * chunks unembedded (which would degrade retrieval to FTS-only for them).
  */
 export async function generateBatchEmbeddings(
   chunks: string[],
   preferredModel = "models/gemini-embedding-001"
 ): Promise<(number[] | null)[]> {
-  const results: (number[] | null)[] = [];
+  const results: (number[] | null)[] = new Array(chunks.length).fill(null);
   // Process in batches of 5 to respect rate limits
   const BATCH_SIZE = 5;
 
-  for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
-    const slice = chunks.slice(i, i + BATCH_SIZE);
-    const promises = slice.map((c) => generateTextEmbedding(c, preferredModel));
-    const batchResults = await Promise.all(promises);
-    results.push(...batchResults);
+  const runPass = async (indices: number[]): Promise<void> => {
+    for (let i = 0; i < indices.length; i += BATCH_SIZE) {
+      const slice = indices.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.all(
+        slice.map((chunkIndex) => generateTextEmbedding(chunks[chunkIndex], preferredModel))
+      );
+      slice.forEach((chunkIndex, offset) => {
+        results[chunkIndex] = batchResults[offset] ?? null;
+      });
+    }
+  };
+
+  const all = chunks.map((_, index) => index);
+  await runPass(all);
+
+  for (const delayMs of [300, 900]) {
+    const failed = all.filter((index) => !results[index]?.length);
+    if (!failed.length) break;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    await runPass(failed);
   }
 
   return results;
+}
+
+// ── Query embedding cache ──────────────────────────────────────────────
+// Follow-up turns often embed the same (resolved) question repeatedly.
+// The cache key MUST include the caller-supplied scope (user + subject) so
+// one user's cached vector can never be served to another.
+
+const QUERY_CACHE_TTL_MS = 5 * 60_000;
+const QUERY_CACHE_MAX = 256;
+const queryCache = new Map<string, { value: number[]; expiresAt: number }>();
+
+export async function generateQueryEmbedding(
+  text: string,
+  cacheScope: string
+): Promise<number[] | null> {
+  const key = `${cacheScope}::${text.trim()}`;
+  const hit = queryCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.value;
+  if (hit) queryCache.delete(key);
+
+  const value = await generateTextEmbedding(text);
+  if (value) {
+    if (queryCache.size >= QUERY_CACHE_MAX) {
+      const oldest = queryCache.keys().next().value;
+      if (oldest !== undefined) queryCache.delete(oldest);
+    }
+    queryCache.set(key, { value, expiresAt: Date.now() + QUERY_CACHE_TTL_MS });
+  }
+  return value;
 }

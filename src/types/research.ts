@@ -71,6 +71,11 @@ export interface QueryAnalysis {
   /** True when several antecedents are plausible and a short clarification is safer. */
   ambiguousFollowUp?: boolean;
   resolvedQuestion: string;
+  /** Typo-tolerant, normalized copy of the message used for intent detection
+   * and retrieval. Original `message` is always preserved for display. */
+  normalizedQuery?: string;
+  /** 0–1 certainty of the resolved intent, computed from pattern match strength. */
+  intentConfidence?: number;
   queries: string[];
   /** Effort used for this analysis — shared by all downstream systems. */
   effort?: ReasoningEffort;
@@ -82,6 +87,8 @@ export interface QueryAnalysis {
   responseDepth?: "brief" | "structured" | "comprehensive";
   /** Deterministically extracted user constraints (mandatory vs. preferences). */
   constraints?: { mandatory: string[]; preferences: string[] };
+  /** Topic change detection: whether this message starts a genuinely new topic. */
+  topicChange?: { isNewTopic: boolean; confidence: number };
 }
 
 export interface ResearchResult {

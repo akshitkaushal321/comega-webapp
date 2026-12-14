@@ -140,7 +140,9 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         context.ambiguous
           ? "AMBIGUOUS REFERENCE: if the current reference cannot be resolved from the retained history, ask ONE short clarifying question instead of inventing context."
           : "",
-        context.studentSnapshot
+        // Server USER MEMORY (when present) is fresher and authoritative;
+        // suppress the duplicate client snapshot to avoid conflicting metrics.
+        context.studentSnapshot && !memory.userContextText
           ? `STUDENT DATA (real app numbers):\n${context.studentSnapshot}`
           : "",
         context.messages.length
@@ -150,6 +152,13 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         memory.consentedFacts.length
           ? `STUDENT-CONFIRMED FACTS:\n${memory.consentedFacts
               .map((fact) => `- ${fact.key}: ${fact.value}`)
+              .join("\n")}`
+          : "",
+        memory.userContextText ? `USER MEMORY (your app data):\n${memory.userContextText}` : "",
+        memory.summaries?.length
+          ? `PRIOR CONVERSATION SUMMARIES:\n${memory.summaries
+              .slice(0, 2)
+              .map((summary) => `- ${summary.summary}`)
               .join("\n")}`
           : "",
         `RESPONSE PLAN: ${plan.sections.join(" → ")}. Depth: ${plan.depth}.`,
@@ -215,11 +224,14 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
 
       const messages = [
         ...context.messages,
-        // For a follow-up the raw message ("it", "explain that more") is
-        // ambiguous on its own — send the antecedent-resolved question.
+        // Preserve the student's exact wording (negations/corrections matter);
+        // the resolved antecedent is supplemental context, never a replacement.
         {
           role: "user" as const,
-          content: analysis.isFollowUp ? analysis.resolvedQuestion : request.message,
+          content:
+            analysis.isFollowUp && analysis.resolvedQuestion && analysis.resolvedQuestion !== request.message
+              ? `${request.message}\n\n(Refs earlier in this conversation: ${analysis.resolvedQuestion})`
+              : request.message,
         },
       ];
 

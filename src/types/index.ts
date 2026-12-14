@@ -1,4 +1,6 @@
 export * from "./subject";
+export * from "./syllabus";
+export * from "./processing";
 export * from "./chat";
 export * from "./assessment";
 export * from "./dashboard";

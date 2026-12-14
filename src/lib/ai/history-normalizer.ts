@@ -28,5 +28,5 @@ export function normaliseHistory(history: unknown): HistoryTurn[] {
 
   // A provider conversation must begin with the student, never the tutor.
   while (turns.length && turns[0].role !== "user") turns.shift();
-  return turns.slice(-12);
+  return turns.slice(-24);
 }
