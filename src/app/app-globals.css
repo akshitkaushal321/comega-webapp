@@ -560,8 +560,8 @@ svg.lucide {
 .tutor-composer-surface.tutor-composer-open button { color: #fff; }
 .tutor-composer-surface.tutor-composer-open button:hover { color: #fff; }
 .tutor-composer-surface.tutor-composer-open button[aria-label="Send"]:not(:disabled) {
-  color: #121212;
-  background-color: #fff;
+  color: #fff;
+  background-color: rgba(255, 255, 255, 0.12);
 }
 .tutor-composer-surface.tutor-composer-collapsed button[aria-label="Open composer to send a message"],
 .tutor-composer-surface.tutor-composer-open button[aria-label="Send"]:disabled {
