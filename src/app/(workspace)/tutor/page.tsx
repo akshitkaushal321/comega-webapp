@@ -486,8 +486,8 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
         title={title}
         className={`inline-flex items-center whitespace-nowrap transition-colors duration-200 rounded-full ${
           roomy
-            ? "gap-1 h-10 px-2.5 text-[14px] font-medium leading-none hover:bg-white/[0.06]"
-            : "gap-1 h-10 px-2 text-[14px] font-medium hover:bg-white/[0.06]"
+            ? "gap-0.5 h-9 px-2 text-[13px] font-normal leading-none hover:bg-white/[0.06]"
+            : "gap-0.5 h-9 px-1.5 text-[13px] font-normal hover:bg-white/[0.06]"
         } ${
           tone === "chatOnly"
             ? "text-[#579BFF] hover:text-[#8DBBFF]"
@@ -495,12 +495,12 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
         }`}
       >
         {icon ? <span className="shrink-0" aria-hidden="true">{icon}</span> : null}
-        <span className={roomy ? "max-w-[280px] truncate" : "max-w-[110px] truncate sm:max-w-[150px]"} title={roomy ? label : undefined}>
+        <span className={roomy ? "max-w-[180px] truncate" : "max-w-[90px] truncate sm:max-w-[120px]"} title={roomy ? label : undefined}>
           {label}
         </span>
         <ChevronDown
           className={`${roomy ? "h-3.5 w-3.5" : "h-3.5 w-3.5"} shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""} text-[#93939a]`}
-          strokeWidth={1.8}
+          strokeWidth={1.6}
           aria-hidden="true"
         />
       </button>
@@ -675,46 +675,46 @@ const ComposerPill = memo(function ComposerPill({
         <button
           type="button"
           onClick={onExpand}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 hover:bg-white/[0.06] hover:text-white active:scale-[0.98]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 hover:bg-white/[0.06] hover:text-white active:scale-[0.98]"
           aria-label="Attach file or photo"
         >
-          <Plus className="w-5 h-5 stroke-[1.8]" />
+          <Plus className="h-[18px] w-[18px] stroke-[1.6]" />
         </button>
         <button
           type="button"
           onClick={onExpand}
-          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-[14px] font-medium text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-normal text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
           title="Model and reasoning settings appear when the composer opens"
         >
-          <span className="max-w-[54px] truncate sm:max-w-[130px]">{modelLabel}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#93939a]" strokeWidth={1.8} aria-hidden="true" />
+          <span className="max-w-[54px] truncate sm:max-w-[110px]">{modelLabel}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#93939a]" strokeWidth={1.6} aria-hidden="true" />
         </button>
         <button
           type="button"
           onClick={onExpand}
-          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-full px-2 text-[14px] font-medium text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-normal text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
           title="Reasoning effort — adjustable when the composer opens"
         >
-          <span className="max-w-[40px] truncate sm:max-w-[100px]">{effortLabel}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#93939a]" strokeWidth={1.8} aria-hidden="true" />
+          <span className="max-w-[40px] truncate sm:max-w-[90px]">{effortLabel}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#93939a]" strokeWidth={1.6} aria-hidden="true" />
         </button>
         <span className="flex-1" />
         <button
           type="button"
           onClick={onExpand}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
           aria-label="Voice input"
           title="Voice input (Hindi, English, Hinglish)"
         >
-          <Mic className="w-5 h-5 stroke-[1.8]" />
+          <Mic className="h-[18px] w-[18px] stroke-[1.6]" />
         </button>
         <button
           type="button"
           onClick={onExpand}
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-white/[0.08] text-[#93939a] transition-all duration-200 hover:bg-white/[0.12] active:scale-[0.93]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white/[0.08] text-[#93939a] transition-all duration-200 hover:bg-white/[0.12] active:scale-[0.93]"
           aria-label="Open composer to send a message"
         >
-          <ArrowUp className="w-4 h-4 stroke-[2.2]" />
+          <ArrowUp className="h-[18px] w-[18px] stroke-[1.8]" />
         </button>
       </div>
     </div>
@@ -2109,14 +2109,14 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                   type="button"
                   onClick={() => setAttachMenuOpen((v) => !v)}
                   disabled={attachments.length >= 5}
-                  className={`flex h-10 w-10 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 hover:bg-white/[0.06] hover:text-white active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 hover:bg-white/[0.06] hover:text-white active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
                     attachMenuOpen ? "rotate-45 bg-white/[0.08]" : ""
                   }`}
                   aria-label="Attach file or photo"
                   aria-expanded={attachMenuOpen}
                   title={attachments.length >= 5 ? "Max 5 attachments" : "Attach"}
                 >
-                  <Plus className="relative z-10 h-5 w-5 stroke-[1.8] transition-transform duration-200" />
+                  <Plus className="relative z-10 h-[18px] w-[18px] stroke-[1.6] transition-transform duration-200" />
                 </button>
 
                 {attachMenuOpen && (
@@ -2218,8 +2218,8 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                     menuWidthClassName="min-w-[200px] max-w-[260px]"
                     icon={
                       <BookOpen
-                        className="h-3.5 w-3.5 shrink-0"
-                        strokeWidth={1.8}
+                        className="h-[18px] w-[18px] shrink-0"
+                        strokeWidth={1.6}
                         style={{
                           color: isChatOnly
                             ? "#9CA3AF"
@@ -2330,7 +2330,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                     stopRecording();
                     setVoiceModeOpen(true);
                   }}
-                  className={`relative flex h-10 w-10 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 active:scale-[0.94] hover:scale-[1.04] ${
+                  className={`relative flex h-9 w-9 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 active:scale-[0.94] hover:scale-[1.04] ${
                     isRecording
                       ? "bg-white/[0.08] text-white hover:bg-white/[0.08]"
                       : isTranscribing
@@ -2348,7 +2348,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                   ) : (
                     <>
                       <Mic
-                        className={`absolute z-10 h-5 w-5 stroke-[1.8] transition-all duration-200 ease-out ${
+                        className={`absolute z-10 h-[18px] w-[18px] stroke-[1.6] transition-all duration-200 ease-out ${
                           isRecording ? "scale-75 opacity-0" : "scale-100 opacity-100"
                         }`}
                       />
@@ -2375,21 +2375,21 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                   <button
                     type="button"
                     onClick={handleStopGeneration}
-                    className="flex h-10 w-10 items-center justify-center rounded-[10px] border border-transparent bg-white/[0.12] text-white transition-all duration-200 hover:scale-[1.04] hover:bg-white/[0.18] active:scale-[0.93]"
+                    className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-transparent bg-white/[0.12] text-white transition-all duration-200 hover:scale-[1.04] hover:bg-white/[0.18] active:scale-[0.93]"
                     title="Stop generation"
                     aria-label="Stop generation"
                   >
-                    <Square className="relative z-10 w-2.5 h-2.5 fill-current text-white animate-fade-in" />
+                    <Square className="relative z-10 h-3 w-3 fill-current text-white animate-fade-in" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={handleSubmit}
                     disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
-                    className={`flex h-10 w-10 items-center justify-center rounded-[10px] transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] cm-glow cm-sheen ${!inputValue.trim() && !selectedChip && attachments.length === 0 ? "bg-[#4c4c55] text-[#141416] hover:scale-100" : "bg-white/[0.12] text-white hover:bg-white/[0.18]"}`}
+                    className={`flex h-9 w-9 items-center justify-center rounded-[10px] transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] cm-glow cm-sheen ${!inputValue.trim() && !selectedChip && attachments.length === 0 ? "bg-[#4c4c55] text-[#141416] hover:scale-100" : "bg-white/[0.12] text-white hover:bg-white/[0.18]"}`}
                     aria-label="Send"
                   >
-                    <ArrowUp className="relative z-10 w-4 h-4 stroke-[2.2] animate-fade-in" />
+                    <ArrowUp className="relative z-10 h-[18px] w-[18px] stroke-[1.8] animate-fade-in" />
                   </button>
                 )}
               </div>
