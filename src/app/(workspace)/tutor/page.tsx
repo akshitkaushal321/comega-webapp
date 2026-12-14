@@ -1906,7 +1906,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
       {!authLoading && !user && (
         <Link
           href="/login"
-          className="absolute right-4 top-4 z-30 inline-flex h-9 items-center rounded-full bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 sm:right-6 sm:top-5"
+          className="absolute right-4 top-4 z-30 inline-flex h-9 items-center rounded-full bg-white px-4 text-[13px] font-semibold text-black transition-colors hover:bg-white/85 focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 lg:fixed lg:right-6 lg:top-[14px] lg:z-40"
         >
           Log in
         </Link>
