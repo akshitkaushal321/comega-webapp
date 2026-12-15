@@ -219,6 +219,7 @@ else {
     // Closing the window quits the app completely: the next launch is a fresh
     // splash-first start, never a restore of the previous screen.
     win.on("close", () => {
+      if (restarting) return; // programmatic destroy during restart, not a user close
       saveState();
       quitting = true;
       if (splashWin && !splashWin.isDestroyed()) splashWin.destroy();
