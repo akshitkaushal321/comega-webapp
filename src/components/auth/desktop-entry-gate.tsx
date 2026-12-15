@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -25,25 +25,33 @@ const PUBLIC_BROWSER_PATHS = new Set(["/", "/download", "/privacy", "/terms", "/
  * Completed steps are skipped on later launches.
  */
 export function DesktopEntryGate({ children }: { children: React.ReactNode }) {
-  const desktop = typeof window !== "undefined" && window.comegaDesktop?.isDesktop === true;
   const { user, loading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const userId = user?.id ?? null;
+  // Detect Electron only after mount so the first client render matches the
+  // server render (desktop=false) — no hydration tree regeneration in the app.
+  const [mounted, setMounted] = useState(false);
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    setDesktop(window.comegaDesktop?.isDesktop === true);
+  }, []);
   const termsAccepted = isTermsAcceptedForUser(user?.id ?? null, user?.user_metadata, user?.created_at);
   const onboardingCompleted = isOnboardingCompletedForUser(user?.id ?? null, user?.user_metadata, user?.created_at);
 
   useEffect(() => {
-    if (loading) return;
+    if (!mounted || loading) return;
     // Browser guests keep existing behavior; Electron always enforces login.
-    if (!user && !desktop) return;
+    if (!userId && !desktop) return;
     if (!desktop && PUBLIC_BROWSER_PATHS.has(pathname)) return;
 
-    if (user) clearGuestSkip();
+    if (userId) clearGuestSkip();
 
     // Guest skip (login "Skip for now"): enter the app this session without
     // an account. Account-only steps (terms/setup) still require sign-in.
     if (
-      !user &&
+      !userId &&
       desktop &&
       hasGuestSkip() &&
       pathname !== TERMS_ACCEPT_PATH &&
@@ -54,7 +62,7 @@ export function DesktopEntryGate({ children }: { children: React.ReactNode }) {
     }
 
     let target: string;
-    if (!user) {
+    if (!userId) {
       target = "/login";
     } else if (!termsAccepted) {
       target = TERMS_ACCEPT_PATH;
@@ -82,26 +90,21 @@ export function DesktopEntryGate({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Tutor is the completed destination.
-    if (
-      pathname === "/tutor" ||
-      pathname.startsWith("/tutor/") ||
-      pathname.startsWith("/onboarding")
-    ) {
-      return;
-    }
-    router.replace("/tutor");
+    // Completed users may use every workspace route (tutor, settings,
+    // library, dashboard, ...). Only login/terms/onboarding are gated above.
+    return;
   }, [
+    mounted,
     desktop,
     loading,
     pathname,
     router,
-    user,
+    userId,
     termsAccepted,
     onboardingCompleted,
   ]);
 
-  if (desktop && loading) {
+  if (mounted && desktop && loading) {
     return <div className="grid min-h-screen place-items-center bg-black text-white" aria-label="Checking Comega session"><Loader2 className="h-5 w-5 animate-spin" /></div>;
   }
   return children;

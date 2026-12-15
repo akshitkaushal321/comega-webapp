@@ -896,6 +896,13 @@ export default function TutorPage() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const generationActiveRef = useRef(false);
   const sendInFlightRef = useRef(false);
+  const messagesLengthRef = useRef(0);
+  const lastPromptRef = useRef("");
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [failedSend, setFailedSend] = useState<{ id: string; text: string } | null>(null);
+  useEffect(() => {
+    messagesLengthRef.current = messages.length;
+  }, [messages.length]);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const composerSurfaceRef = useRef<HTMLDivElement | null>(null);
 
@@ -1172,7 +1179,7 @@ export default function TutorPage() {
     const run = async () => {
       if (routeConvId) {
         // If routeConvId matches what's already active in memory, don't re-fetch
-        if (routeConvId === activeConvIdRef.current && messages.length > 0) {
+        if (routeConvId === activeConvIdRef.current && messagesLengthRef.current > 0) {
           setIsLoadingHistory(false);
           return;
         }
@@ -1221,7 +1228,7 @@ export default function TutorPage() {
 
     run();
     return () => { isCancelled = true; };
-  }, [routeConvId, user?.id, router, loadConversation, messages.length, setSelectedSubjectId, restoreCardsForConversation]);
+  }, [routeConvId, user?.id, router, loadConversation, setSelectedSubjectId, restoreCardsForConversation]);
 
   const handleSaveMessage = useCallback(
     (msg: Message) => {
@@ -1290,6 +1297,7 @@ export default function TutorPage() {
 
       setIsTyping(true);
       setLastPrompt(text.trim());
+      lastPromptRef.current = text.trim();
       setResearchStage("understanding");
 
       const assistantMessageId = `msg-assistant-${Date.now()}`;
@@ -1637,8 +1645,14 @@ export default function TutorPage() {
 
   const sendMessage = useCallback(
     async (text: string) => {
-      if (!text.trim() || isTyping || generationActiveRef.current || sendInFlightRef.current) return;
+      if (!text.trim()) return;
+      if (isTyping || generationActiveRef.current || sendInFlightRef.current) {
+        setSendError("Please wait for the current reply to finish before sending another message.");
+        return;
+      }
       sendInFlightRef.current = true;
+      setSendError(null);
+      setFailedSend(null);
       try {
         stopRecording();
         ttsEngine.stop();
@@ -1661,25 +1675,40 @@ export default function TutorPage() {
 
         let targetConvId = activeConvIdRef.current;
 
-        // 1. If no active conversation, create one before sending its messages.
-        if (!targetConvId) {
-          const title = generateChatTitle(text);
-          const newConv = await createConversation(user?.id || "", title, activeSubject.id);
-          targetConvId = newConv.id;
-          setActiveConvId(targetConvId);
-          setConversationTitle(newConv.title);
-          window.history.replaceState(null, "", `/tutor/${targetConvId}`);
-        }
-
+        const userMsgId = `msg-${Date.now()}`;
         const userMsg: Message = {
-          id: `msg-${Date.now()}`,
-          conversationId: targetConvId,
+          id: userMsgId,
+          conversationId: targetConvId || `local-${userMsgId}`,
           role: "user",
           body: text.trim(),
           createdAt: new Date().toISOString(),
           attachments: attachments.length > 0 ? attachments.map((a) => ({ name: a.name, isImage: a.isImage, dataUrl: a.previewDataUrl, mimeType: a.mimeType, size: a.size })) : undefined,
         };
+        // Optimistic: show the user's message immediately, before any DB round-trip.
         setMessages((prev) => [...prev, userMsg]);
+        setInputValue("");
+        setSelectedChip(null);
+        setAttachments([]);
+
+        // If no active conversation, create one now that the message is on screen.
+        if (!targetConvId) {
+          try {
+            const title = generateChatTitle(text);
+            const newConv = await createConversation(user?.id || "", title, activeSubject.id);
+            const createdConvId = newConv.id;
+            targetConvId = createdConvId;
+            setActiveConvId(createdConvId);
+            setConversationTitle(newConv.title);
+            setMessages((prev) => prev.map((msg) => (msg.id === userMsgId ? { ...msg, conversationId: createdConvId } : msg)));
+            window.history.replaceState(null, "", `/tutor/${targetConvId}`);
+          } catch (error) {
+            console.warn("Could not start conversation:", error);
+            setMessages((prev) => prev.map((msg) => (msg.id === userMsgId ? { ...msg, error: true } : msg)));
+            setFailedSend({ id: userMsgId, text: text.trim() });
+            setSendError("Couldn't start this chat. Check your connection and try again.");
+            return;
+          }
+        }
         if (user?.id || isTemporaryDashboardEnabled) {
           void recordIntelligenceEvent({
             userId: user?.id,
@@ -1732,6 +1761,19 @@ export default function TutorPage() {
       user,
     ]
   );
+
+  const handleRetryFailedSend = useCallback(() => {
+    if (!failedSend) return;
+    const { id, text } = failedSend;
+    setFailedSend(null);
+    setSendError(null);
+    setMessages((prev) => prev.filter((msg) => msg.id !== id));
+    void sendMessage(text);
+  }, [failedSend, sendMessage, setMessages]);
+
+  const handleRetryLast = useCallback(() => {
+    executeTutorGeneration(lastPromptRef.current, activeConvIdRef.current || "conv-live");
+  }, [executeTutorGeneration]);
 
   // Clicking a card asks its topic as a normal follow-up, so the existing
   // conversation history and subject context are preserved automatically.
@@ -2019,7 +2061,7 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                       ? handleRegenerateLast
                       : undefined
                   }
-                  onRetry={() => executeTutorGeneration(lastPrompt, activeConvIdRef.current || "conv-live")}
+                  onRetry={handleRetryLast}
                   onCopyMessage={handleCopyUserMessage}
                   onEditMessage={handleEditUserMessage}
                   onOpenRunner={openRunner}
@@ -2064,6 +2106,21 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
               <ComposerPill modelLabel={activeModelLabel} effortLabel={reasoningLabel} onExpand={expandComposer} />
             ) : (
             <>
+            {sendError && (
+              <div role="alert" className="flex items-center justify-between gap-3 rounded-[12px] border border-red-400/25 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">
+                <span>{sendError}</span>
+                {failedSend && (
+                  <button
+                    type="button"
+                    onClick={handleRetryFailedSend}
+                    className="shrink-0 rounded-full border border-white/20 px-3 py-1 text-[12px] font-medium text-white transition-colors hover:bg-white/10"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Attachment Previews */}
             {attachments.length > 0 && (
               <div className="flex flex-wrap gap-2">
