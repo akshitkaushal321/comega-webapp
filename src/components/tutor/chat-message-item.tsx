@@ -257,9 +257,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
               <WebImageGallery images={msg.images} />
             )}
 
-            {/* Rich formatted response */}
+            {/* Rich formatted response (entrance handled by animate-gemini-in on wrapper) */}
             {msg.body && (
-              <div className="animate-fade-in">
+              <div>
                 <MarkdownRenderer content={msg.body} isStreaming={isStreaming} sources={msg.sources} compact={msg.compact} onOpenRunner={onOpenRunner} />
               </div>
             )}
