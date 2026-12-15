@@ -78,7 +78,7 @@ export default function LoginPage() {
         ? "comega-desktop://auth/callback"
         : `${window.location.origin}/auth/callback`;
 
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: redirectUrl,
@@ -86,11 +86,24 @@ export default function LoginPage() {
             access_type: "offline",
             prompt: "consent",
           },
+          // Desktop: hand the authorize URL to the default browser instead of
+          // navigating the app window to Google (which the shell blocks).
+          skipBrowserRedirect: isDesktop,
         },
       });
 
       if (error) {
         throw error;
+      }
+
+      if (isDesktop) {
+        const opened = !!data?.url && !!window.comegaDesktop?.openExternal?.(data.url);
+        if (!opened) {
+          throw new Error("Could not open your browser for Google sign-in. Please try again.");
+        }
+        // Stay in loading state: the browser returns via the deep link, which
+        // reloads the app on /auth/callback.
+        return;
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Google sign in failed";

@@ -1,0 +1,19 @@
+/* Page-to-page fade (opacity only). */
+.cm-route-transition {
+  animation: cmRouteIn 0.32s ease-out both;
+}
+
+@keyframes cmRouteIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-route-transition {
+    animation: none;
+  }
+}

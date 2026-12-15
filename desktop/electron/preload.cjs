@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld("comegaDesktop", Object.freeze({
   retry: () => ipcRenderer.send("comega:retry"),
   splashDone: () => ipcRenderer.send("comega:splash-done"),
   openExternal: (url) => {
-    if (typeof url !== "string" || url.length > 500) return false;
+    if (typeof url !== "string" || url.length > 2048) return false;
     ipcRenderer.send("comega:open-external", { url });
     return true;
   },

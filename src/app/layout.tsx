@@ -9,6 +9,7 @@ import { AuthProvider } from "@/components/auth/auth-provider";
 import { ThemeGuard } from "@/components/theme-guard";
 import { RouteUI } from "@/components/layout/route-ui";
 import { DesktopEntryGate } from "@/components/auth/desktop-entry-gate";
+import { RouteTransition } from "@/components/layout/route-transition";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -46,7 +47,7 @@ export default function RootLayout({
       <body className="font-sans antialiased bg-background text-foreground">
         <ThemeGuard />
         <RouteUI />
-        <AuthProvider><DesktopEntryGate>{children}</DesktopEntryGate></AuthProvider>
+        <AuthProvider><DesktopEntryGate><RouteTransition>{children}</RouteTransition></DesktopEntryGate></AuthProvider>
       </body>
     </html>
   );

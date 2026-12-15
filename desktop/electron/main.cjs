@@ -5,7 +5,7 @@ const path = require("node:path"); // eslint-disable-line @typescript-eslint/no-
 
 const APP_URL = "https://www.comega.online/login";
 const APP_ORIGIN = new URL(APP_URL).origin;
-const SUPABASE_ORIGIN = "https://rvivoqjvcymtaqzjpqor.supabase.co";
+const SUPABASE_ORIGIN = "https://sawbsakmfyivwewbpwlc.supabase.co";
 const APP_ORIGINS = new Set([APP_ORIGIN, "https://comega.online"]);
 const OFFLINE_FILE = path.join(__dirname, "offline.html");
 const SPLASH_FILE = path.join(__dirname, "splash.html");
@@ -103,25 +103,58 @@ else {
     if (mainLoaded) { win.show(); win.focus(); }
   }
 
-  app.on("open-url", (event, url) => {
-    event.preventDefault();
+  function callbackUrlFor(rawUrl) {
     try {
-      const parsed = new URL(url);
+      const parsed = new URL(rawUrl);
       if (parsed.protocol === "comega-desktop:" && parsed.host === "auth" && parsed.pathname === "/callback") {
         const code = parsed.searchParams.get("code");
-        if (code) {
-          const callbackUrl = `https://www.comega.online/auth/callback?code=${code}`;
-          if (win && !win.isDestroyed()) {
-            win.loadURL(callbackUrl).catch(() => {});
-          } else {
-            createWindow();
-            setTimeout(() => win && !win.isDestroyed() && win.loadURL(callbackUrl).catch(() => {}), 500);
-          }
-        }
+        if (code) return `https://www.comega.online/auth/callback?code=${encodeURIComponent(code)}`;
       }
     } catch {
       // Ignore malformed URLs
     }
+    return null;
+  }
+
+  function deepLinkFromArgv(argv) {
+    const raw = (argv || []).find((value) => typeof value === "string" && value.startsWith("comega-desktop://"));
+    return raw ? callbackUrlFor(raw) : null;
+  }
+
+  function handleAuthCallback(rawUrl) {
+    const callbackUrl = callbackUrlFor(rawUrl);
+    if (!callbackUrl) return false;
+    if (!win || win.isDestroyed()) {
+      createWindow(callbackUrl);
+      return true;
+    }
+    // During the splash, load hidden so the reveal shows the post-auth screen.
+    if (!splashActive) showMainWindow();
+    win.loadURL(callbackUrl).then(() => { if (!splashActive) { win.show(); win.focus(); } }).catch(() => {});
+    return true;
+  }
+
+  let restarting = false;
+  function restartApp() {
+    if (restarting) return;
+    restarting = true;
+    try { saveState(); } catch {}
+    if (splashTimer) { clearTimeout(splashTimer); splashTimer = undefined; }
+    splashActive = false;
+    const oldSplash = splashWin; splashWin = undefined;
+    if (oldSplash && !oldSplash.isDestroyed()) oldSplash.destroy();
+    const oldWin = win; win = undefined;
+    if (oldWin && !oldWin.isDestroyed()) oldWin.destroy();
+    mainLoaded = false;
+    mainShown = false;
+    createSplash();
+    createWindow();
+    restarting = false;
+  }
+
+  app.on("open-url", (event, url) => {
+    event.preventDefault();
+    handleAuthCallback(url);
   });
   let tray;
   let retryTimer;
@@ -170,7 +203,7 @@ else {
     mainLoaded = true;
     signalSplashFinish();
   }
-  function createWindow() {
+  function createWindow(initialUrl) {
     const saved = readState();
     const bounds = saved.bounds && validBounds(saved.bounds) ? saved.bounds : { width: 1280, height: 820 };
     mainLoaded = false;
@@ -183,7 +216,14 @@ else {
     });
     win.setMenuBarVisibility(false);
     win.on("resize", saveState); win.on("move", saveState);
-    win.on("close", (event) => { if (!quitting) { event.preventDefault(); win.hide(); } else saveState(); });
+    // Closing the window quits the app completely: the next launch is a fresh
+    // splash-first start, never a restore of the previous screen.
+    win.on("close", () => {
+      saveState();
+      quitting = true;
+      if (splashWin && !splashWin.isDestroyed()) splashWin.destroy();
+      app.quit();
+    });
     win.webContents.on("will-navigate", (event, url) => { if (!APP_ORIGINS.has(originOf(url))) event.preventDefault(); });
     win.webContents.setWindowOpenHandler(({ url }) => {
       if (allowedPopup(url)) return { action: "allow", overrideBrowserWindowOptions: { width: 520, height: 720, autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } } };
@@ -196,7 +236,8 @@ else {
       if (isMainFrame && code !== -3) { openOffline(); markMainReady(); }
     });
     win.webContents.on("will-redirect", (event, url) => { if (!APP_ORIGINS.has(originOf(url))) event.preventDefault(); });
-    loadApp();
+    clearTimeout(retryTimer);
+    win.loadURL(initialUrl || APP_URL).catch(openOffline);
   }
   function makeTray() {
     tray = new Tray(ICON);
@@ -217,12 +258,17 @@ else {
     }
   });
   ipcMain.on("comega:open-external", (event, data) => {
-    if (!senderAllowed(event) || !data || typeof data.url !== "string" || data.url.length > 500) return;
+    if (!senderAllowed(event) || !data || typeof data.url !== "string" || data.url.length > 2048) return;
     try {
       const parsed = new URL(data.url);
       const legalPath = parsed.pathname.replace(/\/$/, "") || "/";
-      // Only the public legal pages may be opened in the default browser.
-      if (!APP_ORIGINS.has(parsed.origin) || (legalPath !== "/terms" && legalPath !== "/privacy")) return;
+      const isLegalPage = APP_ORIGINS.has(parsed.origin) && (legalPath === "/terms" || legalPath === "/privacy");
+      // Google sign-in: Supabase authorize URLs open in the default browser and
+      // return via the comega-desktop:// deep link.
+      const isOAuthAuthorize =
+        (parsed.origin === SUPABASE_ORIGIN || parsed.hostname.endsWith(".supabase.co")) &&
+        parsed.pathname.startsWith("/auth/v1/authorize");
+      if (!isLegalPage && !isOAuthAuthorize) return;
       shell.openExternal(parsed.href).catch(() => {});
     } catch {
       // Ignore malformed URLs
@@ -232,10 +278,17 @@ else {
     if (!senderAllowed(event) || !data || typeof data.title !== "string" || typeof data.body !== "string" || data.title.length > 120 || data.body.length > 500) return;
     if (Notification.isSupported()) new Notification({ title: data.title, body: data.body, icon: ICON }).show();
   });
-  app.on("second-instance", () => { bringToFront(); });
+  app.on("second-instance", (_event, argv) => {
+    // Google return (deep link) resumes the running app; a plain relaunch is a
+    // complete splash-first restart.
+    const raw = (argv || []).find((value) => typeof value === "string" && value.startsWith("comega-desktop://"));
+    if (raw && handleAuthCallback(raw)) return;
+    restartApp();
+  });
   app.whenReady().then(() => {
+    const initialCallback = deepLinkFromArgv(process.argv);
     createSplash();
-    createWindow();
+    createWindow(initialCallback || undefined);
     makeTray();
     if (app.isPackaged) {
       autoUpdater.checkForUpdatesAndNotify().catch(() => {});
