@@ -210,6 +210,25 @@ export async function saveOnboardingToAccount(
   }
 }
 
+/* ─── Guest skip (login "Skip for now", this session only) ─── */
+
+export const GUEST_SKIP_KEY = "comega_guest_skip_v1";
+
+export function markGuestSkip(): void {
+  if (typeof window === "undefined") return;
+  try { sessionStorage.setItem(GUEST_SKIP_KEY, "1"); } catch {}
+}
+
+export function hasGuestSkip(): boolean {
+  if (typeof window === "undefined") return false;
+  try { return sessionStorage.getItem(GUEST_SKIP_KEY) === "1"; } catch { return false; }
+}
+
+export function clearGuestSkip(): void {
+  if (typeof window === "undefined") return;
+  try { sessionStorage.removeItem(GUEST_SKIP_KEY); } catch {}
+}
+
 /* ─── Terms & Privacy acceptance (desktop first-run gate) ─── */
 
 export const TERMS_ACCEPT_PATH = "/terms/accept";

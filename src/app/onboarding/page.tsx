@@ -83,6 +83,9 @@ export default function OnboardingEntry() {
   // While loading auth, show nothing (gate handles loading state)
   if (loading) return null;
 
+  // Signed-out desktop users belong on login (gate redirects); never show dots.
+  if (!user) return null;
+
   // Desktop: terms acceptance must happen before the onboarding intro.
   if (user && !isTermsAcceptedForUser(user.id, user.user_metadata)) return null;
 

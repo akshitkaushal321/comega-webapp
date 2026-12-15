@@ -7,6 +7,8 @@ import { useAuth } from "@/components/auth/auth-provider";
 import {
   ONBOARDING_SETUP_PATH,
   TERMS_ACCEPT_PATH,
+  clearGuestSkip,
+  hasGuestSkip,
   isOnboardingCompletedForUser,
   isTermsAcceptedForUser,
 } from "@/lib/settings";
@@ -35,6 +37,21 @@ export function DesktopEntryGate({ children }: { children: React.ReactNode }) {
     // Browser guests keep existing behavior; Electron always enforces login.
     if (!user && !desktop) return;
     if (!desktop && PUBLIC_BROWSER_PATHS.has(pathname)) return;
+
+    if (user) clearGuestSkip();
+
+    // Guest skip (login "Skip for now"): enter the app this session without
+    // an account. Account-only steps (terms/setup) still require sign-in.
+    if (
+      !user &&
+      desktop &&
+      hasGuestSkip() &&
+      pathname !== TERMS_ACCEPT_PATH &&
+      pathname !== ONBOARDING_SETUP_PATH &&
+      !pathname.startsWith("/onboarding")
+    ) {
+      return;
+    }
 
     let target: string;
     if (!user) {

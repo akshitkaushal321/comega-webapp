@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-import { getDesktopPostAuthRoute, getStoredOnboarding } from "@/lib/settings";
+import { getDesktopPostAuthRoute, markGuestSkip } from "@/lib/settings";
 import { DesktopLogin } from "@/components/login/desktop-login";
 import { GoogleIcon } from "@/components/login/google-icon";
 import { Eye, EyeOff, ArrowLeft, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
@@ -227,14 +227,15 @@ export default function LoginPage() {
     setSuccessMessage(succ);
   };
 
-  // Skip to Tutor
+  // Skip: signed-in users follow the normal flow; guests enter the tutor
+  // directly for this session instead of looping through the onboarding intro.
   const handleSkip = () => {
-    const onboarding = getStoredOnboarding();
-    if (onboarding.completed) {
-      router.push("/tutor");
-    } else {
-      router.push("/onboarding");
+    if (user) {
+      router.push(routeAfterAuth(user.id, user.user_metadata));
+      return;
     }
+    markGuestSkip();
+    router.push("/tutor");
   };
 
   return (
