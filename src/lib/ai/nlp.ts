@@ -606,6 +606,12 @@ interface TopicMention {
   index: number;
 }
 
+export interface TopicCluster {
+  topic: string;
+  lastIndex: number;
+  count: number;
+}
+
 /**
  * Groups conversation exchanges into topic clusters based on shared keyphrases.
  * Used to detect topic switches and to return to earlier topics after a switch.
