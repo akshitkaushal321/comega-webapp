@@ -3,12 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
-import { getStoredOnboarding } from "@/lib/settings";
+import {
+  ONBOARDING_SETUP_PATH,
+  TERMS_ACCEPT_PATH,
+  getDesktopPostAuthRoute,
+  isOnboardingCompletedForUser,
+  isTermsAcceptedForUser,
+} from "@/lib/settings";
 import DesktopDotsIntro from "@/components/onboarding/desktop-dots-intro";
 
 declare global {
   interface Window {
-    comegaDesktop?: { isDesktop?: boolean };
+    comegaDesktop?: { isDesktop?: boolean; openExternal?: (url: string) => boolean };
   }
 }
 
@@ -24,8 +30,7 @@ export default function OnboardingEntry() {
     setIsDesktop(typeof window !== "undefined" && window.comegaDesktop?.isDesktop === true);
   }, []);
 
-  const onboarding = getStoredOnboarding();
-  const onboardingComplete = Boolean(onboarding.completed);
+  const onboardingComplete = isOnboardingCompletedForUser(user?.id ?? null, user?.user_metadata);
 
   // Determine the next destination after dots (or immediately if returning user)
   const nextDestination = (): string => {
@@ -35,11 +40,11 @@ export default function OnboardingEntry() {
     // Not authenticated: go to sign-in
     if (!user) return "/login";
 
-    // Authenticated but onboarding incomplete: first missing step
-    if (!onboarding.completed) {
-      if (!onboarding.name) return "/onboarding/name";
-      if (!onboarding.goal) return "/onboarding/goals";
-    }
+    // Terms acceptance comes before onboarding on desktop.
+    if (!isTermsAcceptedForUser(user.id, user.user_metadata)) return TERMS_ACCEPT_PATH;
+
+    // Authenticated but onboarding incomplete: new setup wizard.
+    if (!onboardingComplete) return ONBOARDING_SETUP_PATH;
 
     // Authenticated and complete: go to tutor
     return "/tutor";
@@ -48,10 +53,18 @@ export default function OnboardingEntry() {
   useEffect(() => {
     // Returning authenticated user with completed onboarding: skip dots, go straight to tutor
     if (loading) return;
-    if (user && onboardingComplete && pathname === "/onboarding") {
+    if (user && onboardingComplete && isTermsAcceptedForUser(user.id, user.user_metadata) && pathname === "/onboarding") {
       router.replace("/tutor");
     }
   }, [loading, user, onboardingComplete, pathname, router]);
+
+  useEffect(() => {
+    // Desktop: skip the dots intro and go straight to the setup wizard.
+    if (loading || !isDesktop || !user || onboardingComplete) return;
+    if (isTermsAcceptedForUser(user.id, user.user_metadata) && pathname === "/onboarding") {
+      router.replace(ONBOARDING_SETUP_PATH);
+    }
+  }, [loading, isDesktop, user, onboardingComplete, pathname, router]);
 
   const handleDotsFinish = () => {
     const dest = nextDestination();
@@ -61,14 +74,20 @@ export default function OnboardingEntry() {
   // If not mounted yet, show nothing to avoid hydration mismatch
   if (!mounted) return null;
 
-  // If not desktop, skip dots entirely
+  // Browser guests keep prior behavior; signed-in users follow terms -> setup -> tutor.
   if (!isDesktop) {
-    router.replace("/tutor");
+    router.replace(user ? getDesktopPostAuthRoute(user.id, user.user_metadata) : "/tutor");
     return null;
   }
 
   // While loading auth, show nothing (gate handles loading state)
   if (loading) return null;
+
+  // Desktop: terms acceptance must happen before the onboarding intro.
+  if (user && !isTermsAcceptedForUser(user.id, user.user_metadata)) return null;
+
+  // Desktop: incomplete users go to the setup wizard instead of dots.
+  if (user && !onboardingComplete) return null;
 
   // Dots animation plays first, then navigate
   return (

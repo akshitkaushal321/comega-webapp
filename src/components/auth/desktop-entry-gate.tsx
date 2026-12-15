@@ -4,57 +4,88 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { getStoredOnboarding } from "@/lib/settings";
+import {
+  ONBOARDING_SETUP_PATH,
+  TERMS_ACCEPT_PATH,
+  isOnboardingCompletedForUser,
+  isTermsAcceptedForUser,
+} from "@/lib/settings";
 
-declare global { interface Window { comegaDesktop?: { isDesktop?: boolean } } }
+declare global { interface Window { comegaDesktop?: { isDesktop?: boolean; openExternal?: (url: string) => boolean } } }
 
-/** Enforce account-only entry inside Electron; browser behavior stays unchanged. */
+/** Public marketing/legal routes where signed-in browser users are not forced along. */
+const PUBLIC_BROWSER_PATHS = new Set(["/", "/download", "/privacy", "/terms", "/reset-password", "/splash"]);
+
+/**
+ * Enforce the first-run flow: always inside Electron, and in the browser once
+ * signed in (guest browsing is unchanged):
+ * login -> terms acceptance -> onboarding -> tutor.
+ * Completed steps are skipped on later launches.
+ */
 export function DesktopEntryGate({ children }: { children: React.ReactNode }) {
   const desktop = typeof window !== "undefined" && window.comegaDesktop?.isDesktop === true;
   const { user, loading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
-  const onboarding = getStoredOnboarding();
+  const termsAccepted = isTermsAcceptedForUser(user?.id ?? null, user?.user_metadata);
+  const onboardingCompleted = isOnboardingCompletedForUser(user?.id ?? null, user?.user_metadata);
 
   useEffect(() => {
-    if (!desktop || loading) return;
-    // Let the /onboarding page handle its own navigation flow
-    if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) return;
+    if (loading) return;
+    // Browser guests keep existing behavior; Electron always enforces login.
+    if (!user && !desktop) return;
+    if (!desktop && PUBLIC_BROWSER_PATHS.has(pathname)) return;
 
-    // Determine the correct destination for desktop users
     let target: string;
     if (!user) {
       target = "/login";
-    } else if (!onboarding.completed) {
-      // Resume from first incomplete step
-      if (!onboarding.name) target = "/onboarding/name";
-      else if (!onboarding.goal) target = "/onboarding/goals";
-      else target = "/tutor";
+    } else if (!termsAccepted) {
+      target = TERMS_ACCEPT_PATH;
+    } else if (!onboardingCompleted) {
+      target = ONBOARDING_SETUP_PATH;
     } else {
       target = "/tutor";
     }
 
-    const isLoginPath = pathname === "/login";
-    const isTutorPath = pathname === "/tutor";
-    const isOnboardingPath = pathname.startsWith("/onboarding");
+    if (target === "/login") {
+      if (pathname !== "/login") router.replace("/login");
+      return;
+    }
 
-    // Redirect if not on the correct path
-    if (target === "/login" && !isLoginPath) {
-      router.replace("/login");
+    if (target === TERMS_ACCEPT_PATH) {
+      if (pathname !== TERMS_ACCEPT_PATH) router.replace(TERMS_ACCEPT_PATH);
       return;
     }
-    if (target === "/tutor" && !isTutorPath && !isOnboardingPath) {
-      router.replace("/tutor");
+
+    // Inside onboarding (dots intro / name / goals), let those pages own step
+    // navigation. Terms and login above still take precedence, so onboarding
+    // cannot be used to bypass acceptance.
+    if (target.startsWith("/onboarding")) {
+      if (!pathname.startsWith("/onboarding")) router.replace(target);
       return;
     }
-    if (target.startsWith("/onboarding") && pathname !== target) {
-      router.replace(target);
+
+    // Tutor is the completed destination.
+    if (
+      pathname === "/tutor" ||
+      pathname.startsWith("/tutor/") ||
+      pathname.startsWith("/onboarding")
+    ) {
       return;
     }
-  }, [desktop, loading, pathname, router, user, onboarding.completed, onboarding.name, onboarding.goal]);
+    router.replace("/tutor");
+  }, [
+    desktop,
+    loading,
+    pathname,
+    router,
+    user,
+    termsAccepted,
+    onboardingCompleted,
+  ]);
 
   if (desktop && loading) {
-    return <div className="grid min-h-screen place-items-center bg-[#0b0b0c] text-white" aria-label="Checking Comega session"><Loader2 className="h-5 w-5 animate-spin" /></div>;
+    return <div className="grid min-h-screen place-items-center bg-black text-white" aria-label="Checking Comega session"><Loader2 className="h-5 w-5 animate-spin" /></div>;
   }
   return children;
 }

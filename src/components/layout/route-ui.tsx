@@ -15,6 +15,7 @@ const SECTION_TITLES: Record<string, string> = {
   "/settings": "Settings",
   "/download": "Download",
   "/login": "Login",
+  "/splash": "Starting",
   "/privacy": "Privacy",
   "/terms": "Terms",
   "/reset-password": "Reset Password",

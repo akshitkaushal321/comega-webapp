@@ -1,0 +1,51 @@
+/* Terms acceptance card entrance (opacity/transform only). */
+.cm-terms-card {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: cmTermsEnter 0.7s 0.1s cubic-bezier(0.16, 0.84, 0.24, 1) forwards;
+}
+
+@keyframes cmTermsEnter {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Short windows (e.g. 1000x650, scaled displays): compact spacing so the
+   card fits without scrolling. Element+class selectors beat Tailwind utilities. */
+@media (max-height: 720px) {
+  div.cm-terms-content {
+    padding-top: 56px !important;
+    padding-bottom: 16px !important;
+  }
+  section.cm-terms-card {
+    padding: 24px 24px 18px !important;
+  }
+  .cm-terms-heading {
+    font-size: 28px !important;
+  }
+  div.cm-terms-list {
+    margin-top: 14px !important;
+    margin-bottom: 14px !important;
+    gap: 8px !important;
+  }
+  label.cm-terms-row-label {
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
+  button.cm-terms-agree {
+    height: 46px !important;
+  }
+  button.cm-terms-decline {
+    height: 36px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-terms-card {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -6,10 +6,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-import { getStoredOnboarding } from "@/lib/settings";
+import { getDesktopPostAuthRoute, getStoredOnboarding } from "@/lib/settings";
 import { DesktopLogin } from "@/components/login/desktop-login";
 import { GoogleIcon } from "@/components/login/google-icon";
 import { Eye, EyeOff, ArrowLeft, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+
+/** Signed-in flow (desktop + browser): login -> terms -> onboarding -> tutor. */
+function routeAfterAuth(userId: string, metadata?: Record<string, unknown> | null): string {
+  return getDesktopPostAuthRoute(userId, metadata);
+}
 
 /** Turn raw Supabase/GoTrue errors into instructions the student can act on. */
 function friendlyAuthError(raw: string): string {
@@ -51,12 +56,7 @@ export default function LoginPage() {
   // If already authenticated, redirect to onboarding or tutor based on completion
   useEffect(() => {
     if (!authLoading && user) {
-      const onboarding = getStoredOnboarding();
-      if (onboarding.completed) {
-        router.replace("/tutor");
-      } else {
-        router.replace("/onboarding");
-      }
+      router.replace(routeAfterAuth(user.id, user.user_metadata));
     }
   }, [user, authLoading, router]);
 
@@ -133,12 +133,9 @@ export default function LoginPage() {
         if (error) throw error;
 
         if (data?.session) {
-          const onboarding = getStoredOnboarding();
-          if (onboarding.completed) {
-            router.replace("/tutor");
-          } else {
-            router.replace("/onboarding");
-          }
+          router.replace(
+            routeAfterAuth(data.user?.id ?? data.session.user.id, data.user?.user_metadata ?? data.session.user.user_metadata)
+          );
         }
       } else {
         // Sign Up
@@ -155,12 +152,9 @@ export default function LoginPage() {
         if (error) throw error;
 
         if (data.session) {
-          const onboarding = getStoredOnboarding();
-          if (onboarding.completed) {
-            router.replace("/tutor");
-          } else {
-            router.replace("/onboarding");
-          }
+          router.replace(
+            routeAfterAuth(data.user?.id ?? data.session.user.id, data.user?.user_metadata ?? data.session.user.user_metadata)
+          );
         } else {
           setSuccessMessage(
             "Account created! Please check your email inbox to verify your account before logging in."

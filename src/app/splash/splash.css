@@ -1,0 +1,152 @@
+/* Comega splash — mirrors desktop/electron/splash.html for web tabs.
+   Glow alphas are reduced 40% from Electron; the background is pure black
+   and the logo/ring are smaller (37px / 96px), centered.
+   Only opacity, transform, filter and stroke properties are animated. */
+.cm-splash {
+  --logo-w: 37px;
+  --ring-size: 96px;
+  --ease: cubic-bezier(0.16, 0.84, 0.24, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #000;
+  user-select: none;
+  cursor: default;
+}
+.cm-splash-stage {
+  position: relative;
+  z-index: 1;
+  width: 160px;
+  height: 160px;
+  display: grid;
+  place-items: center;
+  grid-template: 100% / 100%;
+  will-change: opacity, transform, filter;
+}
+.cm-splash-stage > * {
+  grid-area: 1 / 1;
+  justify-self: center;
+  align-self: center;
+}
+.cm-splash-stage.out {
+  animation: cmSplashOut 0.7s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+}
+
+/* soft pink bloom behind the mark (glow alphas reduced 40% from Electron) */
+.cm-splash-bloom {
+  width: 380px;
+  height: 380px;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(232, 61, 145, 0.156), rgba(232, 61, 145, 0.036) 42%, transparent 68%);
+  filter: blur(20px);
+  will-change: opacity, transform;
+  animation: cmSplashBloom 2s 0.1s var(--ease) forwards,
+    cmSplashBreathe 3.4s 2.2s ease-in-out infinite;
+}
+
+/* hairline ring: track draws once, then a pink-to-white arc orbits */
+.cm-splash-ring {
+  width: var(--ring-size);
+  height: var(--ring-size);
+  overflow: visible;
+  opacity: 0;
+  animation: cmSplashFade 0.8s 0.9s forwards;
+}
+.cm-splash-ring circle {
+  fill: none;
+  stroke-linecap: round;
+}
+.cm-splash-ring-track {
+  stroke: rgba(255, 255, 255, 0.09);
+  stroke-width: 1;
+  stroke-dasharray: 390;
+  stroke-dashoffset: 390;
+  animation: cmSplashDraw 1.3s 0.9s var(--ease) forwards;
+}
+.cm-splash-ring-arc {
+  stroke: url(#cm-splash-ring-gradient);
+  stroke-width: 1.6;
+  stroke-dasharray: 70 320;
+  opacity: 0;
+  transform-origin: 66px 66px;
+  filter: drop-shadow(0 0 5px rgba(232, 61, 145, 0.54));
+  animation: cmSplashFade 0.5s 1.9s forwards,
+    cmSplashSpin 2.4s 1.9s cubic-bezier(0.45, 0.1, 0.55, 0.9) infinite;
+}
+
+/* real brand mark (trimmed transparent padding, no container box, no clipping) */
+.cm-splash-logo {
+  width: var(--logo-w);
+  aspect-ratio: 1842 / 1592;
+  opacity: 0;
+  transform: translateY(16px) scale(0.9);
+  filter: blur(10px);
+  will-change: opacity, transform, filter;
+  animation: cmSplashRise 1.4s 0.3s var(--ease) forwards,
+    cmSplashFloat 3.6s 1.8s ease-in-out infinite;
+}
+.cm-splash-logo img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  /* logo glow: alpha reduced 40% from Electron (.55 -> .33) */
+  filter: drop-shadow(0 0 14px rgba(232, 61, 145, 0.33));
+}
+
+@keyframes cmSplashBloom {
+  to { opacity: 1; }
+}
+@keyframes cmSplashBreathe {
+  50% { opacity: 0.65; transform: scale(1.07); }
+}
+@keyframes cmSplashFade {
+  to { opacity: 1; }
+}
+@keyframes cmSplashDraw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes cmSplashSpin {
+  to { transform: rotate(360deg); }
+}
+@keyframes cmSplashRise {
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes cmSplashFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@keyframes cmSplashOut {
+  to { opacity: 0; transform: translateY(-8px) scale(1.06); filter: blur(5px); }
+}
+@keyframes cmSplashOutReduced {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-splash-bloom,
+  .cm-splash-ring,
+  .cm-splash-logo {
+    animation: cmSplashFade 0.6s forwards;
+  }
+  .cm-splash-logo {
+    transform: none;
+    filter: none;
+  }
+  .cm-splash-ring-track {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .cm-splash-ring-arc {
+    display: none;
+    animation: none;
+  }
+  .cm-splash-stage.out {
+    animation: cmSplashOutReduced 0.6s ease-in forwards;
+  }
+}

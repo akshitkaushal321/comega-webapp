@@ -48,7 +48,7 @@ interface SummaryRow {
 /** Per-user context assembled from existing tables — never duplicated, never fabricated. */
 export interface UserContextRaw {
   profile?: { name?: string };
-  goals?: { preparingFor?: string; dailyGoal?: string };
+  goals?: { preparingFor?: string; dailyGoal?: string; subjects?: string; level?: string };
   subjects: Array<{ title: string; code?: string }>;
   recentDocuments: Array<{ filename: string; subjectTitle: string }>;
   recentNotes: Array<{ title: string; type: string }>;
@@ -113,6 +113,11 @@ export function buildUserContextText(raw: UserContextRaw, relevance?: UserContex
     raw.goals?.dailyGoal ? `daily goal: ${raw.goals.dailyGoal}` : "",
   ].filter(Boolean);
   if (goalBits.length) lines.push(`Goals: ${goalBits.join("; ")}.`);
+  const onboardingBits = [
+    raw.goals?.level ? `learning level: ${raw.goals.level}` : "",
+    raw.goals?.subjects ? `interested in: ${raw.goals.subjects}` : "",
+  ].filter(Boolean);
+  if (onboardingBits.length) lines.push(`Onboarding: ${onboardingBits.join("; ")}.`);
 
   const matchedWeaknesses = byRelevance(raw.assessments?.weaknesses || [], terms, (t) => t);
   const matchedStrengths = byRelevance(raw.assessments?.strengths || [], terms, (t) => t);
@@ -548,10 +553,20 @@ export function createMemorySystem(options: MemorySystemOptions = {}): MemorySys
           });
           const preparingFor = preferences.preparingFor || preferences.goal;
           const dailyGoal = preferences.dailyGoal;
-          if ((typeof preparingFor === "string" && preparingFor) || (typeof dailyGoal === "string" && dailyGoal)) {
+          const onboardingGoal = preferences.onboardingGoal || preparingFor;
+          const onboardingSubjects = preferences.onboardingSubjects;
+          const onboardingLevel = preferences.onboardingLevel;
+          if (
+            (typeof onboardingGoal === "string" && onboardingGoal) ||
+            (typeof dailyGoal === "string" && dailyGoal) ||
+            (typeof onboardingSubjects === "string" && onboardingSubjects) ||
+            (typeof onboardingLevel === "string" && onboardingLevel)
+          ) {
             raw.goals = {
-              preparingFor: typeof preparingFor === "string" ? preparingFor : undefined,
+              preparingFor: typeof onboardingGoal === "string" ? onboardingGoal : undefined,
               dailyGoal: typeof dailyGoal === "string" ? dailyGoal : undefined,
+              subjects: typeof onboardingSubjects === "string" ? onboardingSubjects : undefined,
+              level: typeof onboardingLevel === "string" ? onboardingLevel : undefined,
             };
           }
           snapshot.userContext = buildUserContextSnapshot(raw);

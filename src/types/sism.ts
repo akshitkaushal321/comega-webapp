@@ -245,7 +245,7 @@ export interface SISMConversationSummary {
 /** Memory System output — persistent state, consent-aware. */
 export interface SISMUserContext {
   profile?: { name?: string };
-  goals?: { preparingFor?: string; dailyGoal?: string };
+  goals?: { preparingFor?: string; dailyGoal?: string; subjects?: string; level?: string };
   subjects: Array<{ title: string; code?: string }>;
   recentDocuments: Array<{ filename: string; subjectTitle: string }>;
   recentNotes: Array<{ title: string; type: string }>;

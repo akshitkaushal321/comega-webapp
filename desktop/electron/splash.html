@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Comega</title>
+<style>
+:root{
+  --bg:#06050a;
+  --pink:#e83d91;
+  --ease:cubic-bezier(.16,.84,.24,1);
+  /* Logo size: change --logo-w and the height follows the 1842x1592 asset ratio. */
+  --logo-w:56px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);overflow:hidden;user-select:none}
+html.is-electron,html.is-electron body{background:transparent}
+body{display:grid;place-items:center;position:relative;cursor:default}
+
+/* Window surface: dark from the first frame, rounded corners on the transparent
+   frameless Electron window, full-bleed when previewed in a browser. */
+.frame{
+  position:fixed;inset:0;overflow:hidden;border-radius:18px;
+  display:grid;place-items:center;
+  background:var(--bg);-webkit-app-region:drag;
+}
+html:not(.is-electron) .frame{border-radius:0}
+.frame::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 48%,#140a16 0%,var(--bg) 60%);
+}
+
+.stage{
+  position:relative;z-index:1;width:160px;height:160px;
+  display:grid;place-items:center;grid-template:100% / 100%;
+  will-change:opacity,transform,filter;
+}
+.stage>*{grid-area:1/1}
+.stage.out{animation:out .7s cubic-bezier(.5,0,.8,.4) forwards}
+
+/* soft pink bloom — tune strength via the rgba alphas and filter blur */
+.bloom{
+  width:380px;height:380px;border-radius:50%;opacity:0;pointer-events:none;
+  background:radial-gradient(circle,rgba(232,61,145,.26),rgba(232,61,145,.06) 42%,transparent 68%);
+  filter:blur(20px);will-change:opacity,transform;
+  animation:bloom 2s .1s var(--ease) forwards,breathe 3.4s 2.2s ease-in-out infinite;
+}
+
+/* hairline ring: track draws once, then a pink-to-white arc orbits */
+.ring{width:132px;height:132px;overflow:visible;opacity:0;animation:fade .8s .9s forwards}
+.ring circle{fill:none;stroke-linecap:round}
+.ring .track{
+  stroke:rgba(255,255,255,.09);stroke-width:1;stroke-dasharray:390;stroke-dashoffset:390;
+  animation:draw 1.3s .9s var(--ease) forwards;
+}
+.ring .arc{
+  stroke:url(#g);stroke-width:1.6;stroke-dasharray:70 320;opacity:0;transform-origin:66px 66px;
+  filter:drop-shadow(0 0 5px rgba(232,61,145,.9));
+  animation:fade .5s 1.9s forwards,spin 2.4s 1.9s cubic-bezier(.45,.1,.55,.9) infinite;
+}
+
+/* real brand mark (trimmed transparent padding, no container box, no clipping) */
+.logo{
+  width:var(--logo-w);aspect-ratio:1842 / 1592;
+  opacity:0;transform:translateY(16px) scale(.9);filter:blur(10px);
+  will-change:opacity,transform,filter;
+  animation:rise 1.4s .3s var(--ease) forwards,float 3.6s 1.8s ease-in-out infinite;
+}
+.logo img{
+  width:100%;height:100%;display:block;pointer-events:none;
+  /* glow strength: adjust the rgba alpha (currently .55) */
+  filter:drop-shadow(0 0 14px rgba(232,61,145,.55));
+}
+
+@keyframes bloom{to{opacity:1}}
+@keyframes breathe{50%{opacity:.65;transform:scale(1.07)}}
+@keyframes fade{to{opacity:1}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes rise{to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes out{to{opacity:0;transform:translateY(-8px) scale(1.06);filter:blur(5px)}}
+@keyframes outReduced{to{opacity:0}}
+
+@media (prefers-reduced-motion:reduce){
+  .bloom,.ring,.logo{animation:fade .6s forwards}
+  .logo{transform:none;filter:none}
+  .ring .track{animation:none;stroke-dashoffset:0}
+  .ring .arc{display:none;animation:none}
+  .stage.out{animation:outReduced .6s ease-in forwards}
+}
+</style>
+<script>
+  if(/Electron/i.test(navigator.userAgent))document.documentElement.classList.add("is-electron");
+</script>
+</head>
+<body>
+<div class="frame">
+  <main class="stage" id="stage" aria-hidden="true">
+    <div class="bloom"></div>
+    <svg class="ring" viewBox="0 0 132 132" aria-hidden="true">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#e83d91" stop-opacity="0"/>
+          <stop offset=".6" stop-color="#e83d91"/>
+          <stop offset="1" stop-color="#fff"/>
+        </linearGradient>
+      </defs>
+      <circle class="track" cx="66" cy="66" r="62"/>
+      <circle class="arc" cx="66" cy="66" r="62"/>
+    </svg>
+    <div class="logo">
+      <img src="./splash-logo.svg" alt="" draggable="false">
+    </div>
+  </main>
+</div>
+<script>
+(function(){
+  // Tune these to adjust splash timing. MIN keeps the animation visible even
+  // when the app is ready early; MAX is the hard timeout before continuing.
+  var MIN = 3200, MAX = 8000, OUT = 700;
+  var start = Date.now(), done = false, ready = false;
+  var stage = document.getElementById("stage");
+  var isElectron = document.documentElement.classList.contains("is-electron");
+
+  function exit(){
+    if(done) return; done = true;
+    stage.classList.add("out");
+    setTimeout(function(){
+      window.dispatchEvent(new Event("comega:splash-done"));
+      if (window.comegaDesktop && typeof window.comegaDesktop.splashDone === "function") {
+        window.comegaDesktop.splashDone();
+      }
+    }, OUT);
+  }
+  function finish(){
+    if(ready) return; ready = true;
+    setTimeout(exit, Math.max(0, MIN - (Date.now() - start)));
+  }
+
+  // Exposed for IPC / external triggers: call window.comegaSplashFinish() when
+  // the main app reports ready.
+  window.comegaSplashFinish = finish;
+  window.addEventListener("comega:splash-finish", finish);
+
+  // Hard timeout: continue even if the app never reports ready.
+  setTimeout(exit, MAX);
+
+  // Standalone browser preview: auto-finish when nothing calls the hook.
+  if(!isElectron) setTimeout(finish, MIN + 300);
+})();
+</script>
+</body>
+</html>

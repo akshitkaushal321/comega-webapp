@@ -48,7 +48,7 @@ import { isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard"
 import { useVoiceInput } from "@/lib/voice/use-voice-input";
 import { ttsEngine } from "@/lib/voice/tts";
 import { useAuth } from "@/components/auth/auth-provider";
-import { rememberDetectedLanguage, usePreferences } from "@/lib/settings";
+import { getStoredOnboarding, rememberDetectedLanguage, usePreferences } from "@/lib/settings";
 import { detectLanguage, analyseQuestion, classifyRequestKind } from "@/lib/ai/nlp";
 import type { SISMResearchStage } from "@/types/sism";
 import { toast } from "sonner";
@@ -159,6 +159,15 @@ function smoothFollowStep(
 function buildUserDataSnapshot(): string {
   try {
     const lines: string[] = [];
+    const onboarding = getStoredOnboarding();
+    const onboardingBits = [
+      onboarding.subjects?.length ? `interested subjects: ${onboarding.subjects.join(", ")}` : "",
+      onboarding.level ? `learning level: ${onboarding.level}` : "",
+      onboarding.goal ? `main goal: ${onboarding.goal}` : "",
+    ].filter(Boolean);
+    if (onboardingBits.length) {
+      lines.push(`Onboarding answers: ${onboardingBits.join("; ")}.`);
+    }
     const attempts = getStoredQuizAttempts();
     if (attempts.length) {
       lines.push(`Quiz attempts: ${attempts.length} total. Most recent first (date | subject | score | percentage):`);

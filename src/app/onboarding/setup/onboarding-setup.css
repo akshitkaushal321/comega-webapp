@@ -1,0 +1,79 @@
+/* Desktop onboarding wizard: one card entrance + soft step slide-fade. */
+.cm-onb-card {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: cmOnbEnter 0.7s 0.1s cubic-bezier(0.16, 0.84, 0.24, 1) forwards;
+}
+
+.cm-onb-step {
+  --dx: 14px;
+  min-height: 296px;
+  animation: cmOnbStepIn 0.45s cubic-bezier(0.16, 0.84, 0.24, 1) both;
+}
+
+.cm-onb-seg-fill {
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.5s cubic-bezier(0.16, 0.84, 0.24, 1);
+}
+.cm-onb-seg-fill.on {
+  transform: scaleX(1);
+}
+
+@keyframes cmOnbEnter {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cmOnbStepIn {
+  from {
+    opacity: 0;
+    transform: translateX(var(--dx));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Short windows (e.g. 1000x650, scaled displays): compact spacing. */
+@media (max-height: 720px) {
+  div.cm-onb-content {
+    padding-top: 70px !important;
+    padding-bottom: 24px !important;
+  }
+  section.cm-onb-card {
+    padding: 26px 28px 24px !important;
+  }
+  .cm-onb-top {
+    margin-bottom: 22px !important;
+  }
+  .cm-onb-step {
+    min-height: 0;
+  }
+  .cm-onb-opts,
+  .cm-onb-chips {
+    margin-top: 18px !important;
+  }
+  .cm-onb-opt-in {
+    padding-top: 11px !important;
+    padding-bottom: 11px !important;
+  }
+  .cm-onb-foot {
+    margin-top: 18px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-onb-card,
+  .cm-onb-step {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+  .cm-onb-seg-fill {
+    transition: none;
+  }
+}

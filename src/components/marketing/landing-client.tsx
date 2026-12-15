@@ -155,7 +155,7 @@ export function LandingClient() {
 </div>
 <h1>Learning makes more sense<br />when it comes together.</h1>
 <p className="lead">Your subjects, notes, AI tutor and progress, finally talking to each other.</p>
-<a className="btn" href="https://comega.online/tutor" target="_blank" rel="noopener noreferrer">Try Comega</a> <a className="btn ghost" href="#product">See how it thinks</a>
+<a className="btn" href="https://comega.online/splash?next=/tutor" target="_blank" rel="noopener noreferrer">Try Comega</a> <a className="btn ghost" href="#product">See how it thinks</a>
 <div className="stage">
 <div className="win" id="win">
 <div className="dots"><span /><span /><span /></div>
@@ -340,7 +340,7 @@ Biology 76%<div className="bar" style={{ "--w": "76%" } as React.CSSProperties}>
 <div className="box">Subject spaces with materials together</div>
 <div className="box">Practice and progress in one view</div>
 <br />
-<a className="btn" href="https://comega.online/tutor" target="_blank" rel="noopener noreferrer">Try Comega</a>
+<a className="btn" href="https://comega.online/splash?next=/tutor" target="_blank" rel="noopener noreferrer">Try Comega</a>
 </div>
 </section>
 
@@ -379,7 +379,7 @@ Biology 76%<div className="bar" style={{ "--w": "76%" } as React.CSSProperties}>
 <div className="footer-brand">
 <img src="/brand/comega-new-lockup.svg" alt="Comega" onError={(e) => { e.currentTarget.outerHTML = "<b>Comega</b>"; }} />
 <p>Your AI study tutor.</p>
-<a className="btn" href="https://comega.online/tutor" target="_blank" rel="noopener noreferrer">Try Comega</a>
+<a className="btn" href="https://comega.online/splash?next=/tutor" target="_blank" rel="noopener noreferrer">Try Comega</a>
 </div>
 <nav className="footer-col" aria-label="Product">
 <h3>Product</h3>

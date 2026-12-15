@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { supabase, getRemoteUserId } from "@/lib/supabase";
+import { supabase, getRemoteUserId, isSupabaseConfigured } from "@/lib/supabase";
+import { TERMS_VERSION } from "@/lib/legal";
 
 /**
  * Persist the server-authoritative consent flag (and goals, when known) into
@@ -91,8 +92,11 @@ const STORAGE_KEY = "comega_user_preferences_v1";
 export interface OnboardingState {
   completed: boolean;
   name?: string;
+  subjects?: string[];
+  level?: string;
   goal?: string;
   dailyGoal?: string;
+  skipped?: boolean;
 }
 
 const ONBOARDING_KEY = "comega_onboarding_v1";
@@ -118,6 +122,9 @@ export function saveOnboarding(partial: Partial<OnboardingState>): void {
     syncMemoryPreferences({
       ...(updated.goal ? { preparingFor: updated.goal } : {}),
       ...(updated.dailyGoal ? { dailyGoal: updated.dailyGoal } : {}),
+      ...(updated.subjects !== undefined ? { onboardingSubjects: updated.subjects.join(", ") } : {}),
+      ...(updated.level !== undefined ? { onboardingLevel: updated.level } : {}),
+      ...(updated.goal !== undefined ? { onboardingGoal: updated.goal } : {}),
     });
   } catch {
     /* storage unavailable — onboarding state will reset on reload */
@@ -129,6 +136,201 @@ export function clearOnboarding(): void {
   try {
     localStorage.removeItem(ONBOARDING_KEY);
   } catch {}
+}
+
+/* ─── Onboarding answers (account + local) ─── */
+
+export const ONBOARDING_SETUP_PATH = "/onboarding/setup";
+export const ONBOARDING_VERSION = 1;
+
+export interface OnboardingAnswers {
+  subjects: string[];
+  level: string;
+  goal: string;
+  skipped: boolean;
+}
+
+/** Account-level completion/answers live in Supabase auth user_metadata. */
+export function getOnboardingFromMetadata(
+  metadata: Record<string, unknown> | null | undefined
+): (OnboardingAnswers & { completedAt: string }) | null {
+  if (!metadata || metadata.onboarding_completed_version !== ONBOARDING_VERSION) return null;
+  const subjects = Array.isArray(metadata.onboarding_subjects)
+    ? metadata.onboarding_subjects.filter((value): value is string => typeof value === "string")
+    : [];
+  return {
+    subjects,
+    level: typeof metadata.onboarding_level === "string" ? metadata.onboarding_level : "",
+    goal: typeof metadata.onboarding_goal === "string" ? metadata.onboarding_goal : "",
+    skipped: metadata.onboarding_skipped === true,
+    completedAt: typeof metadata.onboarding_completed_at === "string" ? metadata.onboarding_completed_at : "",
+  };
+}
+
+export function isOnboardingCompletedForUser(
+  userId: string | null | undefined,
+  metadata?: Record<string, unknown> | null
+): boolean {
+  if (!userId) return false;
+  if (getOnboardingFromMetadata(metadata)) return true;
+  return getStoredOnboarding().completed;
+}
+
+/** Persist onboarding answers on the signed-in user's account (auth user_metadata). */
+export async function saveOnboardingToAccount(
+  userId: string,
+  answers: OnboardingAnswers,
+  completedAt: string = new Date().toISOString()
+): Promise<{ success: boolean; completedAt: string; error?: string }> {
+  if (typeof window === "undefined" || !userId) {
+    return { success: false, completedAt, error: "No signed-in user." };
+  }
+  if (!isSupabaseConfigured()) {
+    return { success: false, completedAt, error: "Supabase is not configured." };
+  }
+  try {
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        onboarding_completed_version: ONBOARDING_VERSION,
+        onboarding_completed_at: completedAt,
+        onboarding_subjects: answers.subjects,
+        onboarding_level: answers.level || null,
+        onboarding_goal: answers.goal || null,
+        onboarding_skipped: answers.skipped,
+      },
+    });
+    if (error) return { success: false, completedAt, error: error.message };
+    return { success: true, completedAt };
+  } catch (err) {
+    return {
+      success: false,
+      completedAt,
+      error: err instanceof Error ? err.message : "Failed to save onboarding.",
+    };
+  }
+}
+
+/* ─── Terms & Privacy acceptance (desktop first-run gate) ─── */
+
+export const TERMS_ACCEPT_PATH = "/terms/accept";
+export { TERMS_VERSION } from "@/lib/legal";
+
+export interface TermsAcceptance {
+  version: number;
+  userId: string;
+  acceptedAt: string;
+  marketingOptIn: boolean;
+}
+
+const TERMS_KEY = "comega_terms_accepted_v1";
+
+export function getStoredTermsAcceptance(): TermsAcceptance | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(TERMS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TermsAcceptance>;
+    if (!parsed || typeof parsed.userId !== "string" || typeof parsed.version !== "number") return null;
+    return {
+      version: parsed.version,
+      userId: parsed.userId,
+      acceptedAt: typeof parsed.acceptedAt === "string" ? parsed.acceptedAt : "",
+      marketingOptIn: Boolean(parsed.marketingOptIn),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Account-level acceptance lives in Supabase auth user_metadata. */
+export function getTermsAcceptanceFromMetadata(
+  metadata: Record<string, unknown> | null | undefined
+): TermsAcceptance | null {
+  if (!metadata) return null;
+  const version = metadata.terms_accepted_version;
+  if (typeof version !== "number") return null;
+  return {
+    version,
+    userId: "",
+    acceptedAt: typeof metadata.terms_accepted_at === "string" ? metadata.terms_accepted_at : "",
+    marketingOptIn: metadata.terms_marketing_opt_in === true,
+  };
+}
+
+/**
+ * Acceptance is per signed-in user, so switching accounts re-prompts.
+ * Account metadata is authoritative; the local copy is a same-device fallback
+ * (e.g. metadata not yet refreshed after a successful save).
+ */
+export function isTermsAcceptedForUser(
+  userId: string | null | undefined,
+  metadata?: Record<string, unknown> | null
+): boolean {
+  if (!userId) return false;
+  if (getTermsAcceptanceFromMetadata(metadata)?.version === TERMS_VERSION) return true;
+  const stored = getStoredTermsAcceptance();
+  return stored?.version === TERMS_VERSION && stored.userId === userId;
+}
+
+export function saveTermsAcceptance(
+  userId: string,
+  marketingOptIn: boolean,
+  acceptedAt: string = new Date().toISOString()
+): void {
+  if (typeof window === "undefined" || !userId) return;
+  const acceptance: TermsAcceptance = {
+    version: TERMS_VERSION,
+    userId,
+    acceptedAt,
+    marketingOptIn,
+  };
+  try {
+    localStorage.setItem(TERMS_KEY, JSON.stringify(acceptance));
+    window.dispatchEvent(new CustomEvent("comega:terms-updated", { detail: acceptance }));
+  } catch {
+    /* storage unavailable — account metadata still carries the acceptance */
+  }
+}
+
+/** Persist acceptance on the signed-in user's account (auth user_metadata). */
+export async function saveTermsAcceptanceToAccount(
+  userId: string,
+  marketingOptIn: boolean,
+  acceptedAt: string = new Date().toISOString()
+): Promise<{ success: boolean; acceptedAt: string; error?: string }> {
+  if (typeof window === "undefined" || !userId) {
+    return { success: false, acceptedAt, error: "No signed-in user." };
+  }
+  if (!isSupabaseConfigured()) {
+    return { success: false, acceptedAt, error: "Supabase is not configured." };
+  }
+  try {
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        terms_accepted_version: TERMS_VERSION,
+        terms_accepted_at: acceptedAt,
+        terms_marketing_opt_in: marketingOptIn,
+      },
+    });
+    if (error) return { success: false, acceptedAt, error: error.message };
+    return { success: true, acceptedAt };
+  } catch (err) {
+    return {
+      success: false,
+      acceptedAt,
+      error: err instanceof Error ? err.message : "Failed to save terms acceptance.",
+    };
+  }
+}
+
+/** Post-auth destination once signed in: login -> terms -> onboarding -> tutor. */
+export function getDesktopPostAuthRoute(
+  userId: string | null | undefined,
+  metadata?: Record<string, unknown> | null
+): string {
+  if (!userId) return "/login";
+  if (!isTermsAcceptedForUser(userId, metadata)) return TERMS_ACCEPT_PATH;
+  return isOnboardingCompletedForUser(userId, metadata) ? "/tutor" : ONBOARDING_SETUP_PATH;
 }
 
 /** Accent swatches shown in Settings. Neutral is the default brand accent. */
