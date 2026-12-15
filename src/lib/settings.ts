@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { supabase, getRemoteUserId, isSupabaseConfigured } from "@/lib/supabase";
-import { TERMS_VERSION } from "@/lib/legal";
+import { TERMS_ROLLOUT_AT, TERMS_VERSION } from "@/lib/legal";
 
 /**
  * Persist the server-authoritative consent flag (and goals, when known) into
@@ -167,11 +167,21 @@ export function getOnboardingFromMetadata(
   };
 }
 
+/** Accounts created before the terms/onboarding rollout are existing users. */
+export function isLegacyAccount(createdAt: string | null | undefined): boolean {
+  if (!createdAt) return false;
+  const created = Date.parse(createdAt);
+  const rollout = Date.parse(TERMS_ROLLOUT_AT);
+  return Number.isFinite(created) && Number.isFinite(rollout) && created < rollout;
+}
+
 export function isOnboardingCompletedForUser(
   userId: string | null | undefined,
-  metadata?: Record<string, unknown> | null
+  metadata?: Record<string, unknown> | null,
+  createdAt?: string | null
 ): boolean {
   if (!userId) return false;
+  if (isLegacyAccount(createdAt)) return true;
   if (getOnboardingFromMetadata(metadata)) return true;
   return getStoredOnboarding().completed;
 }
@@ -283,9 +293,11 @@ export function getTermsAcceptanceFromMetadata(
  */
 export function isTermsAcceptedForUser(
   userId: string | null | undefined,
-  metadata?: Record<string, unknown> | null
+  metadata?: Record<string, unknown> | null,
+  createdAt?: string | null
 ): boolean {
   if (!userId) return false;
+  if (isLegacyAccount(createdAt)) return true;
   if (getTermsAcceptanceFromMetadata(metadata)?.version === TERMS_VERSION) return true;
   const stored = getStoredTermsAcceptance();
   return stored?.version === TERMS_VERSION && stored.userId === userId;
@@ -345,11 +357,12 @@ export async function saveTermsAcceptanceToAccount(
 /** Post-auth destination once signed in: login -> terms -> onboarding -> tutor. */
 export function getDesktopPostAuthRoute(
   userId: string | null | undefined,
-  metadata?: Record<string, unknown> | null
+  metadata?: Record<string, unknown> | null,
+  createdAt?: string | null
 ): string {
   if (!userId) return "/login";
-  if (!isTermsAcceptedForUser(userId, metadata)) return TERMS_ACCEPT_PATH;
-  return isOnboardingCompletedForUser(userId, metadata) ? "/tutor" : ONBOARDING_SETUP_PATH;
+  if (!isTermsAcceptedForUser(userId, metadata, createdAt)) return TERMS_ACCEPT_PATH;
+  return isOnboardingCompletedForUser(userId, metadata, createdAt) ? "/tutor" : ONBOARDING_SETUP_PATH;
 }
 
 /** Accent swatches shown in Settings. Neutral is the default brand accent. */

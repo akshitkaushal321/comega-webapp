@@ -29,8 +29,8 @@ export function DesktopEntryGate({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
-  const termsAccepted = isTermsAcceptedForUser(user?.id ?? null, user?.user_metadata);
-  const onboardingCompleted = isOnboardingCompletedForUser(user?.id ?? null, user?.user_metadata);
+  const termsAccepted = isTermsAcceptedForUser(user?.id ?? null, user?.user_metadata, user?.created_at);
+  const onboardingCompleted = isOnboardingCompletedForUser(user?.id ?? null, user?.user_metadata, user?.created_at);
 
   useEffect(() => {
     if (loading) return;

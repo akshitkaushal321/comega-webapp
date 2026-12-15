@@ -10,6 +10,7 @@ import {
   getStoredOnboarding,
   getStoredTermsAcceptance,
   getTermsAcceptanceFromMetadata,
+  isLegacyAccount,
   saveTermsAcceptance,
   saveTermsAcceptanceToAccount,
 } from "@/lib/settings";
@@ -113,6 +114,11 @@ export default function TermsAcceptPage() {
 
   useEffect(() => {
     if (loading || !user || !userId) return;
+    // Existing accounts from before the rollout skip both gates.
+    if (isLegacyAccount(user.created_at)) {
+      router.replace("/tutor");
+      return;
+    }
     const nextPath = getStoredOnboarding().completed ? "/tutor" : ONBOARDING_SETUP_PATH;
     const remote = getTermsAcceptanceFromMetadata(user.user_metadata);
     if (remote?.version === TERMS_VERSION) {

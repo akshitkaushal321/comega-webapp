@@ -30,7 +30,7 @@ export default function OnboardingEntry() {
     setIsDesktop(typeof window !== "undefined" && window.comegaDesktop?.isDesktop === true);
   }, []);
 
-  const onboardingComplete = isOnboardingCompletedForUser(user?.id ?? null, user?.user_metadata);
+  const onboardingComplete = isOnboardingCompletedForUser(user?.id ?? null, user?.user_metadata, user?.created_at);
 
   // Determine the next destination after dots (or immediately if returning user)
   const nextDestination = (): string => {
@@ -41,7 +41,7 @@ export default function OnboardingEntry() {
     if (!user) return "/login";
 
     // Terms acceptance comes before onboarding on desktop.
-    if (!isTermsAcceptedForUser(user.id, user.user_metadata)) return TERMS_ACCEPT_PATH;
+    if (!isTermsAcceptedForUser(user.id, user.user_metadata, user.created_at)) return TERMS_ACCEPT_PATH;
 
     // Authenticated but onboarding incomplete: new setup wizard.
     if (!onboardingComplete) return ONBOARDING_SETUP_PATH;
@@ -53,7 +53,7 @@ export default function OnboardingEntry() {
   useEffect(() => {
     // Returning authenticated user with completed onboarding: skip dots, go straight to tutor
     if (loading) return;
-    if (user && onboardingComplete && isTermsAcceptedForUser(user.id, user.user_metadata) && pathname === "/onboarding") {
+    if (user && onboardingComplete && isTermsAcceptedForUser(user.id, user.user_metadata, user.created_at) && pathname === "/onboarding") {
       router.replace("/tutor");
     }
   }, [loading, user, onboardingComplete, pathname, router]);
@@ -61,7 +61,7 @@ export default function OnboardingEntry() {
   useEffect(() => {
     // Desktop: skip the dots intro and go straight to the setup wizard.
     if (loading || !isDesktop || !user || onboardingComplete) return;
-    if (isTermsAcceptedForUser(user.id, user.user_metadata) && pathname === "/onboarding") {
+    if (isTermsAcceptedForUser(user.id, user.user_metadata, user.created_at) && pathname === "/onboarding") {
       router.replace(ONBOARDING_SETUP_PATH);
     }
   }, [loading, isDesktop, user, onboardingComplete, pathname, router]);
@@ -87,7 +87,7 @@ export default function OnboardingEntry() {
   if (!user) return null;
 
   // Desktop: terms acceptance must happen before the onboarding intro.
-  if (user && !isTermsAcceptedForUser(user.id, user.user_metadata)) return null;
+  if (user && !isTermsAcceptedForUser(user.id, user.user_metadata, user.created_at)) return null;
 
   // Desktop: incomplete users go to the setup wizard instead of dots.
   if (user && !onboardingComplete) return null;

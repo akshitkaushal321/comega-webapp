@@ -12,8 +12,8 @@ import { GoogleIcon } from "@/components/login/google-icon";
 import { Eye, EyeOff, ArrowLeft, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 
 /** Signed-in flow (desktop + browser): login -> terms -> onboarding -> tutor. */
-function routeAfterAuth(userId: string, metadata?: Record<string, unknown> | null): string {
-  return getDesktopPostAuthRoute(userId, metadata);
+function routeAfterAuth(userId: string, metadata?: Record<string, unknown> | null, createdAt?: string | null): string {
+  return getDesktopPostAuthRoute(userId, metadata, createdAt);
 }
 
 /** Turn raw Supabase/GoTrue errors into instructions the student can act on. */
@@ -56,7 +56,7 @@ export default function LoginPage() {
   // If already authenticated, redirect to onboarding or tutor based on completion
   useEffect(() => {
     if (!authLoading && user) {
-      router.replace(routeAfterAuth(user.id, user.user_metadata));
+      router.replace(routeAfterAuth(user.id, user.user_metadata, user.created_at));
     }
   }, [user, authLoading, router]);
 
@@ -147,7 +147,11 @@ export default function LoginPage() {
 
         if (data?.session) {
           router.replace(
-            routeAfterAuth(data.user?.id ?? data.session.user.id, data.user?.user_metadata ?? data.session.user.user_metadata)
+            routeAfterAuth(
+              data.user?.id ?? data.session.user.id,
+              data.user?.user_metadata ?? data.session.user.user_metadata,
+              data.user?.created_at ?? data.session.user.created_at
+            )
           );
         }
       } else {
@@ -166,7 +170,11 @@ export default function LoginPage() {
 
         if (data.session) {
           router.replace(
-            routeAfterAuth(data.user?.id ?? data.session.user.id, data.user?.user_metadata ?? data.session.user.user_metadata)
+            routeAfterAuth(
+              data.user?.id ?? data.session.user.id,
+              data.user?.user_metadata ?? data.session.user.user_metadata,
+              data.user?.created_at ?? data.session.user.created_at
+            )
           );
         } else {
           setSuccessMessage(
@@ -244,7 +252,7 @@ export default function LoginPage() {
   // directly for this session instead of looping through the onboarding intro.
   const handleSkip = () => {
     if (user) {
-      router.push(routeAfterAuth(user.id, user.user_metadata));
+      router.push(routeAfterAuth(user.id, user.user_metadata, user.created_at));
       return;
     }
     markGuestSkip();

@@ -58,8 +58,8 @@ export default function OnboardingSetupPage() {
   const finishingRef = useRef(false);
 
   const userId = user?.id ?? null;
-  const termsAccepted = isTermsAcceptedForUser(userId, user?.user_metadata);
-  const onboardingCompleted = isOnboardingCompletedForUser(userId, user?.user_metadata);
+  const termsAccepted = isTermsAcceptedForUser(userId, user?.user_metadata, user?.created_at);
+  const onboardingCompleted = isOnboardingCompletedForUser(userId, user?.user_metadata, user?.created_at);
 
   useEffect(() => {
     setMounted(true);
@@ -68,12 +68,12 @@ export default function OnboardingSetupPage() {
 
   useEffect(() => {
     if (!mounted || loading || !userId) return;
-    if (isOnboardingCompletedForUser(userId, user?.user_metadata)) {
+    if (isOnboardingCompletedForUser(userId, user?.user_metadata, user?.created_at)) {
       router.replace("/tutor");
       return;
     }
     // Desktop gate owns the terms redirect; never flash the wizard before it.
-    if (isDesktop && !isTermsAcceptedForUser(userId, user?.user_metadata)) {
+    if (isDesktop && !isTermsAcceptedForUser(userId, user?.user_metadata, user?.created_at)) {
       router.replace("/terms/accept");
     }
   }, [mounted, loading, isDesktop, user, userId, router]);

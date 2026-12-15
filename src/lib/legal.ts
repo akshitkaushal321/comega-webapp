@@ -6,6 +6,12 @@
 
 export const TERMS_VERSION = 1;
 
+/**
+ * Accounts created before this instant are existing users: they skip the
+ * first-run Terms/Onboarding gates and go straight to the tutor.
+ */
+export const TERMS_ROLLOUT_AT = "2026-12-15T00:00:00+05:30";
+
 /** Real public legal pages, opened in the default browser from the app. */
 export const LEGAL_URLS = {
   terms: "https://www.comega.online/terms",
