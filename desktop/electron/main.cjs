@@ -296,6 +296,9 @@ else {
       setInterval(() => autoUpdater.checkForUpdatesAndNotify().catch(() => {}), 6 * 60 * 60 * 1000);
     }
   });
+  // During restartApp() all windows are briefly closed; don't let Electron's
+  // default window-all-closed quit kill the recreation.
+  app.on("window-all-closed", () => { if (!restarting) app.quit(); });
   app.on("activate", () => { bringToFront(); });
   app.on("before-quit", () => { quitting = true; saveState(); clearTimeout(retryTimer); if (splashTimer) clearTimeout(splashTimer); });
 }
