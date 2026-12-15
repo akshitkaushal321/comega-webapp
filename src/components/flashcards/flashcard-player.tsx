@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Keyboard,
+  ClipboardCheck,
 } from "lucide-react";
 import type { FlashcardDeck, FlashcardConfidence } from "@/types/flashcard";
 import { rateFlashcard } from "@/lib/flashcards/flashcard-store";
@@ -177,6 +178,20 @@ export function FlashcardPlayer({ deck, onDeckUpdated }: FlashcardPlayerProps) {
               className="flex h-11 flex-1 items-center justify-center rounded-[10px] bg-[#E5E5E5] text-[13px] font-semibold text-[#121212] shadow-sm transition-colors hover:bg-white"
             >
               Back to flashcards
+            </Link>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <Link
+              href={`/assessment?subjectId=${encodeURIComponent(activeDeck.subjectId || "")}`}
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/[0.08] bg-white/[0.04] px-3.5 py-2 text-[13px] font-medium text-[#E5E5E5] transition-colors hover:bg-white/[0.08]"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5 text-[#579BFF]" /> Test yourself with a quiz
+            </Link>
+            <Link
+              href={`/tutor?topic=${encodeURIComponent(activeDeck.title)}`}
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#579BFF]/25 bg-[#579BFF]/10 px-3.5 py-2 text-[13px] font-medium text-[#8FBEFF] transition-colors hover:bg-[#579BFF]/20"
+            >
+              <Sparkles className="h-3.5 w-3.5" /> Ask Tutor about this deck
             </Link>
           </div>
         </div>

@@ -5,13 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Bookmark,
+  Bot,
   CalendarDays,
   CircleCheck,
   Layers3,
   LayoutGrid,
   PanelLeft,
 } from "lucide-react";
-import { ComegaIcon } from "@/components/ui/comega-icons";
 
 interface TopNavProps {
   onToggleSidebar?: () => void;
@@ -41,7 +41,7 @@ export function navTransitionTypes(currentPathname: string, targetHref: string):
 }
 
 const MOBILE_NAV_ITEMS = [
-  { href: "/tutor", title: "AI Tutor", shortLabel: "Chat", Icon: ComegaIcon },
+  { href: "/tutor", title: "AI Chat", shortLabel: "Chat", Icon: Bot },
   { href: "/library", title: "Study Library", shortLabel: "Library", Icon: Bookmark },
   { href: "/dashboard", title: "Dashboard", shortLabel: "Home", Icon: LayoutGrid },
   { href: "/assessment", title: "Skill Assessment", shortLabel: "Assess", Icon: CircleCheck },

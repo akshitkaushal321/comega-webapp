@@ -106,10 +106,11 @@ export function postRerankHybridChunks(
   chunks: SimilaritySearchResult[],
   query: string,
   limit: number,
-  options: { entities?: string[]; now?: Date; similarityThreshold?: number } = {}
+  options: { entities?: string[]; preferredDocuments?: string[]; now?: Date; similarityThreshold?: number } = {}
 ): SimilaritySearchResult[] {
   const acronyms = query.match(/\b[A-Z]{2,}[A-Z0-9-]*\b/g) ?? [];
   const entities = options.entities ?? [];
+  const preferredDocs = (options.preferredDocuments ?? []).map((d) => d.toLowerCase());
   const currentYear = (options.now ?? new Date()).getUTCFullYear();
   const seenContent = new Set<string>();
   const maxRrf = chunks.reduce((max, chunk) => Math.max(max, chunk.rrfScore ?? 0), 0);
@@ -137,6 +138,11 @@ export function postRerankHybridChunks(
         /\b(official|syllabus|lecture|specification|chapter|module)\b/i.test(chunk.documentTitle)
           ? 0.1
           : 0;
+      const preferredDocBonus =
+        preferredDocs.length > 0 &&
+        preferredDocs.some((doc) => chunk.documentTitle.toLowerCase().includes(doc))
+          ? 0.08
+          : 0;
 
       // Mild recency decay only if the chunk explicitly anchors an old year without recent years
       const years = (chunk.content.match(/\b(19\d{2}|20\d{2})\b/g) ?? []).map(Number);
@@ -150,6 +156,7 @@ export function postRerankHybridChunks(
         acronymBonus +
         entityBonus +
         authorityBonus +
+        preferredDocBonus +
         recencyDecay;
 
       return {
@@ -162,7 +169,7 @@ export function postRerankHybridChunks(
     .sort((a, b) => b.finalScore - a.finalScore);
 
   const threshold = options.similarityThreshold ?? DEFAULT_SIMILARITY_THRESHOLD;
-  const deduped: SimilaritySearchResult[] = [];
+  const accepted: SimilaritySearchResult[] = [];
   for (const entry of scored) {
     const fingerprint = entry.chunk.content.toLowerCase().replace(/\s+/g, " ").slice(0, 140);
     if (seenContent.has(fingerprint)) continue;
@@ -175,13 +182,34 @@ export function postRerankHybridChunks(
       entry.chunk.similarity >= threshold ||
       entry.overlap >= FALLBACK_MIN_OVERLAP ||
       (entry.normalizedRelevance >= 0.99 && entry.overlap > 0);
-    if (!relevant && deduped.length > 0) continue;
+    if (!relevant && accepted.length > 0) continue;
     if (!relevant && entry.overlap === 0 && entry.chunk.similarity < threshold) continue;
-    deduped.push(entry.chunk);
-    if (deduped.length >= limit) break;
+    accepted.push(entry.chunk);
   }
 
-  return deduped;
+  // Cross-document diversity: when multiple documents have relevant matches,
+  // reserve 1 slot per distinct document first so a single long PDF does not
+  // crowd out relevant evidence from other subject files.
+  if (accepted.length <= 1 || limit <= 1) return accepted.slice(0, limit);
+  const diverse: SimilaritySearchResult[] = [];
+  const chosenIds = new Set<string>();
+  const seenDocs = new Set<string>();
+  for (const chunk of accepted) {
+    if (diverse.length >= limit) break;
+    if (!seenDocs.has(chunk.documentId)) {
+      seenDocs.add(chunk.documentId);
+      diverse.push(chunk);
+      chosenIds.add(chunk.chunkId);
+    }
+  }
+  for (const chunk of accepted) {
+    if (diverse.length >= limit) break;
+    if (!chosenIds.has(chunk.chunkId)) {
+      diverse.push(chunk);
+      chosenIds.add(chunk.chunkId);
+    }
+  }
+  return diverse;
 }
 
 /**
@@ -333,6 +361,7 @@ export async function retrieveRelevantChunks(
 
   const reranked = postRerankHybridChunks(matchedChunks, query, limit, {
     similarityThreshold: params.similarityThreshold ?? DEFAULT_SIMILARITY_THRESHOLD,
+    preferredDocuments: params.preferredDocuments,
   });
   const finalChunks = filterWeakEvidence(reranked, query);
 

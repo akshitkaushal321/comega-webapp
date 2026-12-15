@@ -18,8 +18,8 @@ import { getStoredAssessments } from "@/lib/starter-data";
 import { getStoredSubjects } from "@/lib/subject-store";
 import { publishAssessmentEvent } from "@/lib/cpie/assessment-events-client";
 import { isTemporaryDashboardEnabled, TEMPORARY_DASHBOARD_USER_ID } from "@/lib/services/temporary-dashboard";
-import { generateQuizQuestionsForSubject } from "@/lib/assessment/mock-assessment-data";
 import { evaluateExplainItBack } from "@/lib/assessment/assessment-service";
+import { useStudySessionTracker } from "@/lib/use-study-session-tracker";
 import type { QuizQuestion } from "@/types/assessment";
 
 export default function QuizExecutionPage() {
@@ -28,36 +28,24 @@ export default function QuizExecutionPage() {
   const searchParams = useSearchParams();
   const subjectId = searchParams.get("subjectId") || "";
   const { user } = useAuth();
+  // Study-time tracking (starts when the student actually answers).
+  const recordStudyActivity = useStudySessionTracker("skill_assessments", subjectId || null);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [writtenAnswers, setWrittenAnswers] = useState<Record<number, string>>({});
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const [questions] = useState<QuizQuestion[]>(() => {
-    let list = getStoredQuizQuestions(quizId);
-    if (list.length === 0) {
-      const subjects = getStoredSubjects();
-      const matched = subjects.find((s) => s.id === subjectId) || subjects[0];
-      const count = Number(searchParams.get("count")) || 5;
-      const diff = (searchParams.get("difficulty") as "easy" | "medium" | "hard") || "medium";
-      list = generateQuizQuestionsForSubject({
-        subjectId: matched?.id || subjectId || "general",
-        subjectTitle: matched?.title || "General Study",
-        difficulty: diff,
-        questionCount: count,
-      });
-      if (typeof window !== "undefined" && list.length > 0) {
-        try {
-          localStorage.setItem(`comega_quiz_questions_${quizId}`, JSON.stringify(list));
-        } catch {}
-      }
-    }
-    return list;
-  });
+  // Questions are only ever the source-based set stored at creation time.
+  // If none are found (e.g. storage cleared), show the unavailable state
+  // below instead of inventing generic questions.
+  const [questions] = useState<QuizQuestion[]>(() => getStoredQuizQuestions(quizId));
 
   const question = questions[currentIdx];
   const total = questions.length;
-  const isLongForm = question?.questionType === "long_form";
+  const isLongForm =
+    question?.questionType === "long_form" ||
+    question?.questionType === "short_answer" ||
+    question?.questionType === "explain_it_back";
   const isSelected = isLongForm
     ? (writtenAnswers[currentIdx] ?? "").trim().length >= 15
     : selectedAnswers[currentIdx] !== undefined;
@@ -72,11 +60,12 @@ export default function QuizExecutionPage() {
 
   const handleSelectOption = (idx: number) => {
     if (isSubmitted) return;
+    recordStudyActivity();
     setSelectedAnswers((prev) => ({ ...prev, [currentIdx]: idx }));
   };
 
   const getQuestionScore = (q: QuizQuestion, index: number) => {
-    if (q.questionType === "long_form") {
+    if (q.questionType === "long_form" || q.questionType === "short_answer" || q.questionType === "explain_it_back") {
       return evaluateExplainItBack({
         questionId: q.id,
         concept: q.topic,
@@ -98,6 +87,7 @@ export default function QuizExecutionPage() {
     if (currentIdx < total - 1) {
       setCurrentIdx((prev) => prev + 1);
     } else {
+      recordStudyActivity();
       setIsSubmitted(true);
       const finalScore = calculateScore();
       const weakTopics = [...new Set(questions.filter((q, index) => getQuestionScore(q, index) < 60).map((q) => q.topic))];
@@ -214,7 +204,7 @@ export default function QuizExecutionPage() {
               <textarea
                 rows={7}
                 value={writtenAnswers[currentIdx] ?? ""}
-                onChange={(e) => setWrittenAnswers((prev) => ({ ...prev, [currentIdx]: e.target.value }))}
+                onChange={(e) => { recordStudyActivity(); setWrittenAnswers((prev) => ({ ...prev, [currentIdx]: e.target.value })); }}
                 placeholder="Explain the concept in your own words. Cover the definition, the mechanism, and why it matters..."
                 className="w-full p-3.5 sm:p-4 rounded-[10px] bg-[var(--card-surface)] border border-white/[0.08] text-[13px] sm:text-[14px] text-[#E5E5E5] placeholder:text-[#71717A] focus:outline-none focus:border-white/25 leading-relaxed resize-y"
               />
@@ -302,7 +292,7 @@ export default function QuizExecutionPage() {
               Review Your Answers
             </h3>
             {questions.map((q, idx) => {
-              const longForm = q.questionType === "long_form";
+              const longForm = q.questionType === "long_form" || q.questionType === "short_answer" || q.questionType === "explain_it_back";
               const questionScore = getQuestionScore(q, idx);
               const isCorrect = questionScore >= 60;
               return (
@@ -349,6 +339,9 @@ export default function QuizExecutionPage() {
                       </div>
                     )}
                     <div className="leading-relaxed font-normal">{q.rationale}</div>
+                    {q.evidence && (
+                      <div className="italic text-[#8FBEFF]">From your material: “{q.evidence}”</div>
+                    )}
                     {q.sourcePageLocator && (
                       <div className="text-[12px] text-[#579BFF] pt-0.5 flex items-center gap-1.5 font-normal">
                         <FileText className="w-3 h-3 text-[#579BFF]" /> From your notes: {q.sourcePageLocator}

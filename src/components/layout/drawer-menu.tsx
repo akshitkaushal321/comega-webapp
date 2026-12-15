@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bot,
   Sparkles,
   Plus,
   type LucideIcon,
@@ -17,7 +18,7 @@ import {
   PikaSettings,
   PikaSquarePen,
 } from "@/components/ui/pika-icons";
-import { ComegaIcon, ComegaLogo, SidebarToggleIcon } from "@/components/ui/comega-icons";
+import { ComegaLogo, SidebarToggleIcon } from "@/components/ui/comega-icons";
 import { getStoredSubjects } from "@/lib/subject-store";
 import { Subject } from "@/types";
 import { ChatHistorySidebar } from "@/components/tutor/chat-history-sidebar";
@@ -73,11 +74,15 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
     (typeof googleIdentity?.identity_data?.avatar_url === "string" && googleIdentity.identity_data.avatar_url) ||
     undefined;
   const avatarInitial = displayName.charAt(0).toUpperCase();
-  const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
+  // Start empty so the server render and the first client render match; the
+  // stored subjects are read in an effect immediately after hydration.
+  const [subjects, setSubjects] = useState<Subject[]>([]);
 
   // Listen for storage changes across sessions
   useEffect(() => {
     const handleUpdate = () => setSubjects(getStoredSubjects());
+    // Hydration-safe first read: runs after mount, never during render.
+    handleUpdate();
     window.addEventListener("comega_subjects_updated", handleUpdate);
     window.addEventListener("comega_data_initialized", handleUpdate);
     return () => {
@@ -170,7 +175,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
           <div className="mt-2 space-y-0.5">
 
             {[
-              { label: "AI Tutor", href: "/tutor", icon: ComegaIcon },
+              { label: "AI Chat", href: "/tutor", icon: Bot },
               { label: "Study Library", href: "/library", icon: PikaBookMarked },
               { label: "Dashboard", href: "/dashboard", icon: PikaLayoutGrid },
               { label: "Skill Assessment", href: "/assessment", icon: PikaBadgeCheck },
@@ -192,11 +197,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                       : "font-normal text-[#e5e5e5] hover:bg-white/[0.04] hover:text-white"
                   }`}
                 >
-                  {item.href === "/tutor" ? (
-                    <ComegaIcon className="h-[18px] w-[18px] shrink-0" />
-                  ) : (
-                    <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-white" : "text-[#a1a1aa]"}`} strokeWidth={1.5} />
-                  )}
+                  <Icon className={`h-[18px] w-[18px] shrink-0 ${isActive ? "text-white" : "text-[#a1a1aa]"}`} strokeWidth={1.5} />
                   <span>{item.label}</span>
                 </Link>
               );
@@ -204,7 +205,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
           </div>
 
           {/* Subjects Space */}
-          <div className="mt-6 space-y-1.5">
+          <div className="mt-3 space-y-1.5">
             <span className="text-[12px] font-normal text-[#8e8e96] px-3 block">
               Your Subjects
             </span>
@@ -213,7 +214,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                 <Link
                   href="/library"
                   onClick={onClose}
-                  className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[13px] text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
+                  className="flex items-center gap-3 rounded-[10px] px-3 py-1.5 text-[13px] text-[#c9c9ce] transition-colors hover:bg-white/[0.04] hover:text-white"
                 >
                   <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-white/[0.06]">
                     <Plus className="h-3 w-3" />
@@ -226,7 +227,7 @@ export function DrawerMenu({ isOpen, onClose, onOpenWelcome }: DrawerMenuProps) 
                     key={sub.id}
                     href={`/library/${sub.id}`}
                     onClick={onClose}
-                    className="group relative flex items-center gap-3 px-3 py-2 rounded-[10px] text-[13px] font-normal text-[#d4d4d8] hover:bg-white/[0.04] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
+                    className="group relative flex items-center gap-3 px-3 py-1.5 rounded-[10px] text-[13px] font-normal text-[#d4d4d8] hover:bg-white/[0.04] hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-white/20"
                   >
                     <PikaBookMarked className="relative z-10 h-[15px] w-[15px] shrink-0" strokeWidth={1.5} />
                     <span className="relative z-10 truncate">{sub.title}</span>

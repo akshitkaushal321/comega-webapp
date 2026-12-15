@@ -21,7 +21,15 @@ export function formatFileSize(bytes: number): string {
 }
 
 const writeLocal = (key: string, value: unknown) => {
-  if (typeof window !== "undefined") localStorage.setItem(key, JSON.stringify(value));
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      // Quota/full storage must never break sync flows — server copy (when
+      // signed in) remains authoritative and re-syncs on next login.
+      console.warn("Could not cache library data locally:", error);
+    }
+  }
 };
 
 /* ─── Remote persistence (signed-in only; guests stay on localStorage) ──── */

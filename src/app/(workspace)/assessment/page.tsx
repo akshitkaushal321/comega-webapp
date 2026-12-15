@@ -7,13 +7,15 @@ import { ArrowRight, Bookmark, Plus } from "lucide-react";
 import { Subject, Assessment, AssessmentAttempt } from "@/types";
 import type { QuizQuestion } from "@/types/assessment";
 import { getStoredSubjects, getStoredDocuments } from "@/lib/subject-store";
-import { buildSubjectContext } from "@/lib/library/subject-context";
+import { buildSubjectContext, isDocumentReadable } from "@/lib/library/subject-context";
 import {
   getStoredAssessments,
   getStoredOutputs,
   getStoredQuizAttempts,
   getStoredQuizQuestions,
+  mergeRemoteQuizAttempts,
 } from "@/lib/starter-data";
+import { fetchRemoteQuizAttempts } from "@/lib/persistence/study-data";
 import { computeLearningInsights } from "@/lib/cpie/learning-insights";
 import { resolveSubjectColor } from "@/lib/ui/subject-color";
 import type { StudyDocument } from "@/types/subject";
@@ -37,6 +39,9 @@ export default function AssessmentLandingPage() {
 
   const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [selectedDifficulty, setSelectedDifficulty] = useState<"easy" | "medium" | "hard">("medium");
+  const [adaptiveOn, setAdaptiveOn] = useState(true);
+  const [selectedTopic, setSelectedTopic] = useState("");
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const [questionCount, setQuestionCount] = useState<5 | 10 | 15>(5);
   const [isGenerating, setIsGenerating] = useState(false);
   const [filter, setFilter] = useState<QuizFilter>("all");
@@ -44,29 +49,77 @@ export default function AssessmentLandingPage() {
 
   const activeSubject = subjects.find((s) => s.id === selectedSubjectId) || subjects[0] || null;
 
-  const handleStartQuiz = async () => {
-    if (!activeSubject || isGenerating) return;
-    setIsGenerating(true);
-    let generatedQuestions: QuizQuestion[] | undefined;
+  // Chapters/topics the student can target: syllabus structure first, then
+  // CPIE-detected weak topics for this subject.
+  const topicOptions = useMemo(() => {
+    if (!activeSubject) return [] as string[];
+    const fromSyllabus = (activeSubject.syllabus?.units ?? []).flatMap((unit) =>
+      (unit.topics ?? []).map((topic) => topic.title)
+    );
+    const weak = computeLearningInsights({
+      attempts,
+      questionsMap: (assessmentId) => getStoredQuizQuestions(assessmentId),
+      subjects: subjects.map((subject) => ({ id: subject.id, title: subject.title })),
+    }).weaknesses
+      .filter((weakness) => weakness.subjectId === activeSubject.id)
+      .map((weakness) => weakness.topic);
+    return [...new Set([...fromSyllabus, ...weak].map((topic) => topic.trim()).filter(Boolean))];
+  }, [activeSubject, attempts, subjects]);
 
+  // Adaptive difficulty from REAL recent performance on this subject.
+  const recentAccuracy = useMemo(() => {
+    if (!activeSubject) return undefined;
+    const subjectAttempts = attempts
+      .filter((attempt) => attempt.subjectId === activeSubject.id)
+      .sort((a, b) => b.completedAt.localeCompare(a.completedAt))
+      .slice(0, 5);
+    const pool = subjectAttempts.length ? subjectAttempts : attempts.slice(0, 5);
+    if (!pool.length) return undefined;
+    return Math.round(pool.reduce((sum, attempt) => sum + attempt.score, 0) / pool.length);
+  }, [activeSubject, attempts]);
+  const adaptiveDifficulty: "easy" | "medium" | "hard" =
+    recentAccuracy === undefined ? "medium" : recentAccuracy >= 80 ? "hard" : recentAccuracy >= 55 ? "medium" : "easy";
+  const effectiveDifficulty = adaptiveOn ? adaptiveDifficulty : selectedDifficulty;
+
+  const handleStartQuiz = async (overrides?: { subjectId?: string; topic?: string }) => {
+    const subject = overrides?.subjectId
+      ? subjects.find((item) => item.id === overrides.subjectId) || activeSubject
+      : activeSubject;
+    if (!subject || isGenerating) return;
+    setGenerationError(null);
+    setIsGenerating(true);
+
+    const documents = getStoredDocuments(subject.id);
+    const tutorNotes: StudyDocument[] = getStoredOutputs(subject.id)
+      .filter((note) => note.content?.trim())
+      .map((note) => ({
+        id: note.id,
+        subjectId: note.subjectId,
+        storageKey: `tutor-note-${note.id}`,
+        filename: `AI Tutor note: ${note.title}`,
+        mimeType: "text/plain",
+        fileSize: note.content.length,
+        status: "ready" as const,
+        createdAt: note.createdAt,
+        content: note.content,
+      }));
+    const allSourceDocs = [...documents, ...tutorNotes];
+
+    // Source gate: never fabricate questions. Without readable material for
+    // this subject there is nothing honest to generate from.
+    if (!allSourceDocs.some((doc) => isDocumentReadable(doc))) {
+      setIsGenerating(false);
+      setGenerationError(
+        `No study material is available for “${subject.title}” yet. Upload notes, a PDF or a DOCX to this subject first — questions are generated only from your own material.`
+      );
+      return;
+    }
+
+    let generatedQuestions: QuizQuestion[] | undefined;
     try {
-      const documents = getStoredDocuments(activeSubject.id);
-      const tutorNotes: StudyDocument[] = getStoredOutputs(activeSubject.id)
-        .filter((note) => note.content?.trim())
-        .map((note) => ({
-          id: note.id,
-          subjectId: note.subjectId,
-          storageKey: `tutor-note-${note.id}`,
-          filename: `AI Tutor note: ${note.title}`,
-          mimeType: "text/plain",
-          fileSize: note.content.length,
-          status: "ready" as const,
-          createdAt: note.createdAt,
-          content: note.content,
-        }));
       const subjectContext = buildSubjectContext(
-        { id: activeSubject.id, title: activeSubject.title },
-        [...documents, ...tutorNotes]
+        { id: subject.id, title: subject.title },
+        allSourceDocs
       ).payload;
 
       // CPIE insights: feed weak topics from real assessment results back into
@@ -74,44 +127,60 @@ export default function AssessmentLandingPage() {
       const insights = computeLearningInsights({
         attempts: getStoredQuizAttempts(),
         questionsMap: (assessmentId) => getStoredQuizQuestions(assessmentId),
-        subjects: subjects.map((subject) => ({ id: subject.id, title: subject.title })),
+        subjects: subjects.map((item) => ({ id: item.id, title: item.title })),
       });
-      const targetTopics = insights.weaknesses
-        .filter((weakness) => weakness.subjectId === activeSubject.id)
+      const weakTopics = insights.weaknesses
+        .filter((weakness) => weakness.subjectId === subject.id)
         .slice(0, 5)
         .map((weakness) => weakness.topic);
+      const chosenTopic = (overrides?.topic ?? selectedTopic).trim();
+      const targetTopics = [...new Set([chosenTopic, ...weakTopics].filter(Boolean))].slice(0, 5);
+
+      // Anti-repeat: never re-ask prompts already used for this subject.
+      const excludePrompts = getStoredAssessments()
+        .filter((quiz) => quiz.subjectId === subject.id)
+        .slice(-6)
+        .flatMap((quiz) => getStoredQuizQuestions(quiz.id).map((q) => q.prompt))
+        .slice(-30);
+
       const response = await fetch("/api/assessment/generate", {
         method: "POST",
         headers: await getApiAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          subjectId: activeSubject.id,
-          subjectTitle: activeSubject.title,
-          difficulty: selectedDifficulty,
+          subjectId: subject.id,
+          subjectTitle: subject.title,
+          difficulty: effectiveDifficulty,
           questionCount,
           subjectContext,
           targetTopics,
+          excludePrompts,
+          adaptive: adaptiveOn,
+          recentAccuracy,
           responseLanguage: getEffectiveResponseLanguage(),
         }),
       });
-      if (response.ok) {
-        const data = (await response.json()) as { questions?: QuizQuestion[] };
-        if (data.questions?.length) generatedQuestions = data.questions;
+      const data = (await response.json().catch(() => null)) as { questions?: QuizQuestion[]; error?: string } | null;
+      if (response.ok && data?.questions?.length) {
+        generatedQuestions = data.questions;
+      } else {
+        setGenerationError(
+          data?.error || "Question generation failed. Check your connection and try again — questions are never invented when your material can't be read."
+        );
+        return;
       }
     } catch (error) {
-      console.warn("AI question generation failed, using local question bank:", error);
+      console.warn("AI question generation failed:", error);
+      setGenerationError("Couldn't reach the question generator. Check your connection and try again.");
+      return;
     } finally {
       setIsGenerating(false);
     }
 
-    // The built-in bank is a real fallback, but it is not subject-specific AI
-    // output. Flag it in the URL so the quiz page can say so instead of
-    // presenting generic questions as if they were generated from the notes.
-    const usedFallback = !generatedQuestions?.length;
     const { assessment } = createAssessmentQuiz({
-      subjectId: activeSubject.id,
-      subjectTitle: activeSubject.title,
-      difficulty: selectedDifficulty,
-      questionCount,
+      subjectId: subject.id,
+      subjectTitle: subject.title,
+      difficulty: effectiveDifficulty,
+      questionCount: generatedQuestions.length,
       questions: generatedQuestions,
     });
 
@@ -120,21 +189,21 @@ export default function AssessmentLandingPage() {
       void publishAssessmentEvent({
         userId: eventUserId,
         type: "assessment_created",
-        subjectId: activeSubject.id,
+        subjectId: subject.id,
         assessmentId: assessment.id,
-        idempotencyKey: `assessment-created:${eventUserId}:${activeSubject.id}:${assessment.id}`,
+        idempotencyKey: `assessment-created:${eventUserId}:${subject.id}:${assessment.id}`,
         metadata: {
-          subjectTitle: activeSubject.title,
-          syllabusCode: activeSubject.code ?? "",
-          difficulty: selectedDifficulty,
-          questionCount,
-          source: "current-starter-assessment",
+          subjectTitle: subject.title,
+          syllabusCode: subject.code ?? "",
+          difficulty: effectiveDifficulty,
+          questionCount: generatedQuestions.length,
+          source: "subject-materials",
         },
       });
     }
 
     router.push(
-      `/assessment/${assessment.id}?subjectId=${encodeURIComponent(activeSubject.id)}&difficulty=${selectedDifficulty}&count=${questionCount}${usedFallback ? "&source=bank" : ""}`
+      `/assessment/${assessment.id}?subjectId=${encodeURIComponent(subject.id)}&difficulty=${effectiveDifficulty}&count=${generatedQuestions.length}`
     );
   };
 
@@ -157,6 +226,28 @@ export default function AssessmentLandingPage() {
       window.removeEventListener("comega_data_initialized", handleUpdate);
     };
   }, []);
+
+  // Deep link from Planner/Library/Dashboard/Tutor: /assessment?subjectId=<id>
+  // preselects that subject's quiz setup; &topic=<topic> (e.g. "Quiz me" from
+  // a tutor answer) preselects that chapter/topic.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const subjectId = params.get("subjectId");
+    if (subjectId) setSelectedSubjectId(subjectId);
+    const topic = params.get("topic")?.trim();
+    if (topic) setSelectedTopic(topic);
+    // Mount-only deep-link read.
+  }, []);
+
+  // Cross-device sync: merge quiz attempts completed on other devices.
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    void fetchRemoteQuizAttempts().then((remoteAttempts) => {
+      if (!cancelled && remoteAttempts.length > 0) mergeRemoteQuizAttempts(remoteAttempts);
+    });
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   const questionsByAssessment = useMemo(
     () => new Map(assessments.map((quiz) => [quiz.id, getStoredQuizQuestions(quiz.id)])),
@@ -353,20 +444,61 @@ export default function AssessmentLandingPage() {
                   </div>
                 </div>
 
-                <div className="assess-summary">
-                  {activeSubject ? activeSubject.title : "Pick a subject"} · {questionCount} questions · {selectedDifficulty.charAt(0).toUpperCase() + selectedDifficulty.slice(1)} · about {estimatedMinutes} min
+                <div className="assess-two">
+                  <div>
+                    <span className="text-[12px] font-medium text-[#A1A1AA]">Chapter / topic</span>
+                    <select
+                      value={selectedTopic}
+                      onChange={(e) => setSelectedTopic(e.target.value)}
+                      className="mt-1.5 w-full rounded-[10px] border border-white/[0.1] bg-[var(--card-surface)] px-3 py-2 text-[13px] text-white focus:outline-none focus:border-[#579BFF]"
+                      aria-label="Chapter or topic"
+                    >
+                      <option value="">All topics in this subject</option>
+                      {topicOptions.map((topic) => (
+                        <option key={topic} value={topic}>{topic}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <span className="text-[12px] font-medium text-[#A1A1AA]">Adaptive difficulty</span>
+                    <button
+                      type="button"
+                      aria-pressed={adaptiveOn}
+                      onClick={() => setAdaptiveOn((prev) => !prev)}
+                      className={`mt-1.5 w-full rounded-[10px] border px-3 py-2 text-left text-[13px] transition-colors ${adaptiveOn ? "border-[#579BFF]/40 bg-[#579BFF]/10 text-white" : "border-white/[0.1] bg-[var(--card-surface)] text-[#A1A1AA] hover:text-white"}`}
+                    >
+                      {adaptiveOn
+                        ? `On — using ${adaptiveDifficulty}${recentAccuracy !== undefined ? ` (recent ${recentAccuracy}%)` : ""}`
+                        : "Off — use chosen difficulty"}
+                    </button>
+                  </div>
                 </div>
+
+                <div className="assess-summary">
+                  {activeSubject ? activeSubject.title : "Pick a subject"} · {questionCount} questions · {effectiveDifficulty.charAt(0).toUpperCase() + effectiveDifficulty.slice(1)}{adaptiveOn ? " (adaptive)" : ""} · about {estimatedMinutes} min
+                </div>
+
+                {generationError && (
+                  <div role="alert" className="space-y-2 rounded-[12px] border border-rose-400/25 bg-rose-500/10 px-3.5 py-3">
+                    <p className="text-[13px] leading-relaxed text-rose-200">{generationError}</p>
+                    {activeSubject && (
+                      <Link href={`/library/${encodeURIComponent(activeSubject.id)}`} className="inline-flex text-[13px] font-medium text-[#8FBEFF] hover:underline">
+                        Add study material for {activeSubject.title} →
+                      </Link>
+                    )}
+                  </div>
+                )}
 
                 <button
                   type="button"
-                  onClick={handleStartQuiz}
+                  onClick={() => void handleStartQuiz()}
                   disabled={!activeSubject || isGenerating}
                   className="assess-cta cm-glow"
                 >
                   {isGenerating ? "Generating questions from your notes..." : "Start quiz"}
                 </button>
                 <p className="assess-hint">
-                  Questions come from your notes. You get an explanation for every answer after you submit.
+                  Questions are generated only from your uploaded material, with a source page for every answer.
                 </p>
               </div>
 
@@ -493,10 +625,15 @@ export default function AssessmentLandingPage() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => setSelectedSubjectId(recommendation.subjectId)}
+                      onClick={() => {
+                        setSelectedSubjectId(recommendation.subjectId);
+                        setSelectedTopic(recommendation.topic);
+                        void handleStartQuiz({ subjectId: recommendation.subjectId, topic: recommendation.topic });
+                      }}
                       className="assess-ghost"
+                      disabled={isGenerating}
                     >
-                      Practice this →
+                      Retest this topic →
                     </button>
                   </>
                 ) : (

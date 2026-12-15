@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bot,
   Plus,
   Trash2,
   AlertTriangle,
@@ -43,7 +44,7 @@ interface DesktopSidebarProps {
 }
 
 const NAV_ITEMS = [
-  { label: "AI Tutor", href: "/tutor", icon: ComegaIcon },
+  { label: "AI Chat", href: "/tutor", icon: Bot },
   { label: "Study Library", href: "/library", icon: PikaBookMarked },
   { label: "Dashboard", href: "/dashboard", icon: PikaLayoutGrid },
   { label: "Skill Assessment", href: "/assessment", icon: PikaBadgeCheck },
@@ -56,7 +57,9 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
   const router = useRouter();
   const { startNewChat } = useTutorChat();
   const { user } = useAuth();
-  const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
+  // Start empty so the server render and the first client render match; the
+  // stored subjects are read in an effect immediately after hydration.
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [recentChatsOpen, setRecentChatsOpen] = useState(true);
   const [recentChats, setRecentChats] = useState<Conversation[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
@@ -105,6 +108,8 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
 
   useEffect(() => {
     const refresh = () => setSubjects(getStoredSubjects());
+    // Hydration-safe first read: runs after mount, never during render.
+    refresh();
     window.addEventListener("comega_subjects_updated", refresh);
     window.addEventListener("comega_data_initialized", refresh);
     return () => {
@@ -269,11 +274,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                       : "font-normal text-[#e5e5e5] hover:bg-white/[0.04] hover:text-white"
                   }`}
                 >
-                  {item.href === "/tutor" ? (
-                    <ComegaIcon className={isCollapsed ? "h-[16px] w-[16px]" : "h-[18px] w-[18px]"} />
-                  ) : (
-                    <Icon className={`${isCollapsed ? "h-[16px] w-[16px]" : "h-[18px] w-[18px]"} shrink-0 ${isActive ? "text-white" : "text-[#a1a1aa]"}`} strokeWidth={1.5} />
-                  )}
+                  <Icon className={`${isCollapsed ? "h-[16px] w-[16px]" : "h-[18px] w-[18px]"} shrink-0 ${isActive ? "text-white" : "text-[#a1a1aa]"}`} strokeWidth={1.5} />
                   <span className={isCollapsed ? "sr-only" : "truncate"}>{item.label}</span>
                 </Link>
               );
@@ -282,8 +283,8 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
         </div>
 
         {!isCollapsed && (
-          <div className="px-3 mt-6">
-            <p className="mb-1.5 px-3 text-[12px] font-normal text-[#8e8e96]">
+          <div className="px-3 mt-3">
+            <p className="mb-1 px-3 text-[12px] font-normal text-[#8e8e96]">
               Your Subjects
             </p>
             <div className="space-y-0.5">
@@ -302,7 +303,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
                   <Link
                     key={subject.id}
                     href={`/library/${subject.id}`}
-                    className="flex items-center gap-3 rounded-[10px] px-3 py-2 text-[13px] text-[#d4d4d8] transition-colors hover:bg-white/[0.04] hover:text-white"
+                    className="flex items-center gap-3 rounded-[10px] px-3 py-1.5 text-[13px] text-[#d4d4d8] transition-colors hover:bg-white/[0.04] hover:text-white"
                   >
                     <PikaBookMarked
                       className="h-[15px] w-[15px] shrink-0"
@@ -315,7 +316,7 @@ export function DesktopSidebar({ isCollapsed = false, onToggleCollapse }: Deskto
               )}
             </div>
 
-            <div className="mt-6">
+            <div className="mt-3">
               <div className="flex items-center justify-between gap-2 mb-1 px-3">
                 <button
                   type="button"

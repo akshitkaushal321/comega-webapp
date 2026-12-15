@@ -27,16 +27,22 @@ import { Subject } from "@/types";
 import { getTemporaryDashboardSummary, isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
 import { getEffectiveResponseLanguage } from "@/lib/settings";
 import { getApiAuthHeaders } from "@/lib/api-auth-client";
+import { toast } from "sonner";
+import { useAuth } from "@/components/auth/auth-provider";
+import { fetchRemoteFlashcardDecks } from "@/lib/persistence/study-data";
 
 export default function FlashcardsHubPage() {
   const router = useRouter();
-  const [decks, setDecks] = useState<FlashcardDeck[]>(() => getStoredFlashcardDecks());
-  const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
+  const { user } = useAuth();
+  // Start empty so the server render and the first client render match; stored
+  // decks/subjects are read immediately after hydration.
+  const [decks, setDecks] = useState<FlashcardDeck[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [weakTopics, setWeakTopics] = useState<string[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   // New deck creation state
-  const [selectedSubjectId, setSelectedSubjectId] = useState(() => subjects[0]?.id || "");
+  const [selectedSubjectId, setSelectedSubjectId] = useState("");
   const [deckTopic, setDeckTopic] = useState("");
   const [cardCount, setCardCount] = useState<5 | 10 | 15>(5);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -44,9 +50,14 @@ export default function FlashcardsHubPage() {
 
   useEffect(() => {
     const handleUpdate = () => {
-      setDecks(getStoredFlashcardDecks());
-      setSubjects(getStoredSubjects());
+      const nextDecks = getStoredFlashcardDecks();
+      const nextSubjects = getStoredSubjects();
+      setDecks(nextDecks);
+      setSubjects(nextSubjects);
+      setSelectedSubjectId((current) => current || nextSubjects[0]?.id || "");
     };
+    // Hydration-safe first read: runs after mount, never during render.
+    handleUpdate();
     window.addEventListener("comega_flashcards_updated", handleUpdate);
     window.addEventListener("comega_subjects_updated", handleUpdate);
     return () => {
@@ -54,6 +65,41 @@ export default function FlashcardsHubPage() {
       window.removeEventListener("comega_subjects_updated", handleUpdate);
     };
   }, []);
+
+  // Deep links: /flashcards?subjectId=<id> preselects the subject, and
+  // /flashcards?topic=<topic> (from quiz results) opens the generator with
+  // that weak topic prefilled.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const subjectId = params.get("subjectId");
+    if (subjectId) setSelectedSubjectId(subjectId);
+    const topic = params.get("topic")?.trim();
+    if (topic) {
+      setDeckTopic(topic);
+      setIsModalOpen(true);
+    }
+    // Mount-only deep-link read.
+  }, []);
+
+  // Cross-device sync: merge decks created on other devices (missing ids
+  // only — local decks keep their locally stored ratings/mastery).
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    void fetchRemoteFlashcardDecks().then((remoteDecks) => {
+      if (cancelled || remoteDecks.length === 0) return;
+      const localIds = new Set(getStoredFlashcardDecks().map((deck) => deck.id));
+      const subjectsById = new Map(getStoredSubjects().map((subject) => [subject.id, subject.title]));
+      for (const deck of remoteDecks) {
+        if (localIds.has(deck.id)) continue;
+        saveFlashcardDeck({
+          ...deck,
+          subjectTitle: deck.subjectTitle || subjectsById.get(deck.subjectId) || "General Study",
+        });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   // Fetch CPIE weak topics
   useEffect(() => {
@@ -69,7 +115,17 @@ export default function FlashcardsHubPage() {
   const handleDelete = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
+    const snapshot = decks.find((deck) => deck.id === id);
     deleteFlashcardDeck(id);
+    if (snapshot) {
+      toast.success(`“${snapshot.title}” deleted`, {
+        duration: 5000,
+        action: {
+          label: "Undo",
+          onClick: () => saveFlashcardDeck(snapshot),
+        },
+      });
+    }
   };
 
   const handleCreateDeck = async (e: React.FormEvent) => {
@@ -286,62 +342,58 @@ export default function FlashcardsHubPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 ui-content-grid">
+            <div className="ui-card divide-y divide-white/[0.06] overflow-hidden rounded-[var(--radius-card-outer)] border border-white/[0.08] bg-[var(--card-bg)] shadow-sm backdrop-blur-md">
               {decks.map((deck) => {
                 const mastery = deck.masteryScore ?? 0;
                 return (
                   <Link
                     key={deck.id}
                     href={`/flashcards/${deck.id}`}
-                    className="p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.18] transition-all duration-200 flex flex-col justify-between space-y-4 group shadow-sm hover:shadow-md cm-card cm-spot ui-card"
+                    className="group flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-white/[0.02] sm:gap-4 sm:px-5"
                   >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="px-2 py-0.5 rounded-[6px] bg-[var(--card-surface)] border border-white/[0.08] text-[11px] font-medium text-[#A1A1AA]">
-                          {deck.subjectTitle}
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-[#579BFF]/20 bg-[#579BFF]/10">
+                      <Play className="h-4 w-4 fill-[#579BFF] text-[#579BFF]" />
+                    </span>
+
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        <span className="truncate text-[14px] font-medium text-[#E5E5E5] transition-colors group-hover:text-white">
+                          {deck.title}
                         </span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[#71717A] tabular-nums font-medium">
-                            {deck.cardCount} cards
+                        {deck.subjectTitle && (
+                          <span className="hidden shrink-0 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[#A1A1AA] md:inline-flex">
+                            {deck.subjectTitle}
                           </span>
-                          <button
-                            onClick={(e) => handleDelete(deck.id, e)}
-                            className="p-1 rounded text-[#71717A] hover:text-[#E05252] transition-colors"
-                            title="Delete deck"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <h3 className="text-[16px] font-semibold text-[#E5E5E5] group-hover:text-white transition-colors line-clamp-1">
-                        {deck.title}
-                      </h3>
-                      <p className="text-[13px] text-[#A1A1AA] line-clamp-2 leading-relaxed">
-                        {deck.description}
-                      </p>
-                    </div>
-
-                    <div className="space-y-2.5 pt-2 border-t border-white/[0.06]">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[#A1A1AA]">Mastery</span>
-                        <span className="text-white font-medium tabular-nums">{mastery}%</span>
-                      </div>
-                      <div className="w-full bg-[var(--card-surface)] h-1.5 rounded-full overflow-hidden border border-white/[0.06]">
-                        <div
-                          className="h-full bg-[#55C98A] rounded-full transition-all duration-300 cm-grow"
-                          style={{ width: `${Math.max(4, mastery)}%` }}
-                        />
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1 text-[12px] text-[#579BFF] font-medium">
-                        <span className="flex items-center gap-1 group-hover:underline">
-                          <Play className="w-3.5 h-3.5 fill-[#579BFF]" />
-                          Study Deck
+                        )}
+                      </span>
+                      {deck.description && (
+                        <span className="mt-0.5 block truncate text-[12px] font-normal text-[#71717A]">
+                          {deck.description}
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                      </div>
-                    </div>
+                      )}
+                      <span className="mt-1.5 flex items-center gap-2">
+                        <span className="h-1 w-20 overflow-hidden rounded-full border border-white/[0.06] bg-[var(--card-surface)] sm:w-28">
+                          <span
+                            className="block h-full rounded-full bg-[#55C98A] transition-all duration-300 cm-grow"
+                            style={{ width: `${Math.max(4, mastery)}%` }}
+                          />
+                        </span>
+                        <span className="text-[10px] font-medium tabular-nums text-[#71717A]">{mastery}% mastery</span>
+                      </span>
+                    </span>
+
+                    <span className="hidden shrink-0 text-[12px] font-normal tabular-nums text-[#71717A] sm:block">
+                      {deck.cardCount} cards
+                    </span>
+                    <button
+                      onClick={(e) => handleDelete(deck.id, e)}
+                      className="shrink-0 rounded-[8px] p-1.5 text-[#71717A] transition-colors hover:bg-[#E05252]/10 hover:text-[#E05252]"
+                      title="Delete deck"
+                      aria-label={`Delete ${deck.title}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[#52525B] transition-all group-hover:translate-x-0.5 group-hover:text-[#E5E5E5]" />
                   </Link>
                 );
               })}

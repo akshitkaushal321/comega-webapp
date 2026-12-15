@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ComegaEvent, ComegaEventType, ComegaSection, JsonValue } from "@/types/backend";
+import { isCasualStoredTopic } from "./intent-classifier.ts";
 
 /**
  * Durable CPIE event storage.
@@ -67,6 +68,17 @@ export async function persistComegaEvent(
   supabase: SupabaseClient,
   event: ComegaEvent
 ): Promise<PersistEventResult> {
+  // Backend intent gate (defence in depth — clients already classify):
+  // casual chat must never enter the analytics store. A stored topic that is
+  // itself just a greeting/small talk is dropped even if a client labelled
+  // it as learning; explicit casual intent is always dropped.
+  if (event.type === "topic_studied") {
+    const intent = typeof event.metadata?.intent === "string" ? event.metadata.intent : null;
+    const topic = typeof event.metadata?.topic === "string" ? event.metadata.topic : null;
+    if (intent === "casual" || intent === "greeting" || isCasualStoredTopic(topic)) {
+      return { ok: true };
+    }
+  }
   const { error } = await supabase.from("intelligence_events").upsert(
     {
       id: event.id,

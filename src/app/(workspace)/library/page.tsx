@@ -37,7 +37,6 @@ import { deleteSubjectResources } from "@/lib/library-service";
 import { PageTransition } from "@/components/layout/page-transition";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useAuth } from "@/components/auth/auth-provider";
-import { recordIntelligenceEvent } from "@/lib/intelligence-sharing";
 import { publishLibraryEvent } from "@/lib/cpie/library-events-client";
 import { isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
 
@@ -74,9 +73,11 @@ function getOutputBadge(type: string) {
 
 export default function LibraryPage() {
   const { user } = useAuth();
-  const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
-  const [documents, setDocuments] = useState<StudyDocument[]>(() => getStoredDocuments());
-  const [outputs, setOutputs] = useState<StudyOutput[]>(() => getStoredOutputs());
+  // Start empty so the server render and the first client render match; stored
+  // data is read immediately after hydration.
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [documents, setDocuments] = useState<StudyDocument[]>([]);
+  const [outputs, setOutputs] = useState<StudyOutput[]>([]);
   const [activeTab, setActiveTab] = useState<"all" | "materials" | "outputs">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -110,6 +111,8 @@ export default function LibraryPage() {
     window.addEventListener("comega_documents_updated", handleSync);
     window.addEventListener("comega_outputs_updated", handleSync);
     window.addEventListener("comega_data_initialized", handleSync);
+    // Hydration-safe first read: runs after mount, never during render.
+    handleSync();
     return () => {
       if (frameId !== null) cancelAnimationFrame(frameId);
       window.removeEventListener("comega_subjects_updated", handleSync);
@@ -123,39 +126,20 @@ export default function LibraryPage() {
     (newSubject: Subject, newDocs: StudyDocument[]) => {
       saveNewSubject(newSubject, newDocs);
       if (user?.id || isTemporaryDashboardEnabled) {
-        void recordIntelligenceEvent({
-          userId: user?.id,
-          type: "subject_created",
-          subjectId: newSubject.id,
-          resourceId: newSubject.id,
-          idempotencyKey: `subject:${newSubject.id}`,
-          metadata: {
-            title: newSubject.title,
-            subjectTitle: newSubject.title,
-            code: newSubject.code || null,
-          },
-        });
+        // Single server-routed emission per action (previously the same
+        // upload was emitted twice under two idempotency keys, producing
+        // duplicate dashboard activities).
         void publishLibraryEvent({ userId: user?.id, type: "subject_created", subjectId: newSubject.id, resourceId: newSubject.id, idempotencyKey: `subject:${newSubject.id}`, metadata: { title: newSubject.title, subjectTitle: newSubject.title, code: newSubject.code ?? null } });
         for (const doc of newDocs) {
-          void recordIntelligenceEvent({
-            userId: user?.id,
-            type: "file_uploaded",
-            subjectId: newSubject.id,
-            resourceId: doc.id,
-            idempotencyKey: `file:${doc.id}`,
-            metadata: {
-              filename: doc.filename,
-              subjectTitle: newSubject.title,
-              mimeType: doc.mimeType,
-              fileSize: doc.fileSize,
-            },
-          });
           void publishLibraryEvent({ userId: user?.id, type: "file_uploaded", subjectId: newSubject.id, resourceId: doc.id, idempotencyKey: `library-file:${doc.id}`, metadata: { filename: doc.filename, subjectTitle: newSubject.title, mimeType: doc.mimeType, fileSize: doc.fileSize } });
         }
       }
       setSubjects((prev) => [newSubject, ...prev]);
       if (newDocs.length > 0) {
         setDocuments((prev) => [...newDocs, ...prev]);
+        if (!user?.id && newDocs.some((doc) => doc.mimeType === "application/pdf" || /\.pdf$/i.test(doc.filename))) {
+          toast.info("Kept for this session only — sign in to save files permanently.");
+        }
       }
     },
     [user]
@@ -379,7 +363,7 @@ export default function LibraryPage() {
           value={activeTab}
           onChange={(value) => setActiveTab(value)}
           ariaLabel="Library content filter"
-          className="w-fit"
+          className="w-full max-w-[480px]"
           options={[
             { value: "all", label: "All" },
             { value: "materials", label: `Files (${documents.length})` },
@@ -430,7 +414,7 @@ export default function LibraryPage() {
                 return (
                   <div
                     key={sub.id}
-                    className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group relative flex flex-col justify-between hover:bg-[#282828]/90 shadow-sm cm-card cm-spot ui-card"
+                    className="p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group relative flex flex-col justify-between hover:bg-[var(--card-bg)] shadow-sm cm-card cm-spot ui-card"
                   >
                     <Link
                       href={`/library/${sub.id}`}
@@ -524,7 +508,7 @@ export default function LibraryPage() {
               </div>
 
               {filteredDocs.length === 0 ? (
-                <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-dashed border-white/[0.08] space-y-2 animate-fade-in cm-card ui-card">
+                <div className="app-empty-state bg-[var(--card-surface)] border border-dashed border-white/[0.08] space-y-2 animate-fade-in cm-card ui-card">
                   <FileText className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
                   <p className="text-[14px] font-medium text-[#E5E5E5]">
                     {searchQuery.trim() ? "No files match your search" : "No files yet"}
@@ -536,9 +520,10 @@ export default function LibraryPage() {
                   </p>
                 </div>
               ) : (
-                <div className="rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
+                <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm cm-card ui-card">
                   {filteredDocs.map((doc, idx) => {
-                    const isReady = doc.status === "ready";
+                    const isFailed = doc.status === "failed";
+                    const isReady = doc.status === "ready" && !isFailed;
                     const sub = subjectsById.get(doc.subjectId);
                     const isBeingDeleted = deletingItemId === doc.id;
                     const feedback = actionFeedback[doc.id];
@@ -577,7 +562,14 @@ export default function LibraryPage() {
 
                         <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-end sm:gap-3">
                           <div className="shrink-0">
-                            {isReady ? (
+                            {isFailed ? (
+                              <span
+                                title={doc.error ? `Not readable by the tutor: ${doc.error}` : "Not readable by the tutor"}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-[6px] border border-[#E8C65A]/25 bg-[#E8C65A]/10 px-2 py-0.5 text-[10px] font-medium text-[#E8C65A] sm:text-[11px]"
+                              >
+                                Not indexed
+                              </span>
+                            ) : isReady ? (
                               <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] border border-[#55C98A]/20 bg-[#55C98A]/10 px-2 py-0.5 text-[10px] font-medium text-[#55C98A] animate-badge-entrance sm:text-[11px] cm-pop">
                                 <span className="h-1.5 w-1.5 rounded-full bg-[#55C98A]" /> Ready
                               </span>
@@ -664,7 +656,7 @@ export default function LibraryPage() {
               </div>
 
               {filteredOutputs.length === 0 ? (
-                <div className="app-empty-state bg-[#242424]/72 backdrop-blur-md border border-dashed border-white/[0.08] space-y-2 animate-fade-in cm-card ui-card">
+                <div className="app-empty-state bg-[var(--card-surface)] border border-dashed border-white/[0.08] space-y-2 animate-fade-in cm-card ui-card">
                   <BotMessageSquare className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
                   <p className="text-[14px] font-medium text-[#E5E5E5]">
                     {searchQuery.trim() ? "No notes match your search" : "No saved notes yet"}
@@ -695,7 +687,7 @@ export default function LibraryPage() {
                         key={out.id}
                         onClick={() => setSelectedNote(out)}
                         style={{ animationDelay: `${Math.min(idx * 40, 200)}ms` }}
-                        className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[#242424]/72 backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[#282828]/90 shadow-sm cm-card cm-spot ui-card  ${
+                        className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[var(--card-bg)] shadow-sm cm-card cm-spot ui-card  ${
                           isBeingDeleted ? "animate-row-delete" : "animate-filter-item"
                         }`}
                       >

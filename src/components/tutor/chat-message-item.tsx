@@ -24,6 +24,9 @@ interface ChatMessageItemProps {
   knowledgeCards?: KnowledgeCard[];
   onOpenKnowledgeCard?: (query: string) => void;
   onRegenerate?: () => void;
+  onRegenerateAngle?: (angle: "simpler" | "detailed") => void;
+  quizHref?: string;
+  flashcardsHref?: string;
   onRetry?: () => void;
   onCopyMessage?: (msg: Message) => void;
   onEditMessage?: (msg: Message) => void;
@@ -46,6 +49,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   knowledgeCards,
   onOpenKnowledgeCard,
   onRegenerate,
+  onRegenerateAngle,
+  quizHref,
+  flashcardsHref,
   onRetry,
   onCopyMessage,
   onEditMessage,
@@ -327,6 +333,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
                 isSaved={isSaved}
                 onSaveToLibrary={() => onSaveMessage?.(msg)}
                 onRegenerate={onRegenerate}
+                onRegenerateAngle={onRegenerateAngle}
+                quizHref={quizHref}
+                flashcardsHref={flashcardsHref}
               />
             )}
           </>

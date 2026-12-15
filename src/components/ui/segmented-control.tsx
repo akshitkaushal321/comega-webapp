@@ -30,10 +30,10 @@ export function SegmentedControl<T extends string | number>({
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
-            className={`app-segmented-option app-focusable text-[12px] font-medium ${
+            className={`app-segmented-option app-focusable rounded-full whitespace-nowrap text-[13px] font-medium ${
               selected
-                ? "bg-[#282828] text-[#E5E5E5] border border-white/[0.1] shadow-sm"
-                : "border border-transparent text-[#A1A1AA] hover:text-[#E5E5E5] hover:bg-white/[0.04]"
+                ? "bg-[#2B2B2F] text-white border border-white/[0.07] shadow-sm"
+                : "border border-transparent text-[#9C9CA3] hover:text-white hover:bg-white/[0.05]"
             }`}
           >
             {option.label}

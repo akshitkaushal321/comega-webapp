@@ -330,7 +330,9 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       if (heading) {
         const level = heading[1].length;
         const Tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
-        const size = level === 1 ? "text-[19px]" : level === 2 ? "text-[17px]" : "text-[16px]";
+        // Headings sit ~3px above body copy so the hierarchy is readable at a
+        // glance while streaming (Android renders the same scale).
+        const size = level === 1 ? "text-[22px]" : level === 2 ? "text-[20px]" : "text-[18px]";
         // Never show "#" markers in chat headings, even if the model emits
         // doubled/closed ATX markers or indents the heading.
         const headingText = heading[2].replace(/^#+\s*/, "").replace(/\s*#+\s*$/, "").trim();
@@ -589,7 +591,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("***") && part.endsWith("***")) {
       const inner = part.slice(3, -3).trim();
       return (
-        <strong key={index} className="font-medium italic text-white">
+        <strong key={index} className="font-normal italic text-white">
           {animateWords ? renderWordSpans(inner, `bi${index}`) : inner}
         </strong>
       );
@@ -597,7 +599,7 @@ function renderInline(text: string, sources: ExternalSource[] = [], animateWords
     if (part.startsWith("**") && part.endsWith("**")) {
       const inner = part.slice(2, -2).trim();
       return (
-        <strong key={index} className="font-medium text-white">
+        <strong key={index} className="font-normal text-white">
           {animateWords ? renderWordSpans(inner, `b${index}`) : inner}
         </strong>
       );

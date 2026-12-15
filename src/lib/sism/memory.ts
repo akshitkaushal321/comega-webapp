@@ -284,6 +284,7 @@ export async function recallUserContext(
   conversationId: string,
   relevance?: UserContextRelevance & { subjectId?: string }
 ): Promise<UserContextRaw> {
+  void conversationId;
   const raw: UserContextRaw = {
     subjects: [],
     recentDocuments: [],
@@ -291,119 +292,93 @@ export async function recallUserContext(
     recentConversations: [],
   };
 
-  // Profile — display name only, never email.
-  try {
-    const { data: profile } = await client
-      .from("profiles")
-      .select("full_name")
-      .eq("id", userId)
-      .maybeSingle();
-    if (profile?.full_name) raw.profile = { name: String(profile.full_name) };
-  } catch {
-    // Omit on failure; never breaks the turn.
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  // Run all 7 independent user-context queries in parallel instead of sequentially.
+  const [
+    profileRes,
+    subjectsRes,
+    docsRes,
+    notesRes,
+    sessionsRes,
+    eventsRes,
+    conversationsRes,
+  ] = await Promise.allSettled([
+    client.from("profiles").select("full_name").eq("id", userId).maybeSingle(),
+    client.from("subjects").select("id,title,code").eq("user_id", userId).order("created_at", { ascending: false }).limit(8),
+    client.from("study_documents").select("filename,subject_id, subjects!inner(title)").eq("user_id", userId).order("created_at", { ascending: false }).limit(8),
+    client.from("study_notes").select("title,type,subject_id").eq("user_id", userId).order("created_at", { ascending: false }).limit(5),
+    client.from("study_sessions").select("active_seconds,subject_id,status").eq("user_id", userId).eq("status", "completed").gte("started_at", thirtyDaysAgo),
+    loadComegaEvents(client, userId, 200),
+    client.from("conversations").select("title,updated_at").eq("user_id", userId).order("updated_at", { ascending: false }).limit(3),
+  ]);
+
+  if (profileRes.status === "fulfilled" && profileRes.value.data?.full_name) {
+    raw.profile = { name: String(profileRes.value.data.full_name) };
   }
 
-  // Subjects (current subject first when known).
-  try {
-    const { data: subjects } = await client
-      .from("subjects")
-      .select("id,title,code")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(8);
-    const subjectRows = subjects ?? [];
-    const orderedSubjects = relevance?.subjectId
-      ? [...subjectRows.filter((s) => s.id === relevance.subjectId), ...subjectRows.filter((s) => s.id !== relevance.subjectId)]
-      : subjectRows;
-    raw.subjects = orderedSubjects.map((s) => ({
-      title: s.title,
-      code: s.code ?? undefined,
-    }));
-  } catch {
-    raw.subjects = [];
+  const subjectRows = (subjectsRes.status === "fulfilled" ? subjectsRes.value.data : null) ?? [];
+  const subjectTitleById = new Map<string, string>();
+  for (const s of subjectRows) {
+    if (s.id && s.title) subjectTitleById.set(s.id, s.title);
   }
+  const orderedSubjects = relevance?.subjectId
+    ? [...subjectRows.filter((s) => s.id === relevance.subjectId), ...subjectRows.filter((s) => s.id !== relevance.subjectId)]
+    : subjectRows;
+  raw.subjects = orderedSubjects.map((s) => ({
+    title: s.title,
+    code: s.code ?? undefined,
+  }));
 
-  // Recent documents (titles + subject titles via join; current subject first).
-  try {
-    const { data: docs } = await client
-      .from("study_documents")
-      .select("filename,subject_id, subjects!inner(title)")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(8);
-    const docRows = docs ?? [];
-    const orderedDocs = relevance?.subjectId
-      ? [...docRows.filter((d) => d.subject_id === relevance.subjectId), ...docRows.filter((d) => d.subject_id !== relevance.subjectId)]
-      : docRows;
-    raw.recentDocuments = orderedDocs.map((d) => ({
-      filename: d.filename,
-      subjectTitle: (d.subjects as Array<{ title: string }> | null)?.[0]?.title ?? "General",
-    }));
-  } catch {
-    raw.recentDocuments = [];
-  }
+  const docRows = (docsRes.status === "fulfilled" ? docsRes.value.data : null) ?? [];
+  const orderedDocs = relevance?.subjectId
+    ? [...docRows.filter((d) => d.subject_id === relevance.subjectId), ...docRows.filter((d) => d.subject_id !== relevance.subjectId)]
+    : docRows;
+  raw.recentDocuments = orderedDocs.map((d) => ({
+    filename: d.filename,
+    subjectTitle: (d.subjects as Array<{ title: string }> | null)?.[0]?.title ?? "General",
+  }));
 
-  // Recent notes (current subject first when known).
-  try {
-    const { data: notes } = await client
-      .from("study_notes")
-      .select("title,type,subject_id")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(5);
-    const noteRows = notes ?? [];
-    const orderedNotes = relevance?.subjectId
-      ? [...noteRows.filter((n) => n.subject_id === relevance.subjectId), ...noteRows.filter((n) => n.subject_id !== relevance.subjectId)]
-      : noteRows;
-    raw.recentNotes = orderedNotes.map((n) => ({
-      title: n.title,
-      type: n.type ?? "note",
-    }));
-  } catch {
-    raw.recentNotes = [];
-  }
+  const noteRows = (notesRes.status === "fulfilled" ? notesRes.value.data : null) ?? [];
+  const orderedNotes = relevance?.subjectId
+    ? [...noteRows.filter((n) => n.subject_id === relevance.subjectId), ...noteRows.filter((n) => n.subject_id !== relevance.subjectId)]
+    : noteRows;
+  raw.recentNotes = orderedNotes.map((n) => ({
+    title: n.title,
+    type: n.type ?? "note",
+  }));
 
-  // Study activity (30-day aggregate) + top subject.
-  try {
-    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const { data: sessions } = await client
-      .from("study_sessions")
-      .select("active_seconds,subject_id,status")
-      .eq("user_id", userId)
-      .eq("status", "completed")
-      .gte("started_at", thirtyDaysAgo);
-    const sessionList = sessions ?? [];
+  if (sessionsRes.status === "fulfilled") {
+    const sessionList = sessionsRes.value.data ?? [];
     const totalSeconds = sessionList.reduce((sum, s) => sum + Number(s.active_seconds || 0), 0);
     raw.studyActivity = {
       activeMinutes30d: Math.floor(totalSeconds / 60),
       sessions30d: sessionList.length,
     };
-    // Top subject by session count.
     const subjectCounts = new Map<string, number>();
     for (const s of sessionList) {
       if (s.subject_id) subjectCounts.set(s.subject_id, (subjectCounts.get(s.subject_id) || 0) + 1);
     }
     const topSubjectId = [...subjectCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (topSubjectId) {
-      try {
-        const { data: topSubject } = await client
-          .from("subjects")
-          .select("title")
-          .eq("id", topSubjectId)
-          .maybeSingle();
-        if (topSubject?.title) raw.studyActivity.topSubject = topSubject.title;
-      } catch {
-        // Omit top subject on failure.
+      const cachedTitle = subjectTitleById.get(topSubjectId);
+      if (cachedTitle) {
+        raw.studyActivity.topSubject = cachedTitle;
+      } else {
+        try {
+          const { data: topSubject } = await client.from("subjects").select("title").eq("id", topSubjectId).maybeSingle();
+          if (topSubject?.title) raw.studyActivity.topSubject = topSubject.title;
+        } catch {
+          // Omit top subject on failure.
+        }
       }
     }
-  } catch {
+  } else {
     raw.studyActivity = { activeMinutes30d: 0, sessions30d: 0 };
   }
 
-  // Assessments via CPIE events + computeLearningInsights.
-  try {
-    const result = await loadComegaEvents(client, userId, 200);
-    const events = result.ok ? result.events : [];
+  if (eventsRes.status === "fulfilled") {
+    const events = eventsRes.value.ok ? eventsRes.value.events : [];
     const completedEvents = events.filter((e) => e.type === "assessment_completed");
     const strengths: string[] = [];
     const weaknesses: string[] = [];
@@ -428,7 +403,6 @@ export async function recallUserContext(
       strengths: [...new Set(strengths)].slice(0, 6),
       weaknesses: [...new Set(weaknesses)].slice(0, 6),
     };
-    // Fallback: use computeLearningInsights if weakTopics are missing.
     if (raw.assessments.strengths.length === 0 && raw.assessments.weaknesses.length === 0) {
       const insights = computeLearningInsights({ events: completedEvents });
       raw.assessments = {
@@ -437,7 +411,7 @@ export async function recallUserContext(
         weaknesses: insights.weaknesses.map((w) => w.topic),
       };
     }
-  } catch {
+  } else {
     raw.assessments = { strengths: [], weaknesses: [] };
   }
 
@@ -446,28 +420,42 @@ export async function recallUserContext(
     if (topics.length) raw.recentTopics = [...new Set(topics)].slice(0, 5);
   }
 
-  // Recent conversations.
-  try {
-    const { data: conversations } = await client
-      .from("conversations")
-      .select("title,updated_at")
-      .eq("user_id", userId)
-      .order("updated_at", { ascending: false })
-      .limit(3);
-    raw.recentConversations = (conversations ?? []).map((c) => ({
+  if (conversationsRes.status === "fulfilled") {
+    raw.recentConversations = (conversationsRes.value.data ?? []).map((c) => ({
       title: c.title,
       updatedAt: c.updated_at,
     }));
-  } catch {
-    raw.recentConversations = [];
   }
 
   return raw;
 }
 
+interface CachedMemoryRaw {
+  facts: SISMConsentedFact[];
+  preferences: Record<string, string | number | boolean>;
+  summaries: Array<{ conversationId: string; summary: string; updatedAt: string }>;
+  memoryTableDegraded: boolean;
+  userContextRaw?: UserContextRaw;
+  expiresAt: number;
+}
+
+const MEMORY_CACHE_TTL_MS = 45_000;
+const MEMORY_CACHE_MAX = 128;
+const userMemoryCache = new Map<string, CachedMemoryRaw>();
+
+export function invalidateUserMemoryCache(userId: string): void {
+  for (const key of userMemoryCache.keys()) {
+    if (key.startsWith(`${userId}:`)) {
+      userMemoryCache.delete(key);
+    }
+  }
+}
+
 export function createMemorySystem(options: MemorySystemOptions = {}): MemorySystem {
   const client =
     options.client ?? (options.accessToken ? createUserSupabaseClient(options.accessToken) : null);
+  // Only cache for live accessToken-backed requests (never for injected test mock clients).
+  const canUseCache = Boolean(options.accessToken && !options.client);
 
   return {
     async recall({
@@ -484,6 +472,24 @@ export function createMemorySystem(options: MemorySystemOptions = {}): MemorySys
       subjectTitle,
     }): Promise<SISMMemorySnapshot> {
       if (!userId || !client) return unavailable();
+
+      const cacheKey = `${userId}:${subjectId || ""}`;
+      const cached = canUseCache ? userMemoryCache.get(cacheKey) : undefined;
+      if (cached && cached.expiresAt > Date.now()) {
+        const consentDenied = cached.preferences.allowDataPersonalization === false;
+        const effectiveIncludeUserContext = includeUserContext && !consentDenied;
+        const snapshot: SISMMemorySnapshot = {
+          preferences: cached.preferences,
+          summaries: cached.summaries,
+          consentedFacts: consentDenied ? [] : relevantFacts(cached.facts, query).slice(0, maxItems),
+          degraded: cached.memoryTableDegraded || cached.facts.length === 0 ? "memory_unavailable" : undefined,
+        };
+        if (effectiveIncludeUserContext && conversationId && cached.userContextRaw) {
+          snapshot.userContext = buildUserContextSnapshot(cached.userContextRaw);
+          snapshot.userContextText = buildUserContextText(cached.userContextRaw, { query, subjectTitle });
+        }
+        return snapshot;
+      }
 
       const [factsResult, preferencesResult, summariesResult] = await Promise.all([
         client
@@ -544,6 +550,7 @@ export function createMemorySystem(options: MemorySystemOptions = {}): MemorySys
         degraded: memoryTableDegraded || facts.length === 0 ? "memory_unavailable" : undefined,
       };
 
+      let cachedUserContextRaw: UserContextRaw | undefined;
       if (effectiveIncludeUserContext && conversationId) {
         try {
           const raw = await recallUserContext(client, userId, conversationId, {
@@ -569,11 +576,27 @@ export function createMemorySystem(options: MemorySystemOptions = {}): MemorySys
               level: typeof onboardingLevel === "string" ? onboardingLevel : undefined,
             };
           }
+          cachedUserContextRaw = raw;
           snapshot.userContext = buildUserContextSnapshot(raw);
           snapshot.userContextText = buildUserContextText(raw, { query, subjectTitle });
         } catch (error) {
           console.warn("[sism] user context recall failed:", error instanceof Error ? error.message : error);
         }
+      }
+
+      if (canUseCache) {
+        if (userMemoryCache.size >= MEMORY_CACHE_MAX) {
+          const oldest = userMemoryCache.keys().next().value;
+          if (oldest !== undefined) userMemoryCache.delete(oldest);
+        }
+        userMemoryCache.set(cacheKey, {
+          facts,
+          preferences,
+          summaries,
+          memoryTableDegraded,
+          userContextRaw: cachedUserContextRaw,
+          expiresAt: Date.now() + MEMORY_CACHE_TTL_MS,
+        });
       }
 
       return snapshot;
@@ -600,6 +623,7 @@ export function createMemorySystem(options: MemorySystemOptions = {}): MemorySys
         expires_at: full.expiresAt ?? null,
       });
       if (error) throw new Error(`Could not persist memory fact: ${error.message}`);
+      invalidateUserMemoryCache(userId);
       return full;
     },
 
@@ -611,6 +635,7 @@ export function createMemorySystem(options: MemorySystemOptions = {}): MemorySys
         .eq("user_id", userId)
         .eq("id", factId);
       if (error) throw new Error(`Could not delete memory fact: ${error.message}`);
+      invalidateUserMemoryCache(userId);
     },
   };
 }
@@ -640,6 +665,7 @@ export async function saveConversationSummary(
         { onConflict: "user_id,conversation_id" }
       );
     if (error) console.warn("[sism] could not save conversation summary:", error.message);
+    else invalidateUserMemoryCache(userId);
   } catch {
     /* summary persistence unavailable — turn continues unaffected */
   }

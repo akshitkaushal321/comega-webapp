@@ -32,6 +32,7 @@ import {
   getSubjectDocumentStatus,
 } from "@/lib/library/subject-context";
 import { useSubjectDocuments } from "@/lib/library/use-subject-documents";
+import { useStudySessionTracker } from "@/lib/use-study-session-tracker";
 import { STARTER_SUBJECT } from "@/lib/starter-data";
 import { Message, GeneratedResource, Subject } from "@/types";
 import type { ExternalSource, WebImage } from "@/types/research";
@@ -44,6 +45,7 @@ import { CameraCaptureModal } from "@/components/tutor/camera-capture-modal";
 import { VoiceModeOverlay } from "@/components/tutor/voice-mode-overlay";
 import { isResourceSaved } from "@/lib/library-service";
 import { recordIntelligenceEvent } from "@/lib/intelligence-sharing";
+import { classifyChatIntent } from "@/lib/cpie/intent-classifier";
 import { isTemporaryDashboardEnabled } from "@/lib/services/temporary-dashboard";
 import { useVoiceInput } from "@/lib/voice/use-voice-input";
 import { ttsEngine } from "@/lib/voice/tts";
@@ -461,30 +463,37 @@ const CHAT_ONLY_SUBJECT: Pick<Subject, "id" | "title"> = {
    composer. Menu opens upward like the attachment menu. */
 interface ComposerMenuButtonProps {
   label: string;
+  secondaryLabel?: string;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
   menuLabel: string;
   menuWidthClassName?: string;
+  align?: "left" | "right";
   icon?: ReactNode;
   title?: string;
   /** "chatOnly" only recolours the text; the shape stays identical. */
   tone?: "default" | "chatOnly";
   /** Roomier pill used for the subject selector so long subject names fit. */
   roomy?: boolean;
+  /** Hide the primary label on screens under 600px (keeping icon + chevron). */
+  hideLabelOnMobile?: boolean;
 }
 
 const ComposerMenuButton = memo(function ComposerMenuButton({
   label,
+  secondaryLabel,
   open,
   onToggle,
   children,
   menuLabel,
-  menuWidthClassName = "min-w-[152px]",
+  menuWidthClassName = "min-w-[220px]",
+  align = "left",
   icon,
   title,
   tone = "default",
   roomy = false,
+  hideLabelOnMobile = false,
 }: ComposerMenuButtonProps) {
   return (
     <div className="relative flex min-w-0 items-center">
@@ -494,23 +503,31 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
         aria-haspopup="menu"
         aria-expanded={open}
         title={title}
-        className={`inline-flex items-center whitespace-nowrap transition-colors duration-200 rounded-full ${
-          roomy
-            ? "gap-0.5 h-9 px-2 text-[13px] font-light leading-none hover:bg-white/[0.06]"
-            : "gap-0.5 h-9 px-1.5 text-[13px] font-light hover:bg-white/[0.06]"
+        className={`inline-flex h-9 items-center gap-[7px] whitespace-nowrap rounded-[12px] px-2.5 text-[14px] font-medium transition-colors duration-150 ${
+          open ? "bg-[#242428]" : "hover:bg-[#242428]"
         } ${
           tone === "chatOnly"
-            ? "text-[#579BFF] hover:text-[#8DBBFF]"
-            : "text-[#e5e5e5] hover:text-white"
+            ? "text-[#8d9dff] hover:text-[#a8b5ff]"
+            : "text-[#e6e6ea] hover:text-white"
         }`}
       >
-        {icon ? <span className="shrink-0" aria-hidden="true">{icon}</span> : null}
-        <span className={roomy ? "max-w-[180px] truncate" : "max-w-[90px] truncate sm:max-w-[120px]"} title={roomy ? label : undefined}>
+        {icon ? <span className="shrink-0 text-[#c3c3cb]" aria-hidden="true">{icon}</span> : null}
+        <span
+          className={`${roomy ? "max-w-[160px]" : "max-w-[120px] sm:max-w-[140px]"} truncate ${
+            hideLabelOnMobile ? "tutor-composer-lbl-hide" : ""
+          }`}
+          title={roomy ? label : undefined}
+        >
           {label}
         </span>
+        {secondaryLabel ? (
+          <span className="tutor-composer-eff font-normal text-[#7d7d86]">
+            {secondaryLabel}
+          </span>
+        ) : null}
         <ChevronDown
-          className={`${roomy ? "h-3.5 w-3.5" : "h-3.5 w-3.5"} shrink-0 transition-transform duration-200 ${open ? "rotate-180" : ""} text-[#93939a]`}
-          strokeWidth={1.6}
+          className={`h-[13px] w-[13px] shrink-0 text-[#7d7d86] transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          strokeWidth={1.75}
           aria-hidden="true"
         />
       </button>
@@ -521,7 +538,9 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
           <div
             role="menu"
             aria-label={menuLabel}
-            className={`absolute bottom-[calc(100%+10px)] left-0 z-50 max-w-[calc(100vw-32px)] overflow-x-auto rounded-[10px] border border-white/[0.1] bg-[var(--card-bg)] p-1 shadow-xl shadow-black/40 animate-fade-in origin-bottom-left ${menuWidthClassName}`}
+            className={`absolute bottom-[calc(100%+10px)] z-50 max-w-[calc(100vw-32px)] overflow-x-auto rounded-[16px] border border-[#33333a] bg-[#1a1a1d] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.75)] animate-fade-in ${
+              align === "right" ? "right-0 origin-bottom-right" : "left-0 origin-bottom-left"
+            } ${menuWidthClassName}`}
           >
             {children}
           </div>
@@ -533,7 +552,7 @@ const ComposerMenuButton = memo(function ComposerMenuButton({
 
 function ComposerMenuHeading({ children }: { children: ReactNode }) {
   return (
-    <div className="px-2.5 pb-1 pt-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#71717A]">
+    <div className="mx-2.5 mt-1.5 mb-1 text-[12px] font-medium text-[#7d7d86]">
       {children}
     </div>
   );
@@ -545,6 +564,7 @@ function ComposerMenuItem({
   onSelect,
   blue = false,
   hint,
+  icon,
 }: {
   label: string;
   active: boolean;
@@ -553,6 +573,8 @@ function ComposerMenuItem({
   blue?: boolean;
   /** Optional line under the label. */
   hint?: string;
+  /** Optional leading icon. */
+  icon?: ReactNode;
 }) {
   return (
     <button
@@ -560,19 +582,33 @@ function ComposerMenuItem({
       role="menuitemradio"
       aria-checked={active}
       onClick={onSelect}
-      className={`flex w-full items-center justify-between gap-3 rounded-[7px] px-2.5 py-2 text-left text-[12.5px] font-light transition-colors hover:bg-white/[0.06] ${
-        active ? "bg-[#579BFF]/15" : ""
-      } ${blue ? "text-[#579BFF] hover:text-[#8DBBFF]" : "text-[#E5E5E5]"}`}
+      className={`flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-[9px] text-left text-[14px] font-normal transition-colors hover:bg-[#24242a] ${
+        active ? "bg-[#24242a]/60" : ""
+      } ${blue ? "text-[#8d9dff]" : "text-[#dedee2]"}`}
     >
-      <span className="min-w-0">
+      {icon ? (
+        <span
+          className={`shrink-0 ${active ? "text-[#8d9dff]" : "text-[#9a9aa3]"}`}
+          aria-hidden="true"
+        >
+          {icon}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1">
         <span className="block truncate">{label}</span>
         {hint ? (
-          <span className="mt-0.5 block text-[10px] leading-snug text-[#8DBBFF]/80">
+          <span className="mt-0.5 block text-[12px] leading-snug text-[#7d7d86]">
             {hint}
           </span>
         ) : null}
       </span>
-      {active ? <Check className="h-3 w-3 shrink-0" strokeWidth={2.2} aria-hidden="true" /> : null}
+      <Check
+        className={`ml-auto h-4 w-4 shrink-0 text-[#8d9dff] transition-opacity ${
+          active ? "opacity-100" : "opacity-0"
+        }`}
+        strokeWidth={2}
+        aria-hidden="true"
+      />
     </button>
   );
 }
@@ -663,10 +699,16 @@ const PLACEHOLDER_TEXTS = [
 
 /** Taller welcome composer; controls expand into the existing full composer. */
 const ComposerPill = memo(function ComposerPill({
+  modeLabel,
+  modeColor,
+  hasSubjects,
   modelLabel,
   effortLabel,
   onExpand,
 }: {
+  modeLabel: string;
+  modeColor: string;
+  hasSubjects: boolean;
   modelLabel: string;
   effortLabel: string;
   onExpand: () => void;
@@ -676,55 +718,59 @@ const ComposerPill = memo(function ComposerPill({
       <button
         type="button"
         onClick={onExpand}
-        className="relative block min-h-[52px] w-full min-w-0 text-left px-1 pt-0.5"
+        className="relative block min-h-[42px] w-full min-w-0 text-left pr-1.5"
         aria-label="Open composer"
       >
         <TypewriterPlaceholder active />
       </button>
-      <div className="flex items-center gap-1.5 w-full px-0.5 pb-0.5">
+      <div className="flex items-center gap-2 mt-3.5 w-full">
         <button
           type="button"
           onClick={onExpand}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 hover:bg-white/[0.06] hover:text-white active:scale-[0.98]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#242428] text-[#d6d6dc] transition-colors duration-150 hover:bg-[#2d2d33]"
           aria-label="Attach file or photo"
         >
-          <Plus className="h-[18px] w-[18px] stroke-[1.6]" />
+          <Plus className="h-[18px] w-[18px] stroke-[1.75]" />
         </button>
-        <button
-          type="button"
-          onClick={onExpand}
-          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-light text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
-          title="Model and reasoning settings appear when the composer opens"
-        >
-          <span className="max-w-[54px] truncate sm:max-w-[110px]">{modelLabel}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#93939a]" strokeWidth={1.6} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={onExpand}
-          className="inline-flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-[13px] font-light text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
-          title="Reasoning effort — adjustable when the composer opens"
-        >
-          <span className="max-w-[40px] truncate sm:max-w-[90px]">{effortLabel}</span>
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#93939a]" strokeWidth={1.6} aria-hidden="true" />
-        </button>
+        {hasSubjects && (
+          <button
+            type="button"
+            onClick={onExpand}
+            className="inline-flex h-9 shrink-0 items-center gap-[7px] rounded-[12px] px-2.5 text-[14px] font-medium text-[#e6e6ea] transition-colors hover:bg-[#242428]"
+            title="Select subject context"
+          >
+            <BookOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} style={{ color: modeColor }} />
+            <span className="tutor-composer-lbl-hide max-w-[140px] truncate">{modeLabel}</span>
+            <ChevronDown className="h-[13px] w-[13px] shrink-0 text-[#7d7d86]" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
         <span className="flex-1" />
         <button
           type="button"
           onClick={onExpand}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#e5e5e5] transition-colors hover:bg-white/[0.06] hover:text-white"
-          aria-label="Voice input"
-          title="Voice input (Hindi, English, Hinglish)"
+          className="inline-flex h-9 shrink-0 items-center gap-[7px] rounded-[12px] px-2.5 text-[14px] font-medium text-[#e6e6ea] transition-colors hover:bg-[#242428]"
+          title="Model and reasoning settings appear when the composer opens"
         >
-          <Mic className="h-[18px] w-[18px] stroke-[1.6]" />
+          <span className="max-w-[110px] truncate">{modelLabel}</span>
+          <span className="tutor-composer-eff font-normal text-[#7d7d86]">{effortLabel}</span>
+          <ChevronDown className="h-[13px] w-[13px] shrink-0 text-[#7d7d86]" strokeWidth={1.75} aria-hidden="true" />
         </button>
         <button
           type="button"
           onClick={onExpand}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-white/[0.08] text-[#93939a] transition-all duration-200 hover:bg-white/[0.12] active:scale-[0.93]"
+          className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full text-[#b9b9c1] transition-colors hover:bg-[#242428]"
+          aria-label="Voice input"
+          title="Voice input (Hindi, English, Hinglish)"
+        >
+          <Mic className="h-[18px] w-[18px] stroke-[1.75]" />
+        </button>
+        <button
+          type="button"
+          onClick={onExpand}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition-all duration-150 hover:bg-white/90"
           aria-label="Open composer to send a message"
         >
-          <ArrowUp className="h-[18px] w-[18px] stroke-[1.8]" />
+          <ArrowUp className="h-[18px] w-[18px] stroke-[1.75]" />
         </button>
       </div>
     </div>
@@ -826,7 +872,9 @@ export default function TutorPage() {
   } = useTutorChat();
   const { preferences } = usePreferences();
 
-  const [subjects, setSubjects] = useState<Subject[]>(() => getStoredSubjects());
+  // Start empty so the server render and the first client render match; the
+  // stored subjects are read in an effect immediately after hydration.
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [previewResource, setPreviewResource] = useState<GeneratedResource | null>(null);
   const [saveModalResource, setSaveModalResource] = useState<SaveTargetResource | null>(null);
   // Contextual knowledge cards are generated once an answer settles. They are
@@ -868,6 +916,8 @@ export default function TutorPage() {
     const handleUpdate = () => {
       setSubjects(getStoredSubjects());
     };
+    // Hydration-safe first read: runs after mount, never during render.
+    handleUpdate();
     window.addEventListener("comega_subjects_updated", handleUpdate);
     window.addEventListener("comega_documents_updated", handleUpdate);
     return () => {
@@ -882,11 +932,33 @@ export default function TutorPage() {
     }
   }, [selectedSubjectId, subjects, setSelectedSubjectId]);
 
+  // Deep links from Library/Planner/Dashboard/Assessment results:
+  // /tutor?subjectId=<id> attaches that subject's materials, and
+  // /tutor?topic=<topic> prefills the composer so the student lands ready to
+  // ask (never auto-sent). Read after mount to stay hydration-safe.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const subjectId = params.get("subjectId");
+    if (subjectId) setSelectedSubjectId(subjectId);
+    const topic = params.get("topic")?.trim();
+    if (topic) {
+      setInputValue(`Help me understand ${topic}`);
+    }
+    // Runs once on mount only — later navigation is handled by the router.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Guest display name is read after mount so SSR and hydration agree.
+  const [guestName, setGuestName] = useState<string | null>(null);
+  useEffect(() => {
+    try { setGuestName(localStorage.getItem("comega_guest_name")); } catch { /* storage disabled */ }
+  }, []);
+
   const rawDisplayName =
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
     user?.email?.split("@")[0] ||
-    (typeof window !== "undefined" ? localStorage.getItem("comega_guest_name") : null) ||
+    guestName ||
     "Akshit";
 
   const userFirstName = rawDisplayName.trim().split(" ")[0] || "Akshit";
@@ -953,6 +1025,10 @@ export default function TutorPage() {
 
   // Files belonging to the selected subject only, refreshed when the Library changes.
   const activeSubjectDocuments = useSubjectDocuments(activeSubject.id);
+
+  // Study-time tracking: starts on the first sent message, heartbeats while
+  // the student keeps interacting. Signed-in users only (guests no-op).
+  const recordStudyActivity = useStudySessionTracker("ai_tutor", isChatOnly ? null : activeSubject.id);
 
   const subjectDocStatus = useMemo(
     () => getSubjectDocumentStatus(activeSubjectDocuments),
@@ -1300,7 +1376,8 @@ export default function TutorPage() {
       lastPromptRef.current = text.trim();
       setResearchStage("understanding");
 
-      const assistantMessageId = `msg-assistant-${Date.now()}`;
+      const assistantMessageId =
+        typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `msg-assistant-${Date.now()}`;
 
       // Insert temporary streaming message placeholder
       setMessages((prev) => [
@@ -1500,6 +1577,7 @@ export default function TutorPage() {
 
                     // Persist assistant message to database
                     void saveMessage({
+                      id: assistantMessageId,
                       conversationId: targetConvId,
                       userId: user?.id || "",
                       role: "assistant",
@@ -1557,6 +1635,7 @@ export default function TutorPage() {
             requestKnowledgeCards(data.message.id || assistantMessageId, text, data.message.body || "", Boolean(data.message.compact), undefined, messages);
 
             void saveMessage({
+              id: data.message.id || assistantMessageId,
               conversationId: targetConvId,
               userId: user?.id || "",
               role: "assistant",
@@ -1675,7 +1754,10 @@ export default function TutorPage() {
 
         let targetConvId = activeConvIdRef.current;
 
-        const userMsgId = `msg-${Date.now()}`;
+        // UUID so the optimistic bubble, local store and Supabase row all share
+        // one id (see saveMessage) — reloads reconcile instead of duplicating.
+        const userMsgId =
+          typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `msg-${Date.now()}`;
         const userMsg: Message = {
           id: userMsgId,
           conversationId: targetConvId || `local-${userMsgId}`,
@@ -1686,6 +1768,7 @@ export default function TutorPage() {
         };
         // Optimistic: show the user's message immediately, before any DB round-trip.
         setMessages((prev) => [...prev, userMsg]);
+        recordStudyActivity();
         setInputValue("");
         setSelectedChip(null);
         setAttachments([]);
@@ -1709,7 +1792,11 @@ export default function TutorPage() {
             return;
           }
         }
-        if (user?.id || isTemporaryDashboardEnabled) {
+        // Analytics gate: only genuine learning messages become dashboard
+        // activity. Greetings/small talk still chat normally — they just
+        // never create study events, subject progress, or quiz picks.
+        const intent = classifyChatIntent(text.trim());
+        if ((user?.id || isTemporaryDashboardEnabled) && intent.isLearning) {
           void recordIntelligenceEvent({
             userId: user?.id,
             type: "topic_studied",
@@ -1720,6 +1807,7 @@ export default function TutorPage() {
             idempotencyKey: `topic:${userMsg.id}`,
             metadata: {
               topic: generateChatTitle(text),
+              intent: intent.intent,
               ...(isChatOnly ? {} : { subjectTitle: activeSubject.title }),
               conversationId: targetConvId,
             },
@@ -1731,6 +1819,7 @@ export default function TutorPage() {
 
         // Persist in the background so the AI request starts without DB latency.
         void saveMessage({
+          id: userMsgId,
           conversationId: targetConvId,
           userId: user?.id || "",
           role: "user",
@@ -1758,6 +1847,7 @@ export default function TutorPage() {
       setMessages,
       setSelectedChip,
       stopRecording,
+      recordStudyActivity,
       user,
     ]
   );
@@ -1784,8 +1874,8 @@ export default function TutorPage() {
     [sendMessage]
   );
 
-  const handleFilePick = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
+  const processPickedFiles = useCallback(async (fileList: FileList | File[]) => {
+    const files = fileList;
     if (!files || files.length === 0) return;
     const MAX = 5;
     const remaining = MAX - attachments.length;
@@ -1815,9 +1905,33 @@ export default function TutorPage() {
       };
     }));
     setAttachments((prev) => [...prev, ...newAttachments]);
+  }, [attachments, setAttachments]);
+
+  const handleFilePick = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await processPickedFiles(e.target.files ?? []);
     // Reset so the same file can be re-selected
     e.target.value = "";
-  }, [attachments, setAttachments]);
+  }, [processPickedFiles]);
+
+  // Drag-and-drop attachments onto the chat stage.
+  const [isFileDragOver, setIsFileDragOver] = useState(false);
+  const fileDragDepthRef = useRef(0);
+  const handleStageDragOver = useCallback((e: React.DragEvent) => {
+    if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+    e.preventDefault();
+    fileDragDepthRef.current += 1;
+    setIsFileDragOver(true);
+  }, []);
+  const handleStageDragLeave = useCallback(() => {
+    fileDragDepthRef.current = Math.max(0, fileDragDepthRef.current - 1);
+    if (fileDragDepthRef.current === 0) setIsFileDragOver(false);
+  }, []);
+  const handleStageDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    fileDragDepthRef.current = 0;
+    setIsFileDragOver(false);
+    void processPickedFiles(e.dataTransfer.files);
+  }, [processPickedFiles]);
 
   /** Adds a photo taken with the in-app camera to the composer attachments. */
   const handleCameraCapture = useCallback(async (dataUrl: string) => {
@@ -1911,11 +2025,43 @@ export default function TutorPage() {
     [handleSubmit, inputValue, selectedChip, setSelectedChip]
   );
 
+  const handlePaste = useCallback(
+    (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (files.length > 0) {
+        e.preventDefault();
+        void processPickedFiles(files);
+      }
+    },
+    [processPickedFiles]
+  );
+
+  useEffect(() => {
+    if (!attachMenuOpen && !subjectMenuOpen && !modelMenuOpen && !effortMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setAttachMenuOpen(false);
+        setSubjectMenuOpen(false);
+        setModelMenuOpen(false);
+        setEffortMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [attachMenuOpen, subjectMenuOpen, modelMenuOpen, effortMenuOpen]);
+
+  const handleRegenerateWithAngle = useCallback(
+    (angle: "simpler" | "detailed") => {
+      if (!lastPrompt) return;
+      const targetConvId = activeConvIdRef.current || "conv-live";
+      executeTutorGeneration(lastPrompt, targetConvId, angle);
+    },
+    [lastPrompt, executeTutorGeneration]
+  );
+
   const handleRegenerateLast = useCallback(() => {
-    if (!lastPrompt) return;
-    const targetConvId = activeConvIdRef.current || "conv-live";
-    executeTutorGeneration(lastPrompt, targetConvId, "simpler");
-  }, [lastPrompt, executeTutorGeneration]);
+    handleRegenerateWithAngle("simpler");
+  }, [handleRegenerateWithAngle]);
 
   const handleCardClick = useCallback(
     (action: string) => {
@@ -1938,9 +2084,14 @@ export default function TutorPage() {
 
   return (
     <PageTransition>
-    <div className={`tutor-stage flex-1 flex flex-col relative ${
-      hasMessages && !isLoadingHistory ? "tutor-stage-chat min-h-0" : "justify-between min-h-full"
-    } ${!hasMessages ? "tutor-home-scope" : ""}`}>
+    <div
+      className={`tutor-stage flex-1 flex flex-col relative ${
+        hasMessages && !isLoadingHistory ? "tutor-stage-chat min-h-0" : "justify-between min-h-full"
+      } ${!hasMessages ? "tutor-home-scope" : ""}`}
+      onDragOver={handleStageDragOver}
+      onDragLeave={handleStageDragLeave}
+      onDrop={handleStageDrop}
+    >
       {/* Home-screen-scoped styles (welcome state only; inert in chat) */}
       <style>{`
 .tutor-stage{background:#000}
@@ -1953,6 +2104,11 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
 .tutor-home-scope .tutor-home-acts>button svg{stroke:#d6d6da}
 .tutor-stage button:focus-visible{outline:2px solid #63f2a8;outline-offset:2px}
       `}</style>
+      {isFileDragOver && (
+        <div className="pointer-events-none absolute inset-3 z-40 grid place-items-center rounded-[20px] border-2 border-dashed border-white/25 bg-black/60 backdrop-blur-sm animate-fade-in">
+          <span className="text-[14px] font-medium text-[#E5E5E5]">Drop to attach</span>
+        </div>
+      )}
       {/* Guests (skipped login): Log in shortcut in the top-right corner. */}
       {!authLoading && !user && (
         <Link
@@ -2061,6 +2217,21 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                       ? handleRegenerateLast
                       : undefined
                   }
+                  onRegenerateAngle={
+                    idx === messages.length - 1 && msg.role === "assistant"
+                      ? handleRegenerateWithAngle
+                      : undefined
+                  }
+                  quizHref={
+                    msg.role === "assistant" && !isChatOnly
+                      ? `/assessment?subjectId=${encodeURIComponent(activeSubject.id)}&topic=${encodeURIComponent(activeSubject.title)}`
+                      : undefined
+                  }
+                  flashcardsHref={
+                    msg.role === "assistant"
+                      ? `/flashcards?topic=${encodeURIComponent(activeSubject.title)}`
+                      : undefined
+                  }
                   onRetry={handleRetryLast}
                   onCopyMessage={handleCopyUserMessage}
                   onEditMessage={handleEditUserMessage}
@@ -2097,17 +2268,27 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
             ref={composerSurfaceRef}
             onClick={() => { if (composerCollapsed) expandComposer(); }}
             onBlur={() => { /* Keep the expanded composer stable after the first click. */ }}
-          className={`tutor-composer-surface min-h-[108px] font-light p-2 sm:p-2.5 rounded-[28px] bg-[#0a0a0b]
-              border border-white/[0.08] shadow-xl flex flex-col gap-1.5
-              focus-within:border-white/25 focus-within:shadow-[0_0_24px_-4px_rgba(87,155,255,0.16)] transition-all duration-300 cm-input
-              ${composerCollapsed ? "tutor-composer-collapsed" : "tutor-composer-open"}`}
+            className={`tutor-composer-surface relative min-h-[108px] rounded-[26px] bg-[#141416] border border-[#25252a] p-[16px_14px_12px_20px] flex flex-col transition-[border-color,box-shadow,background-color] duration-200 ${
+              isFileDragOver ? "tutor-composer-drag" : ""
+            } ${composerCollapsed ? "tutor-composer-collapsed" : "tutor-composer-open"}`}
           >
             {composerCollapsed ? (
-              <ComposerPill modelLabel={activeModelLabel} effortLabel={reasoningLabel} onExpand={expandComposer} />
+              <ComposerPill
+                modeLabel={isChatOnly ? "Chat only" : activeSubject.title}
+                modeColor={
+                  isChatOnly
+                    ? "#c3c3cb"
+                    : resolveSubjectColor(activeSubject.id, activeSubject.title)
+                }
+                hasSubjects={subjects.length > 0}
+                modelLabel={activeModelLabel}
+                effortLabel={reasoningLabel}
+                onExpand={expandComposer}
+              />
             ) : (
             <>
             {sendError && (
-              <div role="alert" className="flex items-center justify-between gap-3 rounded-[12px] border border-red-400/25 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">
+              <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-[12px] border border-red-400/25 bg-red-500/10 px-3 py-2 text-[13px] text-red-200">
                 <span>{sendError}</span>
                 {failedSend && (
                   <button
@@ -2123,32 +2304,34 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
 
             {/* Attachment Previews */}
             {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 mb-3">
                 {attachments.map((att) => (
                   <div
                     key={att.id}
-                    className="relative flex items-center gap-1.5 pl-2 pr-1 py-1 rounded-[8px] bg-[var(--card-bg)] border border-white/[0.1] max-w-[180px] group animate-fade-in"
+                    className="relative flex items-center gap-2 max-w-[220px] p-[5px_6px_5px_5px] rounded-[12px] bg-[#1a1a1d] border border-[#25252a] text-[13px] animate-fade-in"
                   >
                     {att.isImage ? (
                       <img
                         src={att.dataUrl}
                         alt={att.name}
-                        className="w-5 h-5 rounded object-cover shrink-0"
+                        className="w-7 h-7 rounded-[8px] object-cover shrink-0 bg-[#222227]"
                       />
                     ) : (
-                      <span className="text-[#A1A1AA]">{getAttachmentIcon(att.mimeType)}</span>
+                      <span className="w-7 h-7 rounded-[8px] bg-[#222227] grid place-items-center text-[#7d7d86] shrink-0">
+                        {getAttachmentIcon(att.mimeType)}
+                      </span>
                     )}
-                    <span className="text-[11px] text-[#D4D4D8] truncate leading-none">
-                      {att.name.length > 16 ? att.name.slice(0, 13) + "…" : att.name}
+                    <span className="truncate text-[#ececef] leading-none">
+                      {att.name.length > 18 ? att.name.slice(0, 15) + "…" : att.name}
                     </span>
-                    <span className="text-[10px] text-[#71717A] shrink-0">{formatBytes(att.size)}</span>
+                    <span className="text-[11px] text-[#7d7d86] shrink-0">{formatBytes(att.size)}</span>
                     <button
                       type="button"
                       onClick={() => removeAttachment(att.id)}
-                      className="ml-0.5 w-4 h-4 flex items-center justify-center rounded-full text-[#71717A] hover:text-[#E5E5E5] hover:bg-white/10 transition-colors shrink-0"
+                      className="w-[22px] h-[22px] flex items-center justify-center rounded-full text-[#7d7d86] hover:text-[#ececef] hover:bg-[#2a2a30] transition-colors shrink-0"
                       aria-label={`Remove ${att.name}`}
                     >
-                      <X className="w-2.5 h-2.5 stroke-[2]" />
+                      <X className="w-3 h-3 stroke-[2]" />
                     </button>
                   </div>
                 ))}
@@ -2175,24 +2358,69 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
               aria-hidden="true"
             />
 
-            {/* One row: attach (+) on the left, input in the centre, context /
-                model / voice / send on the right. */}
-            <div className="tutor-composer-controls flex flex-wrap items-center gap-1 sm:gap-1.5 w-full min-h-[40px]">
-              {/* Attachment */}
-              <div className="relative order-2 sm:order-none flex items-center shrink-0">
+            {/* Textarea row */}
+            <div className="relative min-w-0 flex items-center pr-1.5">
+              {selectedChip && (
+                <PromptChip
+                  chip={selectedChip}
+                  onRemove={() => {
+                    setSelectedChip(null);
+                    inputRef.current?.focus();
+                  }}
+                />
+              )}
+              <div className="relative flex-1 min-w-0 flex items-center">
+                <textarea
+                  ref={inputRef}
+                  rows={1}
+                  value={inputValue}
+                  onChange={(e) => setInputValue(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onPaste={handlePaste}
+                  className="tutor-composer-input block w-full resize-none bg-transparent py-0 text-[16px] font-normal text-[#ececef] caret-[#6f82f4] focus:outline-none placeholder:text-transparent leading-[1.5] min-h-[28px] max-h-[200px]"
+                  placeholder=" "
+                  spellCheck
+                  aria-label="Ask Comega AI Tutor"
+                />
+                <TypewriterPlaceholder active={isInputEmpty && !selectedChip && !hasMessages && attachments.length === 0} />
+                {isInputEmpty && (hasMessages || selectedChip) && attachments.length === 0 && (
+                  <span
+                    className="absolute left-0 top-1/2 -translate-y-1/2 text-[16px] font-normal text-[#7d7d86] pointer-events-none select-none leading-[1.5]"
+                    aria-hidden="true"
+                  >
+                    {selectedChip ? "Type your topic..." : "Ask anything..."}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Bottom bar: + and mode on the left; token badge, combined Model+Effort, mic, send on the right */}
+            <div className="tutor-composer-bar flex items-center gap-2 mt-3.5 w-full">
+              {/* Attachment (+) */}
+              <div className="relative flex items-center shrink-0">
                 <button
                   ref={attachBtnRef}
                   type="button"
-                  onClick={() => setAttachMenuOpen((v) => !v)}
+                  onClick={() => {
+                    setAttachMenuOpen((v) => !v);
+                    setSubjectMenuOpen(false);
+                    setModelMenuOpen(false);
+                    setEffortMenuOpen(false);
+                  }}
                   disabled={attachments.length >= 5}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 hover:bg-white/[0.06] hover:text-white active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed ${
-                    attachMenuOpen ? "rotate-45 bg-white/[0.08]" : ""
+                  className={`flex h-9 w-9 items-center justify-center rounded-full bg-[#242428] text-[#d6d6dc] transition-colors duration-150 hover:bg-[#2d2d33] disabled:opacity-40 disabled:cursor-not-allowed ${
+                    attachMenuOpen ? "bg-[#2d2d33]" : ""
                   }`}
                   aria-label="Attach file or photo"
+                  aria-haspopup="menu"
                   aria-expanded={attachMenuOpen}
                   title={attachments.length >= 5 ? "Max 5 attachments" : "Attach"}
                 >
-                  <Plus className="relative z-10 h-[18px] w-[18px] stroke-[1.6] transition-transform duration-200" />
+                  <Plus
+                    className={`h-[18px] w-[18px] stroke-[1.75] transition-transform duration-200 ${
+                      attachMenuOpen ? "rotate-45" : ""
+                    }`}
+                  />
                 </button>
 
                 {attachMenuOpen && (
@@ -2202,290 +2430,265 @@ html:has(.tutor-stage),body:has(.tutor-stage),.workspace-root:has(.tutor-stage),
                       onClick={() => setAttachMenuOpen(false)}
                       aria-hidden="true"
                     />
-                    <div className="absolute bottom-[calc(100%+8px)] left-0 z-50 w-[172px] max-w-[calc(100vw-32px)] rounded-[10px] bg-[#242424] border border-white/[0.1] shadow-xl shadow-black/40 overflow-hidden animate-fade-in origin-bottom-left">
+                    <div
+                      role="menu"
+                      aria-label="Attach"
+                      className="absolute bottom-[calc(100%+10px)] left-0 z-50 min-w-[200px] max-w-[calc(100vw-32px)] rounded-[16px] bg-[#1a1a1d] border border-[#33333a] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.75)] animate-fade-in origin-bottom-left"
+                    >
                       <button
                         type="button"
+                        role="menuitem"
                         onClick={() => {
                           setAttachMenuOpen(false);
                           setCameraOpen(true);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-normal text-[#8FC0FF] hover:bg-[#579BFF]/10 transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-[9px] rounded-[10px] text-[14px] font-normal text-[#8d9dff] hover:bg-[#24242a] transition-colors text-left"
                       >
-                        <Camera className="w-3.5 h-3.5 shrink-0" />
-                        Camera
-                        <span className="ml-auto text-[9px] font-light text-[#71717A]">NEW</span>
+                        <Camera className="w-[17px] h-[17px] shrink-0" strokeWidth={1.75} />
+                        <span>Camera</span>
+                        <span className="ml-auto text-[10px] font-medium text-[#7d7d86]">NEW</span>
                       </button>
-                      <div className="h-px bg-white/[0.06] mx-3" />
                       <button
                         type="button"
+                        role="menuitem"
                         onClick={() => {
                           setAttachMenuOpen(false);
                           fileInputRef.current?.click();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-light text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-[9px] rounded-[10px] text-[14px] font-normal text-[#dedee2] hover:bg-[#24242a] transition-colors text-left"
                       >
-                        <FileText className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-                        Upload files
+                        <FileText className="w-[17px] h-[17px] text-[#9a9aa3] shrink-0" strokeWidth={1.75} />
+                        <span>Upload files</span>
                       </button>
-                      <div className="h-px bg-white/[0.06] mx-3" />
                       <button
                         type="button"
+                        role="menuitem"
                         onClick={() => {
                           setAttachMenuOpen(false);
                           photoInputRef.current?.click();
                         }}
-                        className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] font-light text-[#E5E5E5] hover:bg-[var(--card-bg)] transition-colors text-left"
+                        className="w-full flex items-center gap-2.5 px-2.5 py-[9px] rounded-[10px] text-[14px] font-normal text-[#dedee2] hover:bg-[#24242a] transition-colors text-left"
                       >
-                        <ImageIcon className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-                        Add photos
+                        <ImageIcon className="w-[17px] h-[17px] text-[#9a9aa3] shrink-0" strokeWidth={1.75} />
+                        <span>Add photos</span>
                       </button>
                     </div>
                   </>
                 )}
               </div>
 
-              {/* Input — full-width first row on phones, inline on larger screens */}
-              <div className="relative order-1 basis-full sm:order-none sm:basis-auto sm:flex-1 min-w-0 flex items-center">
-                {selectedChip && (
-                  <PromptChip
-                    chip={selectedChip}
-                    onRemove={() => {
-                      setSelectedChip(null);
-                      inputRef.current?.focus();
+              {/* Mode picker (Subject context) */}
+              {subjects.length > 0 && (
+                <ComposerMenuButton
+                  label={isChatOnly ? "Chat only" : activeSubject.title}
+                  open={subjectMenuOpen}
+                  onToggle={() => {
+                    setSubjectMenuOpen((open) => !open);
+                    setAttachMenuOpen(false);
+                    setModelMenuOpen(false);
+                    setEffortMenuOpen(false);
+                  }}
+                  menuLabel="Select subject context"
+                  menuWidthClassName="min-w-[220px] max-w-[270px]"
+                  hideLabelOnMobile
+                  icon={
+                    <BookOpen
+                      className="h-4 w-4 shrink-0"
+                      strokeWidth={1.75}
+                      style={{
+                        color: isChatOnly
+                          ? "#c3c3cb"
+                          : resolveSubjectColor(activeSubject.id, activeSubject.title),
+                      }}
+                    />
+                  }
+                  title={
+                    isChatOnly
+                      ? "Chat only: no subject files are read"
+                      : subjectDocStatus.unreadable > 0
+                        ? `Not readable:\n${subjectDocStatus.unreadableDetails
+                            .map((detail) => `${detail.name} — ${detail.reason}`)
+                            .join("\n")}`
+                        : subjectDocStatus.total > 0
+                          ? "These files are analysed on every question"
+                          : "Upload files in the Subject Library to give the tutor context"
+                  }
+                >
+                  <ComposerMenuItem
+                    label="Chat only"
+                    hint="Ask anything"
+                    blue
+                    icon={<BookOpen className="h-[17px] w-[17px]" strokeWidth={1.75} />}
+                    active={isChatOnly}
+                    onSelect={() => {
+                      setSelectedSubjectId(CHAT_ONLY_SUBJECT_ID);
+                      setSubjectMenuOpen(false);
                     }}
                   />
-                )}
-                <div className="relative flex-1 min-w-0 flex items-center">
-                  <textarea
-                    ref={inputRef}
-                    rows={1}
-                    value={inputValue}
-                    onChange={(e) => setInputValue(e.target.value)}
-                    onKeyDown={handleKeyDown}
-                    className="tutor-composer-input block w-full resize-none bg-transparent py-2 text-[17px] font-light text-[#eef4f0] caret-[#63f2a8] focus:outline-none placeholder:text-transparent leading-6 min-h-[40px] max-h-[200px]"
-                    placeholder=" "
-                    spellCheck
-                    aria-label="Ask Comega AI Tutor"
-                  />
-                  <TypewriterPlaceholder active={isInputEmpty && !selectedChip && !hasMessages && attachments.length === 0} />
-                  {isInputEmpty && (hasMessages || selectedChip) && attachments.length === 0 && (
-                    <span
-                      className="absolute left-0 top-1/2 -translate-y-1/2 text-[17px] font-light text-[#93939a] pointer-events-none select-none leading-6"
-                      aria-hidden="true"
-                    >
-                      {selectedChip ? "Type your topic..." : "Ask anything..."}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Right controls */}
-              <div className="order-3 sm:order-none ml-auto sm:ml-0 flex items-center gap-0.5 sm:gap-1 shrink-0">
-                {subjects.length > 0 && (
-                  <ComposerMenuButton
-                    label={isChatOnly ? "Chat only" : activeSubject.title}
-                    open={subjectMenuOpen}
-                    onToggle={() => {
-                      setSubjectMenuOpen((open) => !open);
-                      setModelMenuOpen(false);
-                      setEffortMenuOpen(false);
-                    }}
-                    menuLabel="Select subject context"
-                    menuWidthClassName="min-w-[200px] max-w-[260px]"
-                    icon={
-                      <BookOpen
-                        className="h-[18px] w-[18px] shrink-0"
-                        strokeWidth={1.6}
-                        style={{
-                          color: isChatOnly
-                            ? "#9CA3AF"
-                            : resolveSubjectColor(activeSubject.id, activeSubject.title),
-                        }}
-                      />
-                    }
-                    title={
-                      isChatOnly
-                        ? "Chat only: no subject files are read"
-                        : subjectDocStatus.unreadable > 0
-                          ? `Not readable:\n${subjectDocStatus.unreadableDetails
-                              .map((detail) => `${detail.name} — ${detail.reason}`)
-                              .join("\n")}`
-                          : subjectDocStatus.total > 0
-                            ? "These files are analysed on every question"
-                            : "Upload files in the Subject Library to give the tutor context"
-                    }
-                  >
+                  <hr className="border-0 border-t border-[#25252a] my-1.5 mx-1" />
+                  <ComposerMenuHeading>Subject context</ComposerMenuHeading>
+                  {subjects.map((subject) => (
                     <ComposerMenuItem
-                      label="Chat only"
-                      hint="Ask anything"
-                      blue
-                      active={isChatOnly}
+                      key={subject.id}
+                      label={subject.title}
+                      icon={<FileText className="h-[17px] w-[17px]" strokeWidth={1.75} />}
+                      active={!isChatOnly && subject.id === activeSubject.id}
                       onSelect={() => {
-                        setSelectedSubjectId(CHAT_ONLY_SUBJECT_ID);
+                        setSelectedSubjectId(subject.id);
                         setSubjectMenuOpen(false);
                       }}
                     />
-                    <ComposerMenuHeading>Subject context</ComposerMenuHeading>
-                    {subjects.map((subject) => (
-                      <ComposerMenuItem
-                        key={subject.id}
-                        label={subject.title}
-                        active={!isChatOnly && subject.id === activeSubject.id}
-                        onSelect={() => {
-                          setSelectedSubjectId(subject.id);
-                          setSubjectMenuOpen(false);
-                        }}
-                      />
-                    ))}
-                    <div className="px-2.5 pb-1 pt-2 text-[10.5px] leading-snug text-[#71717A]">
-                      Only the selected subject&apos;s files are read. Chat only reads
-                      none.
-                    </div>
-                  </ComposerMenuButton>
-                )}
-
-                {/* Model and reasoning are separate ghost text buttons, each with its own menu. */}
-                <ComposerMenuButton
-                  label={activeModelLabel}
-                  open={modelMenuOpen}
-                  onToggle={() => {
-                    setModelMenuOpen((open) => !open);
-                    setEffortMenuOpen(false);
-                    setSubjectMenuOpen(false);
-                  }}
-                  menuLabel="Select model"
-                  menuWidthClassName="min-w-[190px]"
-                >
-                  <ComposerMenuHeading>Model</ComposerMenuHeading>
-                  {MODEL_OPTIONS.map((option) => (
-                    <ComposerMenuItem
-                      key={option.id}
-                      label={option.label}
-                      active={option.id === activeModelId}
-                      onSelect={() => {
-                        setActiveModelId(option.id);
-                        setModelMenuOpen(false);
-                      }}
-                    />
                   ))}
-                  <div className="px-2.5 pb-1 pt-2 text-[10.5px] leading-snug text-[#71717A]">
-                    More models coming soon
+                  <div className="px-2.5 pb-1 pt-2 text-[11px] leading-snug text-[#7d7d86]">
+                    Only the selected subject&apos;s files are read. Chat only reads none.
                   </div>
                 </ComposerMenuButton>
+              )}
 
-                <ComposerMenuButton
-                  label={reasoningLabel}
-                  open={effortMenuOpen}
-                  onToggle={() => {
-                    setEffortMenuOpen((open) => !open);
-                    setModelMenuOpen(false);
-                    setSubjectMenuOpen(false);
-                  }}
-                  menuLabel="Select reasoning effort"
-                  menuWidthClassName="min-w-[150px]"
+              <div className="flex-1" />
+
+              {/* Token badge (purely visual client-side estimate) */}
+              {inputValue.length > 0 && (
+                <span
+                  className="tutor-composer-badge inline-flex h-6 items-center rounded-full bg-[rgba(111,130,244,0.15)] px-[9px] text-[12px] font-medium tabular-nums text-[#8d9dff]"
+                  title="Estimated tokens in this message"
                 >
-                  <ComposerMenuHeading>Reasoning</ComposerMenuHeading>
-                  {REASONING_OPTIONS.map((option) => (
-                    <ComposerMenuItem
-                      key={option.id}
-                      label={option.label}
-                      active={option.id === reasoningLevel}
-                      onSelect={() => {
-                        setReasoningLevel(option.id);
-                        setEffortMenuOpen(false);
-                      }}
-                    />
-                  ))}
-                </ComposerMenuButton>
+                  {Math.ceil(inputValue.length / 4)}
+                </span>
+              )}
 
-                {/* Voice */}
-                <button
-                  ref={micButtonRef}
-                  type="button"
-                  onClick={() => {
-                    stopRecording();
-                    setVoiceModeOpen(true);
-                  }}
-                  className={`relative flex h-9 w-9 items-center justify-center rounded-full text-[#e5e5e5] transition-all duration-200 active:scale-[0.94] hover:scale-[1.04] ${
-                    isRecording
-                      ? "bg-white/[0.08] text-white hover:bg-white/[0.08]"
-                      : isTranscribing
-                        ? "animate-pulse bg-zinc-500/20 text-[#D4D4D8]"
-                        : "hover:bg-white/[0.06] hover:text-white"
-                  }`}
-                  title="Open voice mode"
-                  aria-label="Open voice mode"
-                >
-                  {isRecording && (
-                    <span className="absolute inset-0 rounded-full border-2 border-rose-500/40 animate-mic-sonar pointer-events-none" />
-                  )}
-                  {isTranscribing ? (
-                    <Sparkles className="w-3.5 h-3.5 text-[#D4D4D8] animate-spin" />
-                  ) : (
-                    <>
-                      <Mic
-                        className={`absolute z-10 h-[18px] w-[18px] stroke-[1.6] transition-all duration-200 ease-out ${
-                          isRecording ? "scale-75 opacity-0" : "scale-100 opacity-100"
-                        }`}
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`absolute z-10 flex h-4 w-4 items-center justify-center gap-[2px] transition-all duration-200 ease-out ${
-                          isRecording ? "scale-100 opacity-100" : "scale-75 opacity-0"
-                        }`}
-                      >
-                        {[0.55, 1, 0.72, 0.9, 0.58].map((weight, index) => (
-                          <span
-                            key={index}
-                            className="w-[2px] rounded-full bg-[#D4D4D8] transition-[height] duration-100 ease-out"
-                            style={{ height: `${3 + audioLevel * 12 * weight}px` }}
-                          />
-                        ))}
-                      </span>
-                    </>
-                  )}
-                </button>
+              {/* Combined Model + Effort picker */}
+              <ComposerMenuButton
+                label={activeModelLabel}
+                secondaryLabel={reasoningLabel}
+                open={modelMenuOpen}
+                align="right"
+                onToggle={() => {
+                  setModelMenuOpen((open) => !open);
+                  setEffortMenuOpen(false);
+                  setSubjectMenuOpen(false);
+                  setAttachMenuOpen(false);
+                }}
+                menuLabel="Select model and reasoning effort"
+                menuWidthClassName="min-w-[220px]"
+              >
+                <ComposerMenuHeading>Model</ComposerMenuHeading>
+                {MODEL_OPTIONS.map((option) => (
+                  <ComposerMenuItem
+                    key={option.id}
+                    label={option.label}
+                    icon={<Sparkles className="h-[17px] w-[17px]" strokeWidth={1.75} />}
+                    active={option.id === activeModelId}
+                    onSelect={() => {
+                      setActiveModelId(option.id);
+                    }}
+                  />
+                ))}
+                <hr className="border-0 border-t border-[#25252a] my-1.5 mx-1" />
+                <ComposerMenuHeading>Effort</ComposerMenuHeading>
+                {REASONING_OPTIONS.map((option) => (
+                  <ComposerMenuItem
+                    key={option.id}
+                    label={option.label}
+                    active={option.id === reasoningLevel}
+                    onSelect={() => {
+                      setReasoningLevel(option.id);
+                    }}
+                  />
+                ))}
+              </ComposerMenuButton>
 
-                {/* Send / stop */}
-                {isTyping ? (
-                  <button
-                    type="button"
-                    onClick={handleStopGeneration}
-                    className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-transparent bg-white/[0.12] text-white transition-all duration-200 hover:scale-[1.04] hover:bg-white/[0.18] active:scale-[0.93]"
-                    title="Stop generation"
-                    aria-label="Stop generation"
-                  >
-                    <Square className="relative z-10 h-3 w-3 fill-current text-white animate-fade-in" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSubmit}
-                    disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
-                    className={`flex h-9 w-9 items-center justify-center rounded-[10px] transition-all duration-200 active:scale-[0.93] hover:scale-[1.04] cm-glow cm-sheen ${!inputValue.trim() && !selectedChip && attachments.length === 0 ? "bg-[#4c4c55] text-[#141416] hover:scale-100" : "bg-white/[0.12] text-white hover:bg-white/[0.18]"}`}
-                    aria-label="Send"
-                  >
-                    <ArrowUp className="relative z-10 h-[18px] w-[18px] stroke-[1.8] animate-fade-in" />
-                  </button>
+              {/* Voice */}
+              <button
+                ref={micButtonRef}
+                type="button"
+                onClick={() => {
+                  stopRecording();
+                  setVoiceModeOpen(true);
+                }}
+                className={`relative flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
+                  isRecording
+                    ? "text-[#ff5a5f] hover:bg-[#242428]"
+                    : isTranscribing
+                      ? "animate-pulse bg-[#242428] text-[#ececef]"
+                      : "text-[#b9b9c1] hover:bg-[#242428] hover:text-[#ececef]"
+                }`}
+                title="Open voice mode"
+                aria-label="Open voice mode"
+              >
+                {isRecording && (
+                  <span className="absolute inset-0 rounded-full border-2 border-[#ff5a5f]/40 animate-mic-sonar pointer-events-none" />
                 )}
-              </div>
+                {isTranscribing ? (
+                  <Sparkles className="w-3.5 h-3.5 text-[#ececef] animate-spin" />
+                ) : (
+                  <>
+                    <Mic
+                      className={`relative z-10 h-[18px] w-[18px] stroke-[1.75] transition-all duration-200 ease-out ${
+                        isRecording ? "scale-75 opacity-0" : "scale-100 opacity-100"
+                      }`}
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`absolute z-10 flex h-4 w-4 items-center justify-center gap-[2px] transition-all duration-200 ease-out ${
+                        isRecording ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                      }`}
+                    >
+                      {[0.55, 1, 0.72, 0.9, 0.58].map((weight, index) => (
+                        <span
+                          key={index}
+                          className="w-[2px] rounded-full bg-[#ff5a5f] transition-[height] duration-100 ease-out"
+                          style={{ height: `${3 + audioLevel * 12 * weight}px` }}
+                        />
+                      ))}
+                    </span>
+                  </>
+                )}
+              </button>
+
+              {/* Send / stop */}
+              {isTyping ? (
+                <button
+                  type="button"
+                  onClick={handleStopGeneration}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#6f82f4] text-white transition-all duration-150 hover:brightness-110 active:scale-[0.95]"
+                  title="Stop generation"
+                  aria-label="Stop generation"
+                >
+                  <Square className="relative z-10 h-3.5 w-3.5 fill-current text-white animate-fade-in" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={!inputValue.trim() && !selectedChip && attachments.length === 0}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all duration-150 ${
+                    !inputValue.trim() && !selectedChip && attachments.length === 0
+                      ? "bg-white text-black cursor-default"
+                      : "bg-[#6f82f4] text-white hover:-translate-y-px active:scale-[0.95]"
+                  }`}
+                  aria-label="Send"
+                >
+                  <ArrowUp className="relative z-10 h-[18px] w-[18px] stroke-[1.75] animate-fade-in" />
+                </button>
+              )}
             </div>
 
             {/* Live Voice Recording Status */}
             {isRecording && (
-              <div className="flex items-center gap-1.5 text-[10px] text-rose-400 font-light select-none pb-0.5">
+              <div className="flex items-center gap-1.5 text-[10px] text-rose-400 font-light select-none pt-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
                 <span>Listening in Hindi, English, or Hinglish... Speak now</span>
               </div>
             )}
             {isTranscribing && (
-              <div className="flex items-center gap-1.5 text-[10px] text-[#D4D4D8] font-light select-none pb-0.5">
+              <div className="flex items-center gap-1.5 text-[10px] text-[#D4D4D8] font-light select-none pt-1.5">
                 <Sparkles className="w-3 h-3 text-[#D4D4D8] animate-spin" />
                 <span>Transcribing speech...</span>
               </div>
             )}
             {voiceError && (
-              <div className="text-[10px] text-rose-400 font-light select-none pb-0.5">
+              <div className="text-[10px] text-rose-400 font-light select-none pt-1.5">
                 {voiceError}
               </div>
             )}

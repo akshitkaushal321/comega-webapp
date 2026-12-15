@@ -350,13 +350,23 @@ export async function saveMessage(params: {
   userId: string;
   role: MessageRole;
   content: string;
+  /** Stable id from the optimistic UI bubble. Reused for local + remote rows
+   *  so a reload reconciles by id instead of merging a second copy. */
+  id?: string;
   resources?: GeneratedResource[];
   citations?: SourceReference[];
   sources?: ExternalSource[];
   images?: WebImage[];
 }): Promise<Message> {
   const { conversationId, userId, role, content, resources, citations, sources, images } = params;
-  const msgId = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `msg-${Date.now()}`;
+  const isUuid = (value: unknown): value is string =>
+    typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  const msgId = isUuid(params.id)
+    ? params.id
+    : typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `msg-${Date.now()}`;
   const now = new Date().toISOString();
 
   const messageObj: Message = {

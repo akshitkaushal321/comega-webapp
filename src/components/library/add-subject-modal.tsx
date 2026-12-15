@@ -32,7 +32,8 @@ interface SelectedFile {
   name: string;
   size: number;
   type: string;
-  status: "uploading" | "processing" | "ready";
+  /** Queued files are read for real when the subject is saved. */
+  status: "ready";
   progress: number;
   /** Original File reference — used for content extraction on submit. */
   rawFile: File;
@@ -121,7 +122,7 @@ export const AddSubjectModal = memo(function AddSubjectModal({
     };
   }, [isOpen]);
 
-  // File upload simulation for natural SaaS feel
+  // Files are queued here and read for real when the subject is saved.
   const handleAddFiles = useCallback((fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
 
@@ -145,8 +146,8 @@ export const AddSubjectModal = memo(function AddSubjectModal({
         name: file.name,
         size: file.size,
         type: file.type || "application/pdf",
-        status: "uploading",
-        progress: 0,
+        status: "ready",
+        progress: 100,
         rawFile: file,
       });
     });
@@ -160,43 +161,9 @@ export const AddSubjectModal = memo(function AddSubjectModal({
     }
 
     if (newFiles.length > 0) {
+      // Files are read for real when the subject is saved. There is no upload
+      // to measure here, so no simulated progress is shown.
       setFiles((prev) => [...prev, ...newFiles]);
-
-      // Progressively animate each file's upload & processing lifecycle
-      newFiles.forEach((f) => {
-        let currentProgress = 0;
-        const uploadInterval = setInterval(() => {
-          currentProgress += Math.floor(Math.random() * 20) + 15;
-          if (currentProgress >= 100) {
-            currentProgress = 100;
-            clearInterval(uploadInterval);
-
-            // Transition from uploading to processing
-            setFiles((prev) =>
-              prev.map((item) =>
-                item.id === f.id
-                  ? { ...item, progress: 100, status: "processing" }
-                  : item
-              )
-            );
-
-            // After processing, transition to ready
-            setTimeout(() => {
-              setFiles((prev) =>
-                prev.map((item) =>
-                  item.id === f.id ? { ...item, status: "ready" } : item
-                )
-              );
-            }, 350);
-          } else {
-            setFiles((prev) =>
-              prev.map((item) =>
-                item.id === f.id ? { ...item, progress: currentProgress } : item
-              )
-            );
-          }
-        }, 60);
-      });
     }
   }, []);
 
@@ -269,7 +236,6 @@ export const AddSubjectModal = memo(function AddSubjectModal({
             mimeType: f.type,
             fileSize: f.size,
             status: "ready",
-            pageCount: Math.max(1, Math.floor(f.size / 120000)),
             createdAt: timestamp,
           };
 
@@ -278,11 +244,17 @@ export const AddSubjectModal = memo(function AddSubjectModal({
             if (extracted.isSupported) {
               if (extracted.content !== null) doc.content = extracted.content;
               if (extracted.fileUrl) doc.fileUrl = extracted.fileUrl;
-            } else if (extracted.reason) {
-              doc.error = extracted.reason;
+              if (!doc.content && !doc.fileUrl) {
+                doc.status = "failed";
+                doc.error = extracted.reason ?? "No readable text was found in this file.";
+              }
+            } else {
+              doc.status = "failed";
+              doc.error = extracted.reason ?? "This file type cannot be read for AI study yet.";
             }
           } catch {
-            // Non-critical — save doc without content
+            doc.status = "failed";
+            doc.error = "We couldn't read this file. Try uploading it again.";
           }
 
           return doc;
@@ -497,23 +469,9 @@ export const AddSubjectModal = memo(function AddSubjectModal({
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {file.status === "uploading" && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#579BFF] bg-[#579BFF]/10 px-1.5 py-0.5 rounded-[4px] border border-[#579BFF]/20 tabular-nums">
-                            {file.progress}%
-                          </span>
-                        )}
-
-                        {file.status === "processing" && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#E8C65A] bg-[#E8C65A]/10 px-1.5 py-0.5 rounded-[4px] border border-[#E8C65A]/20">
-                            <Loader2 className="w-2.5 h-2.5 animate-spin" /> Indexing
-                          </span>
-                        )}
-
-                        {file.status === "ready" && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#55C98A] bg-[#55C98A]/10 px-1.5 py-0.5 rounded-[4px] border border-[#55C98A]/20 animate-badge-entrance">
-                            <CheckCircle2 className="w-2.5 h-2.5 animate-checkmark-pop" /> Ready
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#55C98A] bg-[#55C98A]/10 px-1.5 py-0.5 rounded-[4px] border border-[#55C98A]/20 animate-badge-entrance">
+                          <CheckCircle2 className="w-2.5 h-2.5 animate-checkmark-pop" /> Ready to save
+                        </span>
 
                         <button
                           type="button"
@@ -526,16 +484,6 @@ export const AddSubjectModal = memo(function AddSubjectModal({
                         </button>
                       </div>
                     </div>
-
-                    {/* Continuous Progress Bar during upload */}
-                    {file.status === "uploading" && (
-                      <div className="w-full h-1 bg-white/[0.06] rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#579BFF] rounded-full transition-all duration-150 ease-out"
-                          style={{ width: `${file.progress}%` }}
-                        />
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>

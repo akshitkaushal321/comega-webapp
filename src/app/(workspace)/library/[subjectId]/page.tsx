@@ -15,6 +15,7 @@ import {
   Check,
   Loader2,
   Sparkles,
+  ClipboardCheck,
 } from "lucide-react";
 import { Subject, StudyDocument, StudyOutput } from "@/types";
 import {
@@ -34,6 +35,7 @@ import { DeleteConfirmModal } from "@/components/library/delete-confirm-modal";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useAuth } from "@/components/auth/auth-provider";
 import { recordIntelligenceEvent } from "@/lib/intelligence-sharing";
+import { useStudySessionTracker } from "@/lib/use-study-session-tracker";
 
 function getFileIcon(filename: string) {
   const lower = filename.toLowerCase();
@@ -90,10 +92,15 @@ export default function SubjectDetailPage({
   const [actionFeedback, setActionFeedback] = useState<Record<string, "downloaded" | "copied">>({});
 
   const [uploadStates, setUploadStates] = useState<
-    Record<string, { progress: number; status: "uploading" | "processing" | "ready" }>
+    Record<string, { progress: number; status: "uploading" | "processing" | "ready" | "failed" }>
   >({});
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Study-time tracking for this subject (starts on upload/preview actions).
+  const recordStudyActivity = useStudySessionTracker("subject_library", subjectId);
+  // Files stay in memory only for this session so a failed extraction can be
+  // retried without asking the user to pick the file again.
+  const failedFilesRef = useRef<Record<string, File>>({});
 
   // Load subject, documents, and saved outputs
   useEffect(() => {
@@ -123,11 +130,98 @@ export default function SubjectDetailPage({
     };
   }, [subjectId]);
 
+  /**
+   * Extract one file and store the resulting document. Extraction failures are
+   * persisted as `status: "failed"` with a plain-language reason, so the file
+   * is never silently listed as if the tutor could read it.
+   */
+  const processDocument = useCallback(
+    (doc: StudyDocument, file: File) => {
+      setUploadStates((prev) => ({ ...prev, [doc.id]: { progress: 0, status: "processing" } }));
+
+      const finish = (result: StudyDocument) => {
+        // Drop any stored copy first so a retry never double-counts the
+        // subject's document total.
+        deleteDocumentFromStore(result.id);
+        addDocumentToSubject(result);
+        // Guests keep PDF bytes in memory only (never browser storage), so
+        // be upfront that signing in is what makes files permanent.
+        if (!user?.id && (result.mimeType === "application/pdf" || /\.pdf$/i.test(result.filename))) {
+          toast.info("Kept for this session only — sign in to save files permanently.");
+        }
+        if (result.status === "failed") {
+          failedFilesRef.current[result.id] = file;
+        } else {
+          delete failedFilesRef.current[result.id];
+        }
+        setUploadStates((prev) => ({
+          ...prev,
+          [result.id]: { progress: 100, status: result.status === "failed" ? "failed" : "ready" },
+        }));
+      };
+
+      extractFileContent(file)
+        .then((extracted) => {
+          const next: StudyDocument = { ...doc };
+          if (extracted.isSupported) {
+            if (extracted.content !== null) next.content = extracted.content;
+            if (extracted.fileUrl) next.fileUrl = extracted.fileUrl;
+            if (!next.content && !next.fileUrl) {
+              next.status = "failed";
+              next.error = extracted.reason ?? "No readable text was found in this file.";
+            } else {
+              // Persist "ready", not the initial "processing" — otherwise the
+              // library list shows this file as forever "Syncing" after reload.
+              next.status = "ready";
+              delete next.error;
+            }
+          } else {
+            next.status = "failed";
+            next.error = extracted.reason ?? "This file type cannot be read for AI study yet.";
+          }
+          finish(next);
+
+          if (next.status !== "failed" && user?.id) {
+            void recordIntelligenceEvent({
+              userId: user.id,
+              type: "file_uploaded",
+              subjectId: next.subjectId,
+              resourceId: next.id,
+              idempotencyKey: `file:${next.id}`,
+              metadata: {
+                filename: next.filename,
+                mimeType: next.mimeType,
+                fileSize: next.fileSize,
+              },
+            });
+          }
+        })
+        .catch(() => {
+          finish({ ...doc, status: "failed", error: "We couldn't read this file. Try re-uploading it." });
+        });
+    },
+    [user]
+  );
+
+  /** Re-run extraction for a file that is still in memory from this session. */
+  const retryDocument = useCallback(
+    (doc: StudyDocument, e: React.MouseEvent) => {
+      e.stopPropagation();
+      const file = failedFilesRef.current[doc.id];
+      if (!file) {
+        toast.error("The original file is no longer in memory. Please upload it again.");
+        return;
+      }
+      processDocument(doc, file);
+    },
+    [processDocument]
+  );
+
   const handleFilesAdded = useCallback(
     (fileList: FileList | null) => {
       if (!subject || !fileList || fileList.length === 0) return;
 
-      const newDocs: StudyDocument[] = [];
+      const accepted: Array<{ doc: StudyDocument; file: File }> = [];
       const timestamp = new Date().toISOString();
 
       Array.from(fileList).forEach((file, idx) => {
@@ -136,93 +230,35 @@ export default function SubjectDetailPage({
           toast.error(sizeCheck.error ?? "That file is too large to upload.");
           return;
         }
-        const docId = `doc-${Date.now()}-${idx}`;
-        const newDoc: StudyDocument = {
-          id: docId,
-          subjectId: subject.id,
-          storageKey: `docs/${file.name}`,
-          filename: file.name,
-          mimeType: file.type || "application/pdf",
-          fileSize: file.size,
-          status: "ready",
-          pageCount: Math.max(1, Math.floor(file.size / 120000)),
-          createdAt: timestamp,
-        };
-        newDocs.push(newDoc);
-
-        setUploadStates((prev) => ({
-          ...prev,
-          [docId]: { progress: 0, status: "uploading" },
-        }));
-
-        let progress = 0;
-        const uploadInterval = setInterval(() => {
-          progress += Math.floor(Math.random() * 18) + 12;
-          if (progress >= 100) {
-            progress = 100;
-            clearInterval(uploadInterval);
-
-            setUploadStates((prev) => ({
-              ...prev,
-              [docId]: { progress: 100, status: "processing" },
-            }));
-
-            // Extract file content, then save to store
-            extractFileContent(file).then((extracted) => {
-              if (extracted.isSupported) {
-                if (extracted.content !== null) newDoc.content = extracted.content;
-                if (extracted.fileUrl) newDoc.fileUrl = extracted.fileUrl;
-              } else if (extracted.reason) {
-                // Keep the file listed, but remember why it can't feed the tutor.
-                newDoc.error = extracted.reason;
-              }
-
-              setUploadStates((prev) => ({
-                ...prev,
-                [docId]: { progress: 100, status: "ready" },
-              }));
-              addDocumentToSubject(newDoc);
-              if (user?.id) {
-                void recordIntelligenceEvent({
-                  userId: user.id,
-                  type: "file_uploaded",
-                  subjectId: newDoc.subjectId,
-                  resourceId: newDoc.id,
-                  idempotencyKey: `file:${newDoc.id}`,
-                  metadata: {
-                    filename: newDoc.filename,
-                    mimeType: newDoc.mimeType,
-                    fileSize: newDoc.fileSize,
-                  },
-                });
-              }
-            }).catch(() => {
-              // Fallback: save without content
-              setUploadStates((prev) => ({
-                ...prev,
-                [docId]: { progress: 100, status: "ready" },
-              }));
-              addDocumentToSubject(newDoc);
-            });
-          } else {
-            setUploadStates((prev) => ({
-              ...prev,
-              [docId]: { progress, status: "uploading" },
-            }));
-          }
-        }, 55);
+        accepted.push({
+          file,
+          doc: {
+            id: `doc-${Date.now()}-${idx}`,
+            subjectId: subject.id,
+            storageKey: `docs/${file.name}`,
+            filename: file.name,
+            mimeType: file.type || "application/pdf",
+            fileSize: file.size,
+            // "processing" until extraction has actually produced readable
+            // content; page counts come from the file itself, never estimates.
+            status: "processing",
+            createdAt: timestamp,
+          },
+        });
       });
 
-      if (newDocs.length > 0) {
-        setDocs((prev) => [...newDocs, ...prev]);
-        setSubject((prev) =>
-          prev
-            ? { ...prev, documentCount: (prev.documentCount || 0) + newDocs.length }
-            : prev
-        );
-      }
+      if (accepted.length === 0) return;
+      recordStudyActivity();
+
+      setDocs((prev) => [...accepted.map((item) => item.doc), ...prev]);
+      setUploadStates((prev) => {
+        const next = { ...prev };
+        for (const { doc } of accepted) next[doc.id] = { progress: 0, status: "processing" };
+        return next;
+      });
+      for (const item of accepted) processDocument(item.doc, item.file);
     },
-    [subject, user?.id]
+    [processDocument, recordStudyActivity, subject]
   );
 
   const handleConfirmDelete = useCallback(() => {
@@ -230,6 +266,7 @@ export default function SubjectDetailPage({
 
     if (itemToDelete.type === "document") {
       const targetId = itemToDelete.item.id;
+      const snapshot = itemToDelete.item;
       setDeletingItemId(targetId);
       setTimeout(() => {
         deleteDocumentFromStore(targetId);
@@ -241,6 +278,19 @@ export default function SubjectDetailPage({
         );
         setDeletingItemId(null);
         setItemToDelete(null);
+        toast.success(`“${snapshot.filename}” deleted`, {
+          duration: 5000,
+          action: {
+            label: "Undo",
+            onClick: () => {
+              addDocumentToSubject(snapshot);
+              setDocs((prev) => (prev.some((d) => d.id === snapshot.id) ? prev : [snapshot, ...prev]));
+              setSubject((prev) =>
+                prev ? { ...prev, documentCount: (prev.documentCount || 0) + 1 } : prev
+              );
+            },
+          },
+        });
       }, 200);
     } else {
       const targetId = itemToDelete.item.id;
@@ -257,16 +307,29 @@ export default function SubjectDetailPage({
   const handleDownloadDoc = (doc: StudyDocument, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      const dummyContent = `# ${doc.filename}\n\nSubject: ${subject?.title || ""}\nFile size: ${formatFileSize(doc.fileSize)}\nUploaded on: ${new Date(doc.createdAt).toLocaleDateString()}\n\n[Study material file content]`;
-      const blob = new Blob([dummyContent], { type: doc.mimeType || "application/pdf" });
-      const url = URL.createObjectURL(blob);
+      let href = doc.fileUrl;
+      let downloadName = doc.filename;
+
+      if (!href && doc.content) {
+        // The original bytes only exist for PDFs (kept as a data URL). For other
+        // readable files, export the text we actually extracted — never a
+        // placeholder that pretends to be the original file.
+        href = `data:text/plain;charset=utf-8,${encodeURIComponent(doc.content)}`;
+        downloadName = `${doc.filename.replace(/\.[^.]+$/, "")}.txt`;
+      }
+
+      if (!href) {
+        toast.error("The original file isn't stored on this device. Upload it again to download a copy.");
+        return;
+      }
+
       const a = document.createElement("a");
-      a.href = url;
-      a.download = doc.filename;
+      a.href = href;
+      a.download = downloadName;
+      a.rel = "noopener";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
 
       setActionFeedback((prev) => ({ ...prev, [doc.id]: "downloaded" }));
       setTimeout(() => {
@@ -278,6 +341,7 @@ export default function SubjectDetailPage({
       }, 1800);
     } catch (err) {
       console.error(err);
+      toast.error("Couldn't download this file.");
     }
   };
 
@@ -337,7 +401,7 @@ export default function SubjectDetailPage({
       </Link>
 
       {/* ── 1. Subject Header ── */}
-      <div style={{ "--i": 1 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:border-white/[0.16] cm-card cm-reveal">
+      <div style={{ "--i": 1 } as React.CSSProperties} className="p-5 sm:p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-200 hover:border-white/[0.16] cm-card cm-reveal">
         <div>
           <div className="flex items-center gap-2">
             <span
@@ -365,20 +429,29 @@ export default function SubjectDetailPage({
           )}
         </div>
 
-        <Link
-          href={`/tutor?subjectId=${encodeURIComponent(subject.id)}`}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 shrink-0 active:scale-95 cm-glow cm-sheen"
-        >
-          <BotMessageSquare className="w-3.5 h-3.5 text-[#121212]" />
-          Study in Tutor
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href={`/assessment?subjectId=${encodeURIComponent(subject.id)}`}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white/[0.06] hover:bg-white/[0.1] text-[#E5E5E5] text-[13px] sm:text-[14px] font-medium border border-white/[0.08] shadow-sm transition-all duration-200 shrink-0 active:scale-95"
+          >
+            <ClipboardCheck className="w-4 h-4 text-[#579BFF]" />
+            Practice quiz
+          </Link>
+          <Link
+            href={`/tutor?subjectId=${encodeURIComponent(subject.id)}`}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] sm:text-[14px] font-medium shadow-sm transition-all duration-200 shrink-0 active:scale-95 cm-glow cm-sheen"
+          >
+            <BotMessageSquare className="w-3.5 h-3.5 text-[#121212]" />
+            Study in Tutor
+          </Link>
+        </div>
       </div>
 
       {/* ── 2. Syllabus outline (imported or manual) ── */}
       {subject.syllabus?.units?.length ? (
         <div
           style={{ "--i": 2 } as React.CSSProperties}
-          className="p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] shadow-sm cm-card cm-reveal"
+          className="p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm cm-card cm-reveal"
         >
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-[14px] sm:text-[15px] font-medium text-[#E5E5E5]">Syllabus</h2>
@@ -430,7 +503,7 @@ export default function SubjectDetailPage({
           handleFilesAdded(e.dataTransfer.files);
         }}
         onClick={() => fileInputRef.current?.click()}
-        className={`p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-dashed transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col items-center justify-center text-center cursor-pointer group ${
+        className={`p-6 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-dashed transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex flex-col items-center justify-center text-center cursor-pointer group ${
           isDragging
             ? "bg-[#579BFF]/10 border-[#579BFF]/60 scale-[0.995]"
             : "border-white/[0.12] hover:border-white/[0.25] hover:bg-[var(--card-bg)] shadow-sm hover:shadow-md"
@@ -459,6 +532,7 @@ export default function SubjectDetailPage({
           value={activeTab}
           onChange={(val) => setActiveTab(val as "all" | "materials" | "notes")}
           ariaLabel="Subject content filter"
+          className="w-full max-w-[480px]"
           options={[
             { value: "all", label: `All (${docs.length + notes.length})` },
             { value: "materials", label: `Materials (${docs.length})` },
@@ -476,7 +550,7 @@ export default function SubjectDetailPage({
             </h3>
           </div>
 
-          <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
+          <div className="rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-sm">
             {docs.length === 0 ? (
               <div className="p-8 text-center space-y-2 animate-fade-in">
                 <UploadCloud className="w-6 h-6 text-[#71717A] mx-auto cm-float" />
@@ -488,16 +562,17 @@ export default function SubjectDetailPage({
             ) : (
               docs.map((doc) => {
                 const uploadState = uploadStates[doc.id];
-                const isUploading = uploadState?.status === "uploading";
-                const isProcessing = uploadState?.status === "processing";
-                const isReady = !uploadState || uploadState.status === "ready";
+                const isPreparing =
+                  uploadState?.status === "uploading" || uploadState?.status === "processing";
+                const isFailed = uploadState?.status === "failed" || doc.status === "failed";
+                const isReady = !isFailed && !isPreparing;
                 const isBeingDeleted = deletingItemId === doc.id;
                 const feedback = actionFeedback[doc.id];
 
                 return (
                   <div
                     key={doc.id}
-                    onClick={() => setPreviewDoc(doc)}
+                    onClick={() => { recordStudyActivity(); setPreviewDoc(doc); }}
                     className={`grid grid-cols-[minmax(0,1fr)] gap-y-2.5 px-3.5 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-4 sm:gap-y-0 sm:px-4.5 sm:py-3.5 hover:bg-[var(--card-bg)] transition-colors cursor-pointer group ${
                       isBeingDeleted ? "animate-row-delete" : "animate-filter-item"
                     }`}
@@ -520,28 +595,55 @@ export default function SubjectDetailPage({
                         <p className="text-[11px] text-[#A1A1AA] mt-0.5">
                           {formatFileSize(doc.fileSize)} • {new Date(doc.createdAt).toLocaleDateString()}
                         </p>
+                        {isFailed && doc.error && (
+                          <p className="mt-1 max-w-md text-[11px] leading-snug text-[#E8C65A]/90">
+                            Not readable by the tutor: {doc.error}
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-                      {isUploading && (
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[#A1A1AA] tabular-nums">
-                            {uploadState?.progress}%
+                      {isPreparing && (
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#579BFF] cm-skeleton">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>
+                            {/\.pdf$/i.test(doc.filename) || doc.mimeType === "application/pdf"
+                              ? "Extracting PDF…"
+                              : /\.(docx|pptx)$/i.test(doc.filename)
+                                ? "Reading document…"
+                                : "Reading file…"}
                           </span>
-                          <div className="w-16 bg-[var(--card-bg)] h-1 rounded-full overflow-hidden">
-                            <div
-                              className="bg-[#579BFF] h-full transition-all duration-150 cm-grow"
-                              style={{ width: `${uploadState?.progress}%` }}
-                            />
-                          </div>
                         </div>
                       )}
 
-                      {isProcessing && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#579BFF] cm-skeleton">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          <span>Processing…</span>
+                      {isFailed && (
+                        <div
+                          className="flex shrink-0 items-center gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <span className="inline-flex items-center gap-1 rounded-[6px] border border-[#E8C65A]/25 bg-[#E8C65A]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#E8C65A]">
+                            Not indexed
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => retryDocument(doc, e)}
+                            className="flex h-7 items-center gap-1 rounded-[8px] border border-white/[0.08] px-2 text-[11px] font-medium text-[#E5E5E5] transition-colors hover:border-white/25 hover:bg-white/[0.06] sm:h-8"
+                            title="Try reading this file again"
+                          >
+                            Retry
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setItemToDelete({ type: "document", item: doc });
+                            }}
+                            className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[#71717A] transition-colors hover:bg-[#E05252]/10 hover:text-[#E05252] sm:h-8 sm:w-8"
+                            title="Delete document"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
                         </div>
                       )}
 
@@ -583,7 +685,7 @@ export default function SubjectDetailPage({
                           </Link>
 
                           <button
-                            onClick={() => setPreviewDoc(doc)}
+                            onClick={() => { recordStudyActivity(); setPreviewDoc(doc); }}
                             className="flex h-7 w-7 items-center justify-center rounded-[8px] text-[#71717A] transition-colors hover:bg-white/[0.04] hover:text-[#E5E5E5] sm:h-8 sm:w-8"
                             title="Preview file"
                           >
@@ -619,7 +721,7 @@ export default function SubjectDetailPage({
           </div>
 
           {notes.length === 0 ? (
-            <div className="app-empty-state bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] space-y-2.5 py-10 animate-fade-in">
+            <div className="app-empty-state bg-[var(--card-surface)] border border-white/[0.08] space-y-2.5 py-10 animate-fade-in">
               <BotMessageSquare className="w-7 h-7 text-[#71717A] mx-auto opacity-75 cm-float" />
               <p className="text-[14px] font-medium text-[#E5E5E5]">No notes saved for this subject yet</p>
               <p className="text-[12px] text-[#A1A1AA] max-w-sm mx-auto font-normal leading-relaxed">
@@ -643,7 +745,7 @@ export default function SubjectDetailPage({
                   <div
                     key={note.id}
                     onClick={() => setSelectedNote(note)}
-                    className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-bg)] backdrop-blur-md border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[var(--card-bg)] shadow-sm cm-card cm-spot ${
+                    className={`p-4 sm:p-5 rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] hover:border-white/[0.2] transition-all duration-200 flex flex-col justify-between space-y-3 cursor-pointer group hover:bg-[var(--card-bg)] shadow-sm cm-card cm-spot ${
                       isBeingDeleted ? "animate-row-delete" : "animate-filter-item"
                     }`}
                   >

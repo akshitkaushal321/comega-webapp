@@ -139,6 +139,19 @@ export interface SISMSubjectContext {
   subjectId: string;
   subjectTitle: string;
   files: SISMSubjectContextFile[];
+  /** Deterministic fingerprint over all subject documents; invalidates caches on add/update/delete. */
+  subjectVersion?: string;
+  /** Files in Subject Library that are not readable/indexed yet (never pretend to have read them). */
+  unavailableFiles?: Array<{ name: string; status: string; reason: string }>;
+  /** Chapter/section outline across indexed subject documents. */
+  outlines?: Array<{
+    documentId: string;
+    documentTitle: string;
+    headings: Array<{ heading: string; pageNumber: number }>;
+    pageCount: number;
+  }>;
+  /** Follow-up document/chapter hints carried from prior conversation turns. */
+  followUpDocumentHints?: string[];
 }
 
 export interface SISMRequest {

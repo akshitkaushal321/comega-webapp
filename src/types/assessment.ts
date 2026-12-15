@@ -23,9 +23,11 @@ export interface QuizQuestion {
   answerKey: number; // index of correct choice
   rationale: string;
   difficulty?: QuizDifficulty;
-  questionType?: "mcq" | "explain_it_back" | "long_form";
+  questionType?: "mcq" | "true_false" | "application" | "short_answer" | "explain_it_back" | "long_form";
   keyPoints?: string[]; // for long-form / Explain It Back evaluation
   sampleAnswer?: string; // model answer for long-form review
+  /** Short quote/paraphrase from the student's material supporting the answer. */
+  evidence?: string;
   sourceDocumentId?: string;
   sourcePageLocator?: number | string;
   sourceUrl?: string;

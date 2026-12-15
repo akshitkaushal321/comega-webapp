@@ -61,17 +61,23 @@ export function StarSky() {
         const X = W / 2 + (s.x * W * 0.6 - cx * 60 * depth) * k * 1.6;
         const Y = H / 2 + (s.y * H * 0.6 - cy * 40 * depth) * k * 1.6;
         if (X < 0 || X > W || Y < 0 || Y > H) continue;
-        const a = Math.min(1, (1 - s.z) * 1.5 + 0.22) * (0.85 + 0.15 * Math.sin(t * 0.002 + s.p));
-        const r = 0.45 + depth * 1.5;
+        const a = Math.min(1, ((1 - s.z) * 1.5 + 0.22) * 1.25 + 0.08) * (0.85 + 0.15 * Math.sin(t * 0.002 + s.p));
+        const r = 0.7 + depth * 2.4;
         // soft pink halo (like the orb rim glow), then a saturated pink core
-        x.fillStyle = `rgba(255,46,136,${a * 0.38})`;
+        x.fillStyle = `rgba(255,46,136,${a * 0.5})`;
         x.beginPath();
-        x.arc(X, Y, r * 2.6, 0, 6.283);
+        x.arc(X, Y, r * 3, 0, 6.283);
         x.fill();
-        x.fillStyle = `rgba(255,110,175,${a})`;
+        x.fillStyle = `rgba(255,140,200,${a})`;
         x.beginPath();
         x.arc(X, Y, r, 0, 6.283);
         x.fill();
+        if (depth > 0.8) {
+          x.fillStyle = `rgba(255,255,255,${a * 0.9})`;
+          x.beginPath();
+          x.arc(X, Y, r * 0.45, 0, 6.283);
+          x.fill();
+        }
         if (Math.hypot(X - px, Y - py) < 120) near.push([X, Y]);
       }
       // constellation: join the stars around the cursor (kept faint)

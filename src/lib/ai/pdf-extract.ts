@@ -20,7 +20,16 @@
  * directly by the provider router.
  */
 
+import { createHash } from "node:crypto";
 import { getGeminiClient } from "./gemini.ts";
+
+const PDF_CACHE_TTL_MS = 10 * 60_000;
+const PDF_CACHE_MAX = 24;
+const pdfExtractCache = new Map<string, { result: PdfExtractionResult; expiresAt: number }>();
+
+function getPdfCacheKey(base64: string, maxRounds: number, maxOutputTokens: number): string {
+  return `${createHash("sha256").update(base64).digest("hex")}:${maxRounds}:${maxOutputTokens}`;
+}
 
 export interface PdfPageText {
   pageNumber: number;
@@ -110,9 +119,16 @@ export async function extractPdfTextFromBase64(
   filename: string,
   options: PdfExtractOptions = {}
 ): Promise<PdfExtractionResult> {
-  const ai = getGeminiClient();
   const maxOutputTokens = options.maxOutputTokens ?? 8192;
   const maxRounds = Math.max(0, options.maxRounds ?? 6);
+  const cacheKey = getPdfCacheKey(base64, maxRounds, maxOutputTokens);
+  const cached = pdfExtractCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.result;
+  }
+  if (cached) pdfExtractCache.delete(cacheKey);
+
+  const ai = getGeminiClient();
 
   const initialPrompt = `Extract ALL readable educational text from ${filename} — including scanned/image pages (OCR them). ${EXTRACTION_RULES}`;
   let combined = "";
@@ -162,5 +178,108 @@ export async function extractPdfTextFromBase64(
 
   const text = combined.trim();
   const pages = splitExtractionPages(text);
-  return { text, truncated, pages, pageCount: pages.length };
+  const extractionResult: PdfExtractionResult = { text, truncated, pages, pageCount: pages.length };
+  if (text) {
+    if (pdfExtractCache.size >= PDF_CACHE_MAX) {
+      const oldest = pdfExtractCache.keys().next().value;
+      if (oldest !== undefined) pdfExtractCache.delete(oldest);
+    }
+    pdfExtractCache.set(cacheKey, { result: extractionResult, expiresAt: Date.now() + PDF_CACHE_TTL_MS });
+  }
+  return extractionResult;
+}
+
+const SELECTION_STOP_WORDS = new Set([
+  "the", "and", "for", "are", "but", "not", "you", "all", "any", "can", "had", "her", "was", "one",
+  "our", "out", "day", "get", "has", "him", "his", "how", "its", "may", "new", "now", "old", "see",
+  "two", "way", "who", "boy", "did", "she", "use", "with", "from", "that", "this", "what", "when",
+  "where", "which", "while", "about", "into", "over", "than", "then", "them", "they", "there",
+  "these", "those", "does", "explain", "tell", "give", "according", "please", "answer", "question",
+  "file", "files", "document", "pdf", "page", "pages", "chapter", "summarize", "summarise", "summary",
+]);
+
+const WHOLE_DOCUMENT_INTENT = /\b(summar|overview|entire|whole|full|all\s+(of|the)|complete)\b/i;
+
+/**
+ * Selects the prompt passages for a fully extracted PDF without silently
+ * dropping the tail: keeps the opening pages, then the highest-scoring
+ * pages for the question from anywhere in the document (beginning, middle,
+ * or end), reassembled in reading order with `[Page N]` markers intact so
+ * citations stay accurate. Whole-document questions ("summarize the PDF")
+ * sample pages evenly across the document instead of taking only the head.
+ */
+export function selectRelevantExtraction(text: string, question: string, budget: number): string {
+  if (text.length <= budget) return text;
+
+  const pages = splitExtractionPages(text);
+  if (pages.length <= 1) {
+    return `${text.slice(0, budget)}\n[...middle omitted for prompt budget; full text is indexed in the subject library...]\n${text.slice(-Math.floor(budget * 0.15))}`;
+  }
+
+  const render = (page: PdfPageText) => `[Page ${page.pageNumber}]\n${page.text}`;
+
+  if (WHOLE_DOCUMENT_INTENT.test(question)) {
+    // Even stride sampling across the whole document.
+    const avgBlockLen = Math.max(1, render(pages[0]).length + 2);
+    const pagesToTake = Math.max(2, Math.floor(budget / avgBlockLen));
+    const stride = Math.max(1, Math.floor(pages.length / pagesToTake));
+    const picked: PdfPageText[] = [];
+    let used = 0;
+    for (let i = 0; i < pages.length && used < budget; i += stride) {
+      const block = render(pages[i]) + "\n\n";
+      if (used + block.length > budget && picked.length > 0) break;
+      picked.push(pages[i]);
+      used += block.length;
+    }
+    return picked.map(render).join("\n\n");
+  }
+
+  const terms = [
+    ...new Set(
+      (question.toLowerCase().match(/[a-z0-9][a-z0-9+#.-]{2,}/g) ?? []).filter((term) => !SELECTION_STOP_WORDS.has(term))
+    ),
+  ].slice(0, 24);
+
+  const scored = pages.map((page, index) => {
+    const lower = page.text.toLowerCase();
+    let score = 0;
+    for (const term of terms) {
+      if (lower.includes(term)) score += 1 + Math.min(term.length / 12, 1);
+    }
+    return { page, index, score };
+  });
+
+  if (!scored.some((entry) => entry.score > 0)) {
+    return text.slice(0, budget);
+  }
+
+  const chosen = new Set<number>();
+  let used = 0;
+  const take = (index: number) => {
+    if (chosen.has(index)) return;
+    const blockLen = render(pages[index]).length + 2;
+    if (used + blockLen > budget && chosen.size > 0) return;
+    chosen.add(index);
+    used += blockLen;
+  };
+
+  // Opening pages first (title/context), then best matches anywhere.
+  const headerBudget = Math.floor(budget * 0.15);
+  for (let i = 0; i < pages.length && used < headerBudget; i += 1) take(i);
+
+  const ranked = scored
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  for (const entry of ranked) {
+    take(entry.index);
+    // Neighbours keep answers' context intact.
+    take(entry.index - 1);
+    take(entry.index + 1);
+    if (used >= budget) break;
+  }
+
+  return [...chosen]
+    .sort((a, b) => a - b)
+    .map((index) => render(pages[index]))
+    .join("\n\n");
 }

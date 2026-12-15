@@ -57,6 +57,8 @@ export interface RAGSearchQuery {
   accessToken?: string;
   limit?: number;
   similarityThreshold?: number;
+  /** Document titles referenced in follow-up context to prioritize in reranking. */
+  preferredDocuments?: string[];
 }
 
 export interface RAGContext {

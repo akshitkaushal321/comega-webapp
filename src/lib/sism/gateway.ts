@@ -11,9 +11,9 @@
  * never regenerated. No prompt construction happens here.
  */
 
-import { EFFORT_PROFILES } from "@/lib/ai/effort";
-import { streamRoutedChat, type RoutedMessage } from "@/lib/ai/provider-router";
-import type { ProviderGateway, SISMProviderFinish } from "@/types/sism";
+import { EFFORT_PROFILES } from "../ai/effort.ts";
+import { streamRoutedChat, type RoutedMessage } from "../ai/provider-router.ts";
+import type { ProviderGateway, SISMProviderFinish } from "../../types/sism.ts";
 
 /**
  * @deprecated Provider-level routing replaced model-list ordering. Kept so

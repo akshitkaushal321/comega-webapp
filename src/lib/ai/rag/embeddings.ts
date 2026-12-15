@@ -61,18 +61,47 @@ export async function generateBatchEmbeddings(
   preferredModel = "models/gemini-embedding-001"
 ): Promise<(number[] | null)[]> {
   const results: (number[] | null)[] = new Array(chunks.length).fill(null);
-  // Process in batches of 5 to respect rate limits
-  const BATCH_SIZE = 5;
+  const ai = getGenAI();
+  // Gemini accepts many texts per embedContent call (verified live: one call
+  // returns one 768d vector per input). True batches cut a 100+ page ingest
+  // from hundreds of round-trips to a handful; per-chunk fallback keeps the
+  // old behaviour if the batch shape is ever rejected.
+  const BATCH_SIZE = 20;
+
+  const runBatch = async (indices: number[]): Promise<boolean> => {
+    if (!ai || indices.length === 0) return false;
+    try {
+      const response = await ai.models.embedContent({
+        model: preferredModel,
+        contents: indices.map((index) => chunks[index]),
+        config: { outputDimensionality: 768 },
+      });
+      const embeddings = response.embeddings ?? [];
+      if (embeddings.length !== indices.length) return false;
+      indices.forEach((chunkIndex, offset) => {
+        const values = embeddings[offset]?.values;
+        results[chunkIndex] = values && values.length === 768 ? values : null;
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const runPass = async (indices: number[]): Promise<void> => {
     for (let i = 0; i < indices.length; i += BATCH_SIZE) {
       const slice = indices.slice(i, i + BATCH_SIZE);
-      const batchResults = await Promise.all(
-        slice.map((chunkIndex) => generateTextEmbedding(chunks[chunkIndex], preferredModel))
-      );
-      slice.forEach((chunkIndex, offset) => {
-        results[chunkIndex] = batchResults[offset] ?? null;
-      });
+      if (await runBatch(slice)) continue;
+      // Fallback: bounded-concurrency per-chunk calls with model fallback.
+      for (let j = 0; j < slice.length; j += 5) {
+        const subSlice = slice.slice(j, j + 5);
+        const batchResults = await Promise.all(
+          subSlice.map((chunkIndex) => generateTextEmbedding(chunks[chunkIndex], preferredModel))
+        );
+        subSlice.forEach((chunkIndex, offset) => {
+          results[chunkIndex] = batchResults[offset] ?? null;
+        });
+      }
     }
   };
 

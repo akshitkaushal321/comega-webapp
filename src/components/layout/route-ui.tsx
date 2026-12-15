@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 /** Browser-tab titles: "Comega | <section>" instead of one generic tagline. */
 const SECTION_TITLES: Record<string, string> = {
   "/": "Home",
-  "/tutor": "AI Tutor",
+  "/tutor": "AI Chat",
   "/library": "Study Library",
   "/dashboard": "Dashboard",
   "/assessment": "Skill Assessment",

@@ -35,11 +35,12 @@ import {
   recordQuizAttempt,
 } from "@/lib/starter-data";
 import { getStoredSubjects, getStoredDocuments } from "@/lib/subject-store";
-import { buildSubjectContext } from "@/lib/library/subject-context";
+import { buildSubjectContext, isDocumentReadable } from "@/lib/library/subject-context";
 import {
   deleteExam,
   getStoredExams,
   getStoredPlanTasks,
+  loadPlannerFromRemote,
   rescheduleTaskToToday,
   saveExam,
   savePlanTasks,
@@ -148,6 +149,17 @@ export default function PlannerPage() {
     events.forEach((name) => window.addEventListener(name, refresh));
     return () => events.forEach((name) => window.removeEventListener(name, refresh));
   }, [refresh]);
+
+  // Cross-device sync: pull planner rows created on other devices, then
+  // re-read local state (local writes already mirror back to Supabase).
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    void loadPlannerFromRemote().then(() => {
+      if (!cancelled) refresh();
+    });
+    return () => { cancelled = true; };
+  }, [user?.id, refresh]);
 
   useEffect(() => {
     if (!toast) return;
@@ -306,11 +318,18 @@ export default function PlannerPage() {
       setToast("Add the subject before starting a mock test");
       return;
     }
+    // Source gate: mock tests are generated only from this subject's own
+    // uploaded material — never from a generic question bank.
+    const sourceDocs = getStoredDocuments(subject.id);
+    if (!sourceDocs.some((doc) => isDocumentReadable(doc))) {
+      setToast(`Upload study material for “${subject.title}” first — mock tests are generated from your files.`);
+      return;
+    }
     let aiQuestions: QuizQuestion[] | undefined;
     try {
       const subjectContext = buildSubjectContext(
         { id: subject.id, title: subject.title },
-        getStoredDocuments(subject.id)
+        sourceDocs
       ).payload;
       const response = await fetch("/api/assessment/generate", {
         method: "POST",
@@ -323,12 +342,17 @@ export default function PlannerPage() {
           subjectContext,
         }),
       });
-      if (response.ok) {
-        const data = (await response.json()) as { questions?: QuizQuestion[] };
-        if (data.questions?.length) aiQuestions = data.questions;
+      const data = (await response.json().catch(() => null)) as { questions?: QuizQuestion[]; error?: string } | null;
+      if (response.ok && data?.questions?.length) {
+        aiQuestions = data.questions;
+      } else {
+        setToast(data?.error || "Could not generate a mock test from your material. Please try again.");
+        return;
       }
     } catch (error) {
-      console.warn("Mock test generation fell back to local questions:", error);
+      console.warn("Mock test generation failed:", error);
+      setToast("Couldn't reach the question generator. Please try again.");
+      return;
     }
     const { assessment, questions: generated } = createAssessmentQuiz({
       subjectId: subject.id,
@@ -355,7 +379,7 @@ export default function PlannerPage() {
     const exam = exams.find((item) => item.id === mock.examId);
     const subject = subjects.find((item) => item.id === exam?.subjectId);
     const scores = mock.questions.map((question, index) => {
-      if (question.questionType === "long_form") {
+      if (question.questionType === "long_form" || question.questionType === "short_answer" || question.questionType === "explain_it_back") {
         return evaluateExplainItBack({
           questionId: question.id,
           concept: question.topic,
@@ -417,7 +441,7 @@ export default function PlannerPage() {
   }
 
   const mockQuestion = mock?.questions[mock.index];
-  const mockIsLong = mockQuestion?.questionType === "long_form";
+  const mockIsLong = mockQuestion?.questionType === "long_form" || mockQuestion?.questionType === "short_answer" || mockQuestion?.questionType === "explain_it_back";
 
   return (
     <PageTransition>

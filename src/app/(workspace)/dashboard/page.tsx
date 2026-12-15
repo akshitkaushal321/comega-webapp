@@ -5,9 +5,13 @@ import Link from "next/link";
 import {
   ArrowRight,
   BookOpen,
+  Bot,
+  CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   Flame,
   Clock,
+  Layers,
   Sparkles,
   FileQuestion,
   TrendingUp,
@@ -21,12 +25,14 @@ import {
 } from "@/lib/starter-data";
 import type { DashboardSummary, AssignmentStatus } from "@/types/dashboard";
 import { ProgressTrackingChart } from "@/components/dashboard/progress-tracking-chart";
+import { StudyHeatmap } from "@/components/dashboard/study-heatmap";
 import { LearningStrengthsWeaknesses } from "@/components/dashboard/learning-strengths-weaknesses";
 import { PageTransition } from "@/components/layout/page-transition";
 import { emptyDashboardSummary } from "@/lib/services/dashboard-aggregation";
 import { formatStudyDuration } from "@/lib/format-study-duration";
 import { getStableSubjectColor } from "@/lib/ui/subject-color";
 import { getStoredExams } from "@/lib/planner-store";
+import { supabase, isRemoteEnabled } from "@/lib/supabase";
 import { daysBetween, localDay } from "@/lib/planner";
 import {
   getTemporaryDashboardSummary,
@@ -95,6 +101,14 @@ export default function DashboardPage() {
       ? emptyDashboardSummary(user!.id)
       : getDashboardSummary());
   const [nextExam, setNextExam] = useState<{ title: string; days: number } | null>(null);
+  // Remote load failure must be visible (with retry) instead of silently
+  // presenting an all-zeros dashboard as if it were the user's real data.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  // True once remote data (or this user's cache) has arrived, so first-ever
+  // loads show calm skeleton cards instead of a flash of zeros. Returning
+  // users with a cache never see the skeleton.
+  const [remoteSettled, setRemoteSettled] = useState(false);
 
   useEffect(() => {
     const load = () => {
@@ -109,6 +123,22 @@ export default function DashboardPage() {
     return () => window.removeEventListener("comega_planner_updated", load);
   }, []);
 
+  // Instant palette: show this user's last dashboard data immediately while
+  // the fresh fetch runs behind it, so the dashboard never blanks to zeros.
+  useEffect(() => {
+    if (!user?.id || useTempDashboard) return;
+    try {
+      const cached = sessionStorage.getItem(`comega_dashboard_cache_${user.id}`);
+      if (cached) {
+        const parsed = JSON.parse(cached) as DashboardSummary;
+        if (parsed?.userId === user.id) {
+          setSummary(parsed);
+          setRemoteSettled(true);
+        }
+      }
+    } catch { /* cache is best-effort */ }
+  }, [user?.id, useTempDashboard]);
+
   useEffect(() => {
     if (useTempDashboard) {
       let cancelled = false;
@@ -121,9 +151,71 @@ export default function DashboardPage() {
     let cancelled = false;
     void fetch("/api/dashboard", { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then(async (response) => response.ok ? response.json() as Promise<{ summary: DashboardSummary }> : null)
-      .then((data) => { if (!cancelled && data?.summary?.userId === user.id) setSummary(data.summary); })
-      .catch(() => undefined);
+      .then((data) => {
+        if (cancelled) return;
+        setRemoteSettled(true);
+        if (data?.summary?.userId === user.id) {
+          setSummary(data.summary);
+          setLoadError(null);
+          try { sessionStorage.setItem(`comega_dashboard_cache_${user.id}`, JSON.stringify(data.summary)); } catch { /* best-effort */ }
+        } else {
+          setLoadError("Your dashboard data couldn't be loaded. The numbers below may be incomplete.");
+        }
+      })
+      .catch(() => { if (!cancelled) { setRemoteSettled(true); setLoadError("Your dashboard data couldn't be loaded. Check your connection and try again."); } });
     return () => { cancelled = true; };
+  }, [user?.id, session?.access_token, useTempDashboard, retryNonce]);
+
+  // Live updates: new activity on any device refreshes the dashboard. The
+  // Realtime channel covers other devices/tabs when the tables are in the
+  // realtime publication; focus/visibility refetch (via the existing
+  // comega_data_initialized listener) is the always-available baseline.
+  useEffect(() => {
+    if (!user?.id || !session?.access_token || useTempDashboard) return;
+
+    let throttleTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshRemote = () => {
+      if (throttleTimer) return;
+      throttleTimer = setTimeout(() => {
+        throttleTimer = null;
+        window.dispatchEvent(new CustomEvent("comega_data_initialized"));
+      }, 600);
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshRemote();
+    };
+    window.addEventListener("focus", refreshRemote);
+    document.addEventListener("visibilitychange", onVisible);
+
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    if (isRemoteEnabled()) {
+      channel = supabase
+        .channel(`dashboard-live-${user.id}`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "intelligence_events", filter: `user_id=eq.${user.id}` },
+          refreshRemote
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "quiz_attempts", filter: `user_id=eq.${user.id}` },
+          refreshRemote
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "study_sessions", filter: `user_id=eq.${user.id}` },
+          refreshRemote
+        )
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener("focus", refreshRemote);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (throttleTimer) clearTimeout(throttleTimer);
+      if (channel) void supabase.removeChannel(channel);
+    };
   }, [user?.id, session?.access_token, useTempDashboard]);
 
   // Listen to cross-section store mutations (batched with rAF to prevent event-storm lag)
@@ -137,7 +229,12 @@ export default function DashboardPage() {
         } else if (user?.id && session?.access_token) {
           void fetch("/api/dashboard", { headers: { Authorization: `Bearer ${session.access_token}` } })
             .then(async (response) => response.ok ? response.json() as Promise<{ summary: DashboardSummary }> : null)
-            .then((data) => { if (data?.summary?.userId === user.id) setSummary(data.summary); })
+            .then((data) => {
+              if (data?.summary?.userId === user.id) {
+                setSummary(data.summary);
+                try { sessionStorage.setItem(`comega_dashboard_cache_${user.id}`, JSON.stringify(data.summary)); } catch { /* best-effort */ }
+              }
+            })
             .catch(() => undefined);
         } else {
           setSummary(getDashboardSummary());
@@ -177,6 +274,7 @@ export default function DashboardPage() {
     progressDataset,
     subjectProgress = [],
     studyStreakDays = 0,
+    studyHeatmap,
     learningInsights,
   } = summary;
 
@@ -211,6 +309,21 @@ export default function DashboardPage() {
   return (
     <PageTransition>
       <div className="app-page dashboard-page-layout workspace-jet-page font-sans">
+        {loadError && useRemoteDashboard && (
+          <div
+            role="alert"
+            className="order-1 col-span-12 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card-outer)] border border-[#E8C65A]/25 bg-[#E8C65A]/10 px-4 py-3"
+          >
+            <p className="text-[13px] leading-snug text-[#E8C65A]">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="shrink-0 rounded-full border border-white/20 px-3 py-1 text-[12px] font-medium text-white transition-colors hover:bg-white/10"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {/* ── 1. Welcome Banner ── */}
         <div style={{ "--i": 0 } as React.CSSProperties} className="order-1 col-span-12 relative overflow-hidden p-5 min-[1200px]:min-h-[120px] rounded-[var(--radius-card-outer)] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex items-center gap-4 flex-wrap transition-colors duration-200 hover:border-white/[0.16] cm-reveal">
           <div className="relative min-w-0 space-y-1.5">
@@ -274,8 +387,70 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* ── Continue studying + quick actions ── */}
+        {subjectProgress.length > 0 && (
+          <div style={{ "--i": 1 } as React.CSSProperties} className="order-2 col-span-12 cm-reveal">
+            <div className="relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-[var(--radius-card-outer)] border border-white/[0.08] bg-[var(--card-surface)] p-5 shadow-sm transition-colors duration-200 hover:border-white/[0.16]">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#71717A]">Continue studying</p>
+                <h2 className="mt-1 truncate text-[16px] font-medium text-white">
+                  {recentActivities.find((a) => a.type === "tutor_session" || a.type === "quiz_attempt")?.title || subjectProgress[0].subjectTitle}
+                </h2>
+                <p className="mt-0.5 text-[12px] font-normal text-[#A1A1AA]">
+                  {subjectProgress[0].subjectTitle} · {subjectProgress[0].activitySharePercent}% of tracked study time
+                  {subjectProgress[0].averageAssessmentScore !== undefined ? ` · ${subjectProgress[0].averageAssessmentScore}% average score` : ""}
+                </p>
+                <div className="mt-2.5 h-1.5 w-44 overflow-hidden rounded-full border border-white/[0.04] bg-[#181818]">
+                  <div
+                    className="h-full rounded-full transition-all duration-700 cm-grow"
+                    style={{
+                      width: `${subjectProgress[0].activitySharePercent}%`,
+                      backgroundColor: subjectProgress[0].subjectColor || getStableSubjectColor(subjectProgress[0].subjectId, subjectProgress[0].subjectTitle),
+                    }}
+                  />
+                </div>
+              </div>
+              <Link
+                href={`/tutor?subjectId=${encodeURIComponent(subjectProgress[0].subjectId)}${recentActivities.find((a) => a.type === "tutor_session" || a.type === "quiz_attempt")?.title ? `&topic=${encodeURIComponent(recentActivities.find((a) => a.type === "tutor_session" || a.type === "quiz_attempt")!.title)}` : ""}`}
+                className="inline-flex h-11 items-center gap-1.5 rounded-[10px] bg-[#E5E5E5] px-4 text-[13px] font-medium text-[#121212] shadow-sm transition-all duration-200 hover:bg-white active:scale-[0.98]"
+              >
+                Continue
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
+        )}
+
+        <div style={{ "--i": 1 } as React.CSSProperties} className="order-2 col-span-12 grid grid-cols-2 gap-3 cm-reveal lg:grid-cols-4">
+          {[
+            { label: "Ask AI Chat", href: "/tutor", Icon: Bot },
+            { label: "Practice Quiz", href: subjectProgress[0] ? `/assessment?subjectId=${encodeURIComponent(subjectProgress[0].subjectId)}` : "/assessment", Icon: ClipboardCheck },
+            { label: "Review Flashcards", href: "/flashcards", Icon: Layers },
+            { label: "Open Planner", href: "/planner", Icon: CalendarDays },
+          ].map(({ label, href, Icon }) => (
+            <Link
+              key={label}
+              href={href}
+              className="group flex items-center gap-2.5 rounded-[16px] border border-white/[0.08] bg-[var(--card-surface)] px-4 py-3 text-[13px] font-medium text-[#E5E5E5] shadow-sm transition-all duration-200 hover:border-white/[0.16] hover:text-white"
+            >
+              <Icon className="h-4 w-4 shrink-0 text-[#A1A1AA] transition-transform duration-200 group-hover:scale-110 group-hover:text-white" strokeWidth={1.75} />
+              <span className="truncate">{label}</span>
+            </Link>
+          ))}
+        </div>
+
         {/* ── 2. KPI Stats Grid ── */}
-        <div style={{ "--i": 1 } as React.CSSProperties} className="order-2 col-span-12 grid grid-cols-1 md:grid-cols-3 gap-4 cm-reveal">
+        {useRemoteDashboard && !remoteSettled && (
+          <>
+            <div className="order-2 col-span-12 grid grid-cols-1 gap-4 md:grid-cols-3" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="min-h-[124px] animate-pulse rounded-[16px] border border-white/[0.06] bg-white/[0.03]" />
+              ))}
+            </div>
+            <div className="order-3 col-span-12 min-h-[300px] animate-pulse rounded-[var(--radius-card-outer)] border border-white/[0.06] bg-white/[0.03]" aria-hidden="true" />
+          </>
+        )}
+        <div style={{ "--i": 1 } as React.CSSProperties} className={`order-2 col-span-12 grid grid-cols-1 md:grid-cols-3 gap-4 cm-reveal ${useRemoteDashboard && !remoteSettled ? "hidden" : ""}`}>
           <div className="app-surface-card relative min-h-[112px] sm:min-h-[124px] p-3 sm:p-4.5 rounded-[16px] bg-[var(--card-surface)] border border-white/[0.08] shadow-sm flex flex-col justify-between group overflow-hidden cm-card ui-card">
             <div className="flex items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
               <span className="text-[11px] sm:text-[12px] text-[#A1A1AA] font-medium truncate min-w-0" title="Average Score">
@@ -326,16 +501,20 @@ export default function DashboardPage() {
         </div>
 
         {/* ── 3. Middle row: Study Progress + Learning Insights ── */}
-        <div style={{ "--i": 2 } as React.CSSProperties} className="order-3 col-span-12 flex min-[1200px]:col-span-8 min-[1200px]:min-h-[440px] cm-reveal">
+        <div style={{ "--i": 2 } as React.CSSProperties} className={`order-3 col-span-12 flex min-[1200px]:col-span-8 min-[1200px]:min-h-[440px] cm-reveal ${useRemoteDashboard && !remoteSettled ? "hidden" : ""}`}>
           <ProgressTrackingChart dataset={progressDataset} subjectProgress={subjectProgress} />
         </div>
-        <div className="order-4 col-span-12 flex min-[1200px]:col-span-4 min-[1200px]:min-h-[440px]">
+        <div className={`order-4 col-span-12 flex min-[1200px]:col-span-4 min-[1200px]:min-h-[440px] ${useRemoteDashboard && !remoteSettled ? "hidden" : ""}`}>
           <LearningStrengthsWeaknesses
             insights={learningInsights}
             fallbackTopicSignals={topicSignals}
             hideRecommendedAction
             onRecommendedActionChange={handleRecommendedActionChange}
           />
+        </div>
+
+        <div style={{ "--i": 5 } as React.CSSProperties} className="order-5 col-span-12 cm-reveal">
+          <StudyHeatmap days={studyHeatmap} />
         </div>
 
         {subjectProgress.length > 0 && (
@@ -350,7 +529,12 @@ export default function DashboardPage() {
                 const subjectColor = subject.subjectColor
                   || getStableSubjectColor(subject.subjectId, subject.subjectTitle);
                 return (
-                <div key={subject.subjectId} className="p-4 sm:p-4.5 space-y-2">
+                <Link
+                  key={subject.subjectId}
+                  href={`/library/${encodeURIComponent(subject.subjectId)}`}
+                  className="block p-4 sm:p-4.5 space-y-2 transition-colors hover:bg-white/[0.02]"
+                  title={`Open ${subject.subjectTitle} in Library`}
+                >
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-medium text-[#E5E5E5] truncate text-[13px] sm:text-[14px]">{subject.subjectTitle}</span>
                     <span className="text-[11px] text-[#A1A1AA] tabular-nums shrink-0">{formatStudyDuration(subject.activeStudyHours * 3600)} active</span>
@@ -366,7 +550,7 @@ export default function DashboardPage() {
                     <span>{subject.studyFiles} files</span>
                     {subject.averageAssessmentScore !== undefined && <span>{subject.averageAssessmentScore}% average score</span>}
                   </div>
-                </div>
+                </Link>
                 );
               })}
             </div>

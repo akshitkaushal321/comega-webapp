@@ -420,6 +420,11 @@ function buildRequestBody(params: ProviderChatParams, provider: AiProviderId, mo
     max_tokens: params.effort.maxTokens,
     stream,
   };
+  if (provider === "groq" && params.effortLevel === "low") {
+    // Low-effort turns (incl. the greeting/simple fast path) should not spend
+    // seconds on hidden reasoning before the first visible token.
+    body.reasoning_effort = "low";
+  }
   if (provider === "nvidia") {
     // Verified live (2026-12-13): without this, Nemotron VL streams a long
     // silent reasoning_content preamble (8-30s+) before the first content

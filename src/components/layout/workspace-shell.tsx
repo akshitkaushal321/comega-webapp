@@ -18,6 +18,30 @@ const WelcomeModal = dynamic(
   { ssr: false }
 );
 
+/** Slim offline notice (workspace-wide). Data keeps working locally and syncs later. */
+function OfflineBanner() {
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+  if (online) return null;
+  return (
+    <div
+      role="status"
+      className="fixed left-1/2 top-3 z-[60] -translate-x-1/2 rounded-full border border-[#E8C65A]/25 bg-[#17150e]/95 px-3.5 py-1.5 text-[12px] font-normal text-[#E8C65A] shadow-lg backdrop-blur-xl"
+    >
+      You’re offline — changes save on this device and sync when you reconnect.
+    </div>
+  );
+}
+
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isWelcomeOpen, setIsWelcomeOpen] = useState(false);
@@ -51,6 +75,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   return (
     <TutorChatProvider>
+      <OfflineBanner />
       <DesktopSidebar
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={handleToggleSidebar}

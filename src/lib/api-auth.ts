@@ -49,7 +49,7 @@ export function getClientIp(request: Request): string {
   return request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
-function consumeRateLimit(key: string, limit: number, windowMs: number): { allowed: boolean; retryAfter: number } {
+export function consumeRateLimit(key: string, limit: number, windowMs: number): { allowed: boolean; retryAfter: number } {
   const now = Date.now();
   const existing = windows.get(key);
   if (!existing || existing.resetAt <= now) {

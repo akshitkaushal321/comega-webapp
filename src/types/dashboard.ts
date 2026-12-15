@@ -90,6 +90,13 @@ export interface LearningInsights {
   weaknesses: LearningTopicInsight[];
 }
 
+export interface StudyHeatmapDay {
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  /** Verified active study seconds for that day. */
+  seconds: number;
+}
+
 export interface DashboardSummary {
   userId: string;
   totalStudyHoursThisWeek: number;
@@ -100,6 +107,8 @@ export interface DashboardSummary {
   nextActions: NextActionRecommendation[];
   subjectProgress?: SubjectProgressSummary[];
   studyStreakDays?: number;
+  /** Per-day verified study seconds for the activity heatmap (oldest → newest). */
+  studyHeatmap?: StudyHeatmapDay[];
   isTemporary?: boolean;
   sessionId?: string;
   assignments?: Assignment[];

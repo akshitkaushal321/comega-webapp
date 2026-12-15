@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authorizeApiRequest, createUserSupabaseClient } from "@/lib/api-auth";
 import { extractPdfTextFromBase64, type PdfPageText } from "@/lib/ai/pdf-extract";
+import { extractOfficeTextFromBase64, isOfficeAttachment } from "@/lib/ai/office-extract";
 import { chunkDocumentPages, chunkDocumentText } from "@/lib/ai/rag/chunker";
 import { generateBatchEmbeddings } from "@/lib/ai/rag/embeddings";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/documents/limits";
@@ -124,6 +125,8 @@ export async function POST(request: Request) {
       content = extracted.text;
       pages = extracted.pages;
       extractionTruncated = extracted.truncated;
+    } else if (!content && document.storage_key) {
+      content = await extractStoredDocumentText(supabase, document.storage_key, document.filename, document.mime_type, auth.userId);
     }
     if (!content) {
       await failJob("No readable text was found in this document.");
@@ -154,41 +157,53 @@ export async function POST(request: Request) {
       );
     }
 
-    const embeddings = await generateBatchEmbeddings(
-      chunks.map((chunk) => chunk.contextualContent || chunk.content)
-    );
-    const embeddedSoFar = embeddings.filter((embedding) => embedding?.length === 768).length;
-    if (embeddedSoFar === 0) {
-      // FTS-only indexing silently degrades retrieval — fail loudly instead
-      // of upserting chunks with null embeddings.
-      await markFailed(supabase, document.id, auth.userId, "Embedding provider returned no vectors.");
-      await failJob("Embedding provider returned no vectors.");
-      return NextResponse.json(
-        { error: "Document embeddings could not be generated. Please try again." },
-        { status: 502 }
-      );
-    }
-    const records = chunks.map((chunk, index) => ({
-      id: chunk.id,
-      user_id: auth.userId,
-      document_id: document.id,
-      subject_id: subjectId,
-      document_title: document.filename,
-      chunk_index: chunk.chunkIndex,
-      page_number: chunk.pageNumber,
-      section_heading: chunk.metadata?.sectionHeading || null,
-      content: chunk.content,
-      token_count: chunk.tokenCount || null,
-      metadata: chunk.metadata || {},
-      embedding: embeddings[index]?.length === 768 ? embeddings[index] : null,
-    }));
+    // Embed + upsert in batches: a failure mid-document keeps earlier batches
+    // (deterministic chunk ids make a retry/resume safe) and page checkpoints
+    // written per batch show exactly how far indexing got. Embedding every
+    // chunk before the first upsert meant one provider hiccup lost all work.
+    let embeddedCount = 0;
+    let batchFailure: string | null = null;
+    const byPage = new Map<number, { chunkCount: number; chars: number; allEmbedded: boolean }>();
 
-    // Batched upserts keep large documents within request payload limits;
-    // deterministic chunk ids make a partial failure safely resumable.
-    for (let i = 0; i < records.length; i += UPSERT_BATCH_SIZE) {
-      const { error: upsertError } = await supabase
-        .from("document_chunks")
-        .upsert(records.slice(i, i + UPSERT_BATCH_SIZE), { onConflict: "id" });
+    for (let batchStart = 0; batchStart < chunks.length; batchStart += UPSERT_BATCH_SIZE) {
+      const batchChunks = chunks.slice(batchStart, batchStart + UPSERT_BATCH_SIZE);
+      const batchEmbeddings = await generateBatchEmbeddings(
+        batchChunks.map((chunk) => chunk.contextualContent || chunk.content)
+      );
+      const batchEmbedded = batchEmbeddings.filter((embedding) => embedding?.length === 768).length;
+
+      if (batchEmbedded === 0) {
+        // FTS-only indexing silently degrades retrieval — fail loudly instead
+        // of upserting chunks with null embeddings.
+        batchFailure = "Embedding provider returned no vectors.";
+        break;
+      }
+
+      const records = batchChunks.map((chunk, offset) => ({
+        id: chunk.id,
+        user_id: auth.userId,
+        document_id: document.id,
+        subject_id: subjectId,
+        document_title: document.filename,
+        chunk_index: chunk.chunkIndex,
+        page_number: chunk.pageNumber,
+        section_heading: chunk.metadata?.sectionHeading || null,
+        content: chunk.content,
+        token_count: chunk.tokenCount || null,
+        metadata: chunk.metadata || {},
+        embedding: batchEmbeddings[offset]?.length === 768 ? batchEmbeddings[offset] : null,
+      }));
+
+      let upsertError: { message: string } | null = null;
+      for (let attempt = 0; attempt < 2 && !upsertError; attempt += 1) {
+        const result = await supabase
+          .from("document_chunks")
+          .upsert(records, { onConflict: "id" });
+        upsertError = result.error;
+        if (upsertError && attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+      }
       if (upsertError) {
         await markFailed(supabase, document.id, auth.userId, upsertError.message);
         await failJob(upsertError.message);
@@ -197,6 +212,46 @@ export async function POST(request: Request) {
           { status: 503 }
         );
       }
+
+      embeddedCount += batchEmbedded;
+      batchChunks.forEach((chunk, offset) => {
+        const entry = byPage.get(chunk.pageNumber) ?? { chunkCount: 0, chars: 0, allEmbedded: true };
+        entry.chunkCount += 1;
+        entry.chars += chunk.content.length;
+        entry.allEmbedded = entry.allEmbedded && batchEmbeddings[offset]?.length === 768;
+        byPage.set(chunk.pageNumber, entry);
+      });
+
+      // Checkpoint after every batch (feature-detected).
+      if (pages?.length) {
+        await upsertPageStatuses(
+          supabase,
+          auth.userId,
+          document.id,
+          [...byPage.entries()].map(([pageNumber, stats]) => ({
+            documentId: document.id,
+            pageNumber,
+            status: stats.allEmbedded ? ("embedded" as const) : ("chunked" as const),
+            chunkCount: stats.chunkCount,
+            extractedChars: stats.chars,
+            retryCount: 0,
+            error: null,
+          }))
+        );
+        if (job) {
+          await setJobStatus(supabase, job.id, "running", { completedPages: byPage.size });
+        }
+      }
+    }
+
+    if (embeddedCount === 0 || batchFailure) {
+      const message = batchFailure ?? "Embedding provider returned no vectors.";
+      await markFailed(supabase, document.id, auth.userId, message);
+      await failJob(message);
+      return NextResponse.json(
+        { error: "Document embeddings could not be generated. Please try again." },
+        { status: 502 }
+      );
     }
 
     const { error: staleChunksError } = await supabase
@@ -209,17 +264,9 @@ export async function POST(request: Request) {
       console.warn("Could not remove stale document chunks:", staleChunksError.message);
     }
 
-    // Per-page checkpoints (feature-detected): meaningful progress + recovery
-    // state instead of one opaque processing flag.
+    // Final per-page checkpoint (feature-detected): meaningful progress +
+    // recovery state instead of one opaque processing flag.
     if (pages?.length) {
-      const byPage = new Map<number, { chunkCount: number; chars: number; allEmbedded: boolean }>();
-      chunks.forEach((chunk, index) => {
-        const entry = byPage.get(chunk.pageNumber) ?? { chunkCount: 0, chars: 0, allEmbedded: true };
-        entry.chunkCount += 1;
-        entry.chars += chunk.content.length;
-        entry.allEmbedded = entry.allEmbedded && embeddings[index]?.length === 768;
-        byPage.set(chunk.pageNumber, entry);
-      });
       await upsertPageStatuses(
         supabase,
         auth.userId,
@@ -235,12 +282,10 @@ export async function POST(request: Request) {
         }))
       );
     }
-
-    const embeddedCount = embeddings.filter((embedding) => embedding?.length === 768).length;
-    const ragStatus = embeddedCount === records.length && !extractionTruncated ? "indexed" : "partial";
+    const ragStatus = embeddedCount === chunks.length && !extractionTruncated ? "indexed" : "partial";
     const ragError = extractionTruncated
       ? "Extraction reached the provider output limit; later pages may be missing."
-      : embeddedCount !== records.length
+      : embeddedCount !== chunks.length
         ? "Some chunks could not be embedded."
         : null;
     const { error: statusError } = await supabase
@@ -266,7 +311,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       documentId: document.id,
-      chunks: records.length,
+      chunks: chunks.length,
       embeddedChunks: embeddedCount,
       status: ragStatus,
       truncated: extractionTruncated,
@@ -302,6 +347,31 @@ async function extractPdfText(
   const data = Buffer.from(await file.arrayBuffer()).toString("base64");
   const result = await extractPdfTextFromBase64(data, filename, { signal });
   return { text: result.text, pages: result.pages, truncated: result.truncated };
+}
+
+async function extractStoredDocumentText(
+  supabase: NonNullable<ReturnType<typeof createUserSupabaseClient>>,
+  storageKey: string,
+  filename: string,
+  mimeType: string,
+  userId: string
+): Promise<string> {
+  const bucketPrefix = "study-files/";
+  const path = storageKey.startsWith(bucketPrefix) ? storageKey.slice(bucketPrefix.length) : storageKey;
+  if (!path || path.startsWith("/") || path.split("/")[0] !== userId) {
+    throw new Error("The document storage path does not belong to the authenticated user.");
+  }
+  const { data: file, error } = await supabase.storage.from("study-files").download(path);
+  if (error || !file) throw new Error("Could not download the private study document.");
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error(`Documents larger than ${MAX_UPLOAD_LABEL} cannot be indexed.`);
+  }
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (isOfficeAttachment(filename, mimeType)) {
+    return extractOfficeTextFromBase64(buffer.toString("base64"), filename).trim();
+  }
+  const decoded = buffer.toString("utf8");
+  return decoded.includes("\u0000") ? "" : decoded.trim();
 }
 
 async function markFailed(

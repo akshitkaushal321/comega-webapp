@@ -11,6 +11,7 @@ import {
   ArrowRight,
   FileText,
   Award,
+  Layers,
 } from "lucide-react";
 import type {
   QuizQuestion,
@@ -244,6 +245,7 @@ export function ResultsView({
             const isCorrect = userAnswer === q.answerKey;
             const confidence = confidences[idx] || confidences[q.id] || "medium";
             const explain = explainSubmissions[q.id];
+            const isWritten = q.questionType === "explain_it_back" || q.questionType === "long_form" || q.questionType === "short_answer";
 
             return (
               <div
@@ -266,7 +268,7 @@ export function ResultsView({
                     </span>
                   </div>
 
-                  {q.questionType === "explain_it_back" ? (
+                  {isWritten ? (
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#579BFF] bg-[#579BFF]/10 px-2.5 py-0.5 rounded-[6px] border border-[#579BFF]/20 font-medium shrink-0">
                       Score: {explain?.score ?? 0}%
                     </span>
@@ -282,7 +284,28 @@ export function ResultsView({
                 </div>
 
                 {/* Explanation / Rationale */}
-                {q.questionType !== "explain_it_back" && q.choices.length > 0 && (
+                {isWritten ? (
+                  <div className="text-[12px] text-[#A1A1AA] bg-[#141414] p-3 rounded-[9px] border border-white/[0.05] space-y-1.5 leading-relaxed">
+                    <div>
+                      <span className="font-medium text-[#E5E5E5]">Model answer: </span>
+                      <span className="font-normal">{q.sampleAnswer || q.rationale}</span>
+                    </div>
+                    {q.keyPoints && q.keyPoints.length > 0 && (
+                      <div className="font-normal">Key points: {q.keyPoints.join(" · ")}</div>
+                    )}
+                    {explain && (
+                      <div className="font-normal">{explain.clarityFeedback}</div>
+                    )}
+                    {q.evidence && (
+                      <div className="italic text-[#8FBEFF]">From your material: “{q.evidence}”</div>
+                    )}
+                    {q.sourcePageLocator && (
+                      <div className="text-[11px] text-[#579BFF] pt-0.5 flex items-center gap-1">
+                        <FileText className="w-3 h-3" /> Note Source: {q.sourcePageLocator}
+                      </div>
+                    )}
+                  </div>
+                ) : q.choices.length > 0 && (
                   <div className="text-[12px] text-[#A1A1AA] bg-[#141414] p-3 rounded-[9px] border border-white/[0.05] space-y-1.5 leading-relaxed">
                     <div className="font-medium text-[#E5E5E5]">
                       Correct Answer: {q.choices[q.answerKey]}
@@ -291,6 +314,9 @@ export function ResultsView({
                       <div className="text-[#E05252]">Your Answer: {q.choices[userAnswer]}</div>
                     )}
                     <p className="font-normal">{q.rationale}</p>
+                    {q.evidence && (
+                      <div className="italic text-[#8FBEFF]">From your material: “{q.evidence}”</div>
+                    )}
                     {q.sourcePageLocator && (
                       <div className="text-[11px] text-[#579BFF] pt-0.5 flex items-center gap-1">
                         <FileText className="w-3 h-3" /> Note Source: {q.sourcePageLocator}
@@ -305,7 +331,7 @@ export function ResultsView({
       </div>
 
       {/* ── 6. Bottom Navigation Controls ── */}
-      <div className="flex items-center justify-between pt-3 border-t border-white/[0.08]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.08]">
         <button
           type="button"
           onClick={onRetake}
@@ -315,13 +341,39 @@ export function ResultsView({
           <span>Retake Quiz</span>
         </button>
 
-        <Link
-          href="/assessment"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] font-medium shadow-sm transition-all duration-200 active:scale-[0.98]"
-        >
-          <span>Return to Assessment Hub</span>
-          <ArrowRight className="w-3.5 h-3.5 text-[#121212]" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {weakTopics.length > 0 && (
+            <>
+              <Link
+                href={`/tutor?topic=${encodeURIComponent(weakTopics[0])}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-[#579BFF]/10 hover:bg-[#579BFF]/20 border border-[#579BFF]/25 text-[13px] font-medium text-[#8FBEFF] transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Review in Tutor</span>
+              </Link>
+              <Link
+                href={`/flashcards?topic=${encodeURIComponent(weakTopics[0])}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[13px] font-medium text-[#E5E5E5] transition-colors"
+              >
+                <Layers className="w-3.5 h-3.5 text-[#A1A1AA]" />
+                <span>Make flashcards</span>
+              </Link>
+            </>
+          )}
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[13px] font-medium text-[#E5E5E5] transition-colors"
+          >
+            <span>Dashboard</span>
+          </Link>
+          <Link
+            href="/assessment"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#E5E5E5] hover:bg-white text-[#121212] text-[13px] font-medium shadow-sm transition-all duration-200 active:scale-[0.98]"
+          >
+            <span>Return to Assessment Hub</span>
+            <ArrowRight className="w-3.5 h-3.5 text-[#121212]" />
+          </Link>
+        </div>
       </div>
     </div>
   );

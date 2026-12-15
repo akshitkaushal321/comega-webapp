@@ -35,6 +35,7 @@ import {
   updateAccountPassword,
   getAccountStats,
   clearAllUserChatHistory,
+  deleteAllUserLearningData,
   exportUserDataAsJSON,
   submitSupportRequest,
   AccountStats,
@@ -89,6 +90,12 @@ export default function SettingsPage() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [clearSuccess, setClearSuccess] = useState(false);
+  // Full learning-data erasure (separate from chat-only clearing above).
+  const [showDeleteDataConfirm, setShowDeleteDataConfirm] = useState(false);
+  const [isDeletingData, setIsDeletingData] = useState(false);
+  const [deleteDataSuccess, setDeleteDataSuccess] = useState(false);
+  const [deleteDataError, setDeleteDataError] = useState<string | null>(null);
+  const [storageInfo, setStorageInfo] = useState<{ bytes: number; percent: number } | null>(null);
 
   // Export Data state
   const [isExporting, setIsExporting] = useState(false);
@@ -110,6 +117,21 @@ export default function SettingsPage() {
   useEffect(() => {
     getAccountStats(user?.id || "").then(setStats);
   }, [user?.id]);
+
+  // Local storage usage (browser quota is ~5 MB; documents cache is the bulk).
+  useEffect(() => {
+    if (activeSection !== "privacy") return;
+    try {
+      let bytes = 0;
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key) bytes += (key.length + (localStorage.getItem(key)?.length ?? 0)) * 2;
+      }
+      setStorageInfo({ bytes, percent: Math.min(100, Math.round((bytes / (5 * 1024 * 1024)) * 100)) });
+    } catch {
+      setStorageInfo(null);
+    }
+  }, [activeSection]);
 
   // Restore a guest name saved during an earlier session (client-only).
   useEffect(() => {
@@ -188,6 +210,22 @@ export default function SettingsPage() {
       setClearSuccess(true);
       setStats((prev) => ({ ...prev, conversationCount: 0, messageCount: 0 }));
       setTimeout(() => setClearSuccess(false), 3000);
+    }
+  };
+
+  const handleDeleteAllData = async () => {
+    setIsDeletingData(true);
+    setDeleteDataError(null);
+    const res = await deleteAllUserLearningData(user?.id || "");
+    setIsDeletingData(false);
+
+    if (res.success) {
+      setShowDeleteDataConfirm(false);
+      setDeleteDataSuccess(true);
+      setStats({ conversationCount: 0, messageCount: 0, subjectCount: 0 });
+      setTimeout(() => setDeleteDataSuccess(false), 4000);
+    } else {
+      setDeleteDataError(res.error || "Could not delete your learning data. Please try again.");
     }
   };
 
@@ -670,6 +708,28 @@ export default function SettingsPage() {
             </div>
           </div>
 
+          {storageInfo && (
+            <div className="rounded-2xl border border-white/[0.08] bg-[#12121A] p-3.5">
+              <div className="flex items-center justify-between text-[12px]">
+                <span className="font-normal text-[#9B9BAA]">Storage on this device</span>
+                <span className="tabular-nums text-[#E5E5E5]">
+                  {(storageInfo.bytes / (1024 * 1024)).toFixed(1)} MB · {storageInfo.percent}%
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full border border-white/[0.06] bg-white/[0.04]">
+                <div
+                  className={`h-full rounded-full ${storageInfo.percent >= 85 ? "bg-[#E8C65A]" : "bg-[#55C98A]"}`}
+                  style={{ width: `${Math.max(2, storageInfo.percent)}%` }}
+                />
+              </div>
+              <p className="mt-2 text-[11px] font-normal text-[#71717A]">
+                {user
+                  ? "Your account data is also saved safely on the server — this is just the offline cache on this device."
+                  : "Guest data lives only in this session on this device and is cleared when you reopen the app."}
+              </p>
+            </div>
+          )}
+
           {/* Chat History Management */}
           <SettingsCard
             title="Chat History Management"
@@ -728,6 +788,67 @@ export default function SettingsPage() {
                   <span>Export JSON</span>
                 </button>
               </div>
+            </div>
+          </SettingsCard>
+
+          {/* Full learning-data erasure */}
+          <SettingsCard
+            title="Delete Learning Data"
+            description="Permanently erase everything Comega stores about your learning — chats, subjects, files, quiz history, flashcards, planner, and study analytics. This cannot be undone."
+          >
+            <div className="space-y-3 pt-1">
+              {showDeleteDataConfirm ? (
+                <div className="space-y-3 rounded-xl border border-rose-500/25 bg-rose-500/[0.06] p-3.5">
+                  <p className="text-[13px] leading-relaxed text-rose-200">
+                    Delete all your learning data from this account and this device? Your sign-in account itself stays, but subjects, progress, and history will be gone everywhere.
+                  </p>
+                  {deleteDataError && <p className="text-[13px] text-rose-300">{deleteDataError}</p>}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDeleteAllData}
+                      disabled={isDeletingData}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500 px-3.5 py-1.5 text-[13px] font-medium text-white transition-all hover:bg-rose-400 disabled:opacity-50"
+                    >
+                      {isDeletingData ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                      <span>{isDeletingData ? "Deleting…" : "Yes, delete everything"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setShowDeleteDataConfirm(false); setDeleteDataError(null); }}
+                      disabled={isDeletingData}
+                      className="rounded-lg border border-white/15 bg-white/[0.04] px-3.5 py-1.5 text-[13px] font-medium text-white transition-all hover:bg-white/[0.08] disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between p-3 rounded-xl bg-white/[0.02] border border-white/[0.05]">
+                  <div>
+                    <h3 className="text-[13px] sm:text-[14px] font-medium text-white">Erase All Learning Data</h3>
+                    <p className="text-[12px] text-gray-400 font-normal">Removes chats, library, assessments, flashcards, planner and analytics</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteDataConfirm(true)}
+                    className="px-3.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 text-[13px] font-medium transition-all flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Delete All</span>
+                  </button>
+                </div>
+              )}
+
+              {deleteDataSuccess && (
+                <p className="text-[13px] text-emerald-400 flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>All learning data has been deleted.</span>
+                </p>
+              )}
+              {!user?.id && !showDeleteDataConfirm && (
+                <p className="text-[12px] text-gray-500 font-normal">Sign in to erase data stored against your account.</p>
+              )}
             </div>
           </SettingsCard>
         </div>

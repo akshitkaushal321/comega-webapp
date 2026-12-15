@@ -128,6 +128,62 @@ export function getSubjectById(id: string): Subject | undefined {
   return subjects.find((s) => s.id === id);
 }
 
+/* ─── Document storage quota guard ─────────────────────────────────────────
+ * localStorage is capped (~5 MB) and a single PDF data URL can exceed that
+ * alone — that was the QuotaExceededError on subject creation. Rules:
+ * - PDF/image bytes (data: URLs) are NEVER persisted to localStorage. They
+ *   live in memory for this session (guests) or in Supabase Storage
+ *   (signed-in, mirrored by subject-store) and are re-attached from memory
+ *   while the session lasts.
+ * - If the quota still blows up (many large text files), cached extracted
+ *   content is shed oldest-first and the write retried — the save never
+ *   throws to the UI. Signed-in content re-syncs from the server.
+ */
+const inMemoryFileUrls = new Map<string, string>();
+
+function sanitizeDocsForStorage(docs: StudyDocument[]): StudyDocument[] {
+  return docs.map((doc) => {
+    if (typeof doc.fileUrl === "string" && doc.fileUrl.startsWith("data:")) {
+      inMemoryFileUrls.set(doc.id, doc.fileUrl);
+      return { ...doc, fileUrl: undefined };
+    }
+    return doc;
+  });
+}
+
+function attachInMemoryFileUrls(docs: StudyDocument[]): StudyDocument[] {
+  return docs.map((doc) =>
+    !doc.fileUrl && inMemoryFileUrls.has(doc.id)
+      ? { ...doc, fileUrl: inMemoryFileUrls.get(doc.id) }
+      : doc
+  );
+}
+
+function persistDocuments(docs: StudyDocument[]): StudyDocument[] {
+  const sanitized = sanitizeDocsForStorage(docs);
+  try {
+    localStorage.setItem(STORAGE_KEYS.DOCUMENTS, JSON.stringify(sanitized));
+    return attachInMemoryFileUrls(sanitized);
+  } catch {
+    // Quota: shed cached extracted content (oldest first), keep metadata rows.
+    const byAge = [...sanitized].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    let candidate = byAge.map((doc) => ({ ...doc, content: undefined }));
+    try {
+      localStorage.setItem(STORAGE_KEYS.DOCUMENTS, JSON.stringify(candidate));
+      return attachInMemoryFileUrls(candidate);
+    } catch {
+      // Last resort: keep only metadata for the newest 200 documents.
+      candidate = candidate.slice(0, 200);
+      try {
+        localStorage.setItem(STORAGE_KEYS.DOCUMENTS, JSON.stringify(candidate));
+      } catch (e) {
+        console.warn("Could not persist documents (storage full):", e);
+      }
+      return attachInMemoryFileUrls(candidate);
+    }
+  }
+}
+
 export function saveNewSubject(subject: Subject, initialDocs: StudyDocument[] = []): Subject[] {
   if (typeof window === "undefined") return [subject];
   try {
@@ -137,8 +193,7 @@ export function saveNewSubject(subject: Subject, initialDocs: StudyDocument[] = 
 
     if (initialDocs.length > 0) {
       const currentDocs = getStoredDocuments();
-      const updatedDocs = [...initialDocs, ...currentDocs];
-      localStorage.setItem(STORAGE_KEYS.DOCUMENTS, JSON.stringify(updatedDocs));
+      persistDocuments([...initialDocs, ...currentDocs]);
     }
 
     window.dispatchEvent(new CustomEvent("comega_subjects_updated"));
@@ -159,7 +214,10 @@ export function deleteSubject(subjectId: string): Subject[] {
     // Also delete associated documents
     const currentDocs = getStoredDocuments();
     const remainingDocs = currentDocs.filter((d) => d.subjectId !== subjectId);
-    localStorage.setItem(STORAGE_KEYS.DOCUMENTS, JSON.stringify(remainingDocs));
+    for (const doc of currentDocs) {
+      if (doc.subjectId === subjectId) inMemoryFileUrls.delete(doc.id);
+    }
+    persistDocuments(remainingDocs);
 
     // Also delete associated assignments and outputs
     const currentAssigns = getStoredAssignments();
@@ -189,7 +247,8 @@ export function getStoredDocuments(subjectId?: string): StudyDocument[] {
     const docs: StudyDocument[] = Array.isArray(parsed)
       ? parsed.filter((d: StudyDocument) => d.id !== "doc-1" && d.id !== "test-file-os")
       : [];
-    return subjectId ? docs.filter((d) => d.subjectId === subjectId) : docs;
+    const attached = attachInMemoryFileUrls(docs);
+    return subjectId ? attached.filter((d) => d.subjectId === subjectId) : attached;
   } catch (e) {
     console.error("Failed to load documents:", e);
     return [];
@@ -200,8 +259,7 @@ export function addDocumentToSubject(doc: StudyDocument): StudyDocument[] {
   if (typeof window === "undefined") return [doc];
   try {
     const currentDocs = getStoredDocuments();
-    const updatedDocs = [doc, ...currentDocs.filter((d) => d.id !== doc.id)];
-    localStorage.setItem(STORAGE_KEYS.DOCUMENTS, JSON.stringify(updatedDocs));
+    const updatedDocs = persistDocuments([doc, ...currentDocs.filter((d) => d.id !== doc.id)]);
 
     // Increment documentCount on subject
     const currentSubjects = getStoredSubjects();
@@ -239,8 +297,8 @@ export function deleteDocumentFromStore(docId: string): StudyDocument[] {
   try {
     const currentDocs = getStoredDocuments();
     const targetDoc = currentDocs.find((d) => d.id === docId);
-    const updatedDocs = currentDocs.filter((d) => d.id !== docId);
-    localStorage.setItem(STORAGE_KEYS.DOCUMENTS, JSON.stringify(updatedDocs));
+    inMemoryFileUrls.delete(docId);
+    const updatedDocs = persistDocuments(currentDocs.filter((d) => d.id !== docId));
 
     if (targetDoc) {
       // Decrement documentCount on subject
@@ -464,6 +522,28 @@ export function recordQuizAttempt(
     return list;
   } catch {
     return [fullAttempt];
+  }
+}
+
+/**
+ * Merge attempts fetched from Supabase (another device) into the local store.
+ * Existing local attempts win (they carry per-question responses the remote
+ * rows don't), missing ones are prepended, and no activity is recorded —
+ * this is a sync, not a new completion.
+ */
+export function mergeRemoteQuizAttempts(remoteAttempts: AssessmentAttempt[]): AssessmentAttempt[] {
+  if (typeof window === "undefined" || remoteAttempts.length === 0) return getStoredQuizAttempts();
+  try {
+    const local = getStoredQuizAttempts();
+    const known = new Set(local.map((attempt) => attempt.id));
+    const missing = remoteAttempts.filter((attempt) => attempt?.id && !known.has(attempt.id));
+    if (missing.length === 0) return local;
+    const merged = [...missing, ...local].sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+    localStorage.setItem(STORAGE_KEYS.QUIZ_ATTEMPTS, JSON.stringify(merged));
+    window.dispatchEvent(new CustomEvent("comega_attempts_updated"));
+    return merged;
+  } catch {
+    return getStoredQuizAttempts();
   }
 }
 

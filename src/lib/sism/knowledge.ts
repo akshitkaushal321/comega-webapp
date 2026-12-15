@@ -58,10 +58,21 @@ function copyBundle(bundle: SISMEvidenceBundle): SISMEvidenceBundle {
   };
 }
 
+const LOCAL_CHUNK_CACHE_MAX = 48;
+const localChunkCache = new Map<string, SimilaritySearchResult[]>();
+
 function chunkLocalFiles(
   files: Array<{ name: string; content?: string }>,
-  subjectId: string
+  subjectId: string,
+  subjectVersion = ""
 ): SimilaritySearchResult[] {
+  const sig = files
+    .map((f) => `${f.name}:${f.content?.length ?? 0}:${f.content ? hashKey(f.content.slice(0, 256)) : "0"}`)
+    .join("|");
+  const cacheKey = `${subjectId}:${subjectVersion}:${hashKey(sig)}`;
+  const cached = localChunkCache.get(cacheKey);
+  if (cached) return cached;
+
   const results: SimilaritySearchResult[] = [];
 
   files.forEach((file, fileIdx) => {
@@ -99,6 +110,11 @@ function chunkLocalFiles(
     }
   });
 
+  if (localChunkCache.size >= LOCAL_CHUNK_CACHE_MAX) {
+    const oldest = localChunkCache.keys().next().value;
+    if (oldest !== undefined) localChunkCache.delete(oldest);
+  }
+  localChunkCache.set(cacheKey, results);
   return results;
 }
 
@@ -106,7 +122,8 @@ function rankLocalChunksHybrid(
   chunks: SimilaritySearchResult[],
   query: string,
   keyphrases: string[],
-  limit: number
+  limit: number,
+  preferredDocuments?: string[]
 ): SimilaritySearchResult[] {
   if (!chunks.length) return [];
 
@@ -134,7 +151,7 @@ function rankLocalChunksHybrid(
   const fused = computeReciprocalRankFusion(semanticProxyRanked, keywordScored, {
     limit: Math.max(limit * 2, 8),
   });
-  return postRerankHybridChunks(fused, query, limit);
+  return postRerankHybridChunks(fused, query, limit, { preferredDocuments });
 }
 
 export interface EvidenceSufficiency {
@@ -339,11 +356,20 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       cache,
     }) {
       const subjectId = subjectContext?.subjectId || "general";
+      const subjectVersion = subjectContext?.subjectVersion || "v0";
+      const preferredDocuments = subjectContext?.followUpDocumentHints;
       const files = subjectContext?.files ?? [];
       const chunkLimit = effort === "low" ? 3 : effort === "medium" ? 5 : 8;
 
       let rankedChunks: SimilaritySearchResult[] = [];
       let dbErrored = false;
+      let cachedLocalChunks: SimilaritySearchResult[] | null = null;
+      const getLocalChunks = () => {
+        if (!cachedLocalChunks) {
+          cachedLocalChunks = chunkLocalFiles(files, subjectId, subjectVersion);
+        }
+        return cachedLocalChunks;
+      };
 
       // 1. Try Postgres hybrid RAG when a concrete subject is attached.
       if (subjectId && subjectId !== "general" && subjectId !== "chat-only") {
@@ -355,6 +381,7 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
             accessToken,
             limit: chunkLimit,
             similarityThreshold: DEFAULT_SIMILARITY_THRESHOLD,
+            preferredDocuments,
           });
           // 'not_authenticated' means retrieval was never attempted (guest or
           // offline preview), not that the database failed. Only a real RPC
@@ -367,19 +394,21 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
         }
       }
 
-      // 2. Chunk & rank client-supplied subject files with hybrid RRF (never raw dump)
+      // 2. Chunk & rank client-supplied/unindexed subject files with hybrid RRF (never raw dump)
       if (files.length > 0) {
-        const localChunks = chunkLocalFiles(files, subjectId);
+        const localChunks = getLocalChunks();
         const rankedLocal = rankLocalChunksHybrid(
           localChunks,
           analysis.resolvedQuestion,
           analysis.keyphrases,
-          chunkLimit
+          chunkLimit,
+          preferredDocuments
         );
         rankedChunks = postRerankHybridChunks(
           [...rankedChunks, ...rankedLocal],
           analysis.resolvedQuestion,
-          chunkLimit
+          chunkLimit,
+          { preferredDocuments }
         );
       }
 
@@ -394,8 +423,8 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
 
       if (correctiveFallbackNeeded && files.length > 0 && analysis.keyphrases.length > 0) {
         const broadenedQuery = analysis.keyphrases.join(" ");
-        const localChunks = chunkLocalFiles(files, subjectId);
-        const broadened = rankLocalChunksHybrid(localChunks, broadenedQuery, analysis.keyphrases, chunkLimit);
+        const localChunks = getLocalChunks();
+        const broadened = rankLocalChunksHybrid(localChunks, broadenedQuery, analysis.keyphrases, chunkLimit, preferredDocuments);
         if (broadened.length > 0) {
           rankedChunks = broadened;
           const broadenedOverlap = keywordOverlap(broadenedQuery, broadened[0].content);
@@ -461,7 +490,7 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
       if (shouldRunWeb) {
         // User-scoped cache key: a shared process cache must never serve one
         // user's local evidence to another user asking the same question.
-        const cacheKey = hashKey(`${userId || "guest"}|${analysis.resolvedQuestion}|${subjectId}`);
+        const cacheKey = hashKey(`${userId || "guest"}|${analysis.resolvedQuestion}|${subjectId}|${subjectVersion}`);
         if (cache?.has(cacheKey)) return copyBundle(cache.get(cacheKey)!);
 
         try {
@@ -537,12 +566,13 @@ export function createKnowledgeSystem(deps: KnowledgeSystemDeps = {}): Knowledge
         if (files.length > 0 && sufficiency.missingEntities.length > 0) {
           retried = true;
           const missingQuery = sufficiency.missingEntities.join(" ");
-          const localChunks = chunkLocalFiles(files, subjectId);
+          const localChunks = getLocalChunks();
           const extraLocal = rankLocalChunksHybrid(
             localChunks,
             missingQuery,
             sufficiency.missingEntities,
-            4
+            4,
+            preferredDocuments
           );
           for (const chunk of extraLocal) {
             if (!bundle.evidence.some((e) => e.id === chunk.chunkId)) {

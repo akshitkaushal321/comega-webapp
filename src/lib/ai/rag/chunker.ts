@@ -42,9 +42,11 @@ export function chunkDocumentText(
 ): DocumentChunk[] {
   if (!text || text.trim().length === 0) return [];
 
-  const marked = splitPageMarkers(text);
-  if (marked.length > 1) {
-    return chunkDocumentPages(marked, documentId, subjectId, options);
+  if (/^\[Page \d+\]/m.test(text)) {
+    const marked = splitPageMarkers(text);
+    if (marked.length > 0) {
+      return chunkDocumentPages(marked, documentId, subjectId, options);
+    }
   }
 
   return chunkDocumentPages([{ pageNumber, text }], documentId, subjectId, options);

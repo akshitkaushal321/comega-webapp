@@ -4,12 +4,19 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
   type ReactNode,
 } from "react";
 import { supabase, isSupabaseConfigured, setRemoteUser } from "@/lib/supabase";
 import { syncRemoteLibrary } from "@/lib/subject-store";
+import {
+  clearLocalLearningData,
+  discardGuestSession,
+  hasActiveGuestSession,
+  startGuestSessionIfNeeded,
+} from "@/lib/guest-session";
 import type { Session, User } from "@supabase/supabase-js";
 
 interface AuthContextType {
@@ -66,6 +73,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
   }, [configured]);
+
+  // Guest/account data boundary (runs before the library sync below):
+  // - signed-in: guest data is discarded (never merged); an account switch
+  //   also wipes the previous account's local leftovers before server sync.
+  // - guest/signed-out: fresh session-only box per browser session; after a
+  //   sign-out the previous account's local caches are wiped first.
+  const previousUserIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading) return;
+    const currentUserId = user?.id ?? null;
+    const previousUserId = previousUserIdRef.current;
+
+    if (currentUserId) {
+      if (hasActiveGuestSession()) {
+        discardGuestSession();
+      } else if (previousUserId && previousUserId !== currentUserId) {
+        clearLocalLearningData();
+      }
+    } else {
+      if (previousUserId) clearLocalLearningData();
+      startGuestSessionIfNeeded();
+    }
+    previousUserIdRef.current = currentUserId;
+  }, [loading, user?.id]);
 
   useEffect(() => {
     setRemoteUser(user?.id ?? null);

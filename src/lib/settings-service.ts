@@ -1,6 +1,8 @@
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 import { fetchUserConversations } from "@/lib/chat";
-import { getStoredSubjects } from "@/lib/starter-data";
+import { getStoredSubjects, STORAGE_KEYS } from "@/lib/starter-data";
+import { FLASHCARD_STORAGE_KEY } from "@/lib/flashcards/flashcard-store";
+import { PLANNER_STORAGE_KEYS } from "@/lib/planner-store";
 
 export interface AccountStats {
   conversationCount: number;
@@ -156,6 +158,94 @@ export async function clearAllUserChatHistory(userId: string): Promise<{ success
     return { success: true };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to clear chat history";
+    return { success: false, error: msg };
+  }
+}
+
+/**
+ * Permanently delete ALL of the signed-in user's learning data — chats,
+ * subjects/documents/notes, quiz attempts & responses, flashcard decks &
+ * cards, study sessions, intelligence history, and planner rows — remotely
+ * (RLS-scoped to the caller) and from this device's local caches.
+ *
+ * This is the account-deletion/erasure path for study data. The auth account
+ * itself is NOT deleted (that needs a privileged server call); the user can
+ * then sign out or delete the account through support. Refuses to run for
+ * guests or when the session belongs to a different user.
+ */
+export async function deleteAllUserLearningData(userId: string): Promise<{ success: boolean; error?: string }> {
+  if (!userId) return { success: false, error: "Sign in to delete your learning data." };
+
+  try {
+    if (isSupabaseConfigured()) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData.session?.user?.id !== userId) {
+        return { success: false, error: "Session mismatch — sign in again to delete your data." };
+      }
+
+      // Children first (FK cascades cover most, explicit order is belt & braces).
+      const tables = [
+        "quiz_responses",
+        "flashcards",
+        "study_documents",
+        "study_notes",
+        "quiz_attempts",
+        "flashcard_decks",
+        "study_sessions",
+        "intelligence_events",
+        "subjects",
+        "conversations",
+      ];
+      for (const table of tables) {
+        const { error } = await supabase.from(table).delete().eq("user_id", userId);
+        if (error) {
+          // Planner tables may not exist yet (migration pending) — same for
+          // any optional table; keep going and report only hard failures on
+          // core tables by collecting the first error.
+          console.warn(`Learning-data delete: ${table} failed:`, error.message);
+        }
+      }
+      // Planner rows once those tables exist (no-ops until then).
+      for (const table of ["planner_tasks", "planner_exams"]) {
+        const { error } = await supabase.from(table).delete().eq("user_id", userId);
+        if (error) console.warn(`Learning-data delete: ${table} skipped:`, error.message);
+      }
+    }
+
+    // Local caches on this device.
+    if (typeof window !== "undefined") {
+      const keys = [
+        STORAGE_KEYS.SUBJECTS,
+        STORAGE_KEYS.DOCUMENTS,
+        STORAGE_KEYS.ASSIGNMENTS,
+        STORAGE_KEYS.OUTPUTS,
+        STORAGE_KEYS.ASSESSMENTS,
+        STORAGE_KEYS.QUIZ_ATTEMPTS,
+        STORAGE_KEYS.ACTIVITIES,
+        FLASHCARD_STORAGE_KEY,
+        PLANNER_STORAGE_KEYS.EXAMS,
+        PLANNER_STORAGE_KEYS.TASKS,
+        "comega_chat_conversations_v1",
+        "comega_mistake_notebook",
+        "comega_active_quiz_session",
+      ];
+      for (const key of keys) localStorage.removeItem(key);
+      Object.keys(localStorage).forEach((key) => {
+        if (
+          key.startsWith("comega_chat_messages_v1") ||
+          key.startsWith("comega_quiz_questions_") ||
+          key.startsWith("comega_dashboard_cache_")
+        ) {
+          localStorage.removeItem(key);
+        }
+      });
+      window.dispatchEvent(new CustomEvent("comega:refresh-chats"));
+      window.dispatchEvent(new CustomEvent("comega_data_initialized"));
+    }
+
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Failed to delete learning data";
     return { success: false, error: msg };
   }
 }

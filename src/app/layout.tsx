@@ -10,6 +10,8 @@ import { ThemeGuard } from "@/components/theme-guard";
 import { RouteUI } from "@/components/layout/route-ui";
 import { DesktopEntryGate } from "@/components/auth/desktop-entry-gate";
 import { RouteTransition } from "@/components/layout/route-transition";
+import { AppContextMenu } from "@/components/app-context-menu";
+import { Toaster } from "@/components/ui/sonner";
 
 const dmSans = DM_Sans({
   subsets: ["latin"],
@@ -48,6 +50,8 @@ export default function RootLayout({
         <ThemeGuard />
         <RouteUI />
         <AuthProvider><DesktopEntryGate><RouteTransition>{children}</RouteTransition></DesktopEntryGate></AuthProvider>
+        <AppContextMenu />
+        <Toaster position="bottom-right" theme="dark" closeButton />
       </body>
     </html>
   );

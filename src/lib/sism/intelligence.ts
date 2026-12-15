@@ -48,8 +48,8 @@ function evidenceBlock(
   const web = evidence.sources;
 
   const localText = local.length
-    ? `STUDENT NOTES (authoritative for these files):\n${local
-        .map((item) => `[${item.sourceId}] ${item.title}\n${item.text}`)
+    ? `STUDENT NOTES (authoritative for these files — cite document name and page number, e.g. "(Lecture1.pdf, p. 4)"):\n${local
+        .map((item) => `[${item.sourceId}] ${item.title} (p. ${item.page ?? 1})\n${item.text}`)
         .join("\n\n")}`
     : "";
 
@@ -103,8 +103,31 @@ export function createIntelligenceSystem(): IntelligenceSystem {
       gateway,
     }) {
       const subjectTitle = request.subjectContext?.subjectTitle;
-      const documentTitles = request.subjectContext?.files.map((file) => file.name);
+      const unavailableNames = new Set(
+        (request.subjectContext?.unavailableFiles ?? []).map((u) => u.name.toLowerCase())
+      );
+      const documentTitles = request.subjectContext?.files
+        .map((file) => file.name)
+        .filter((name) => !unavailableNames.has(name.toLowerCase()));
+      const outlineTitles = (request.subjectContext?.outlines ?? []).map((o) => o.documentTitle);
+      const allReadableTitles = [...new Set([...(documentTitles ?? []), ...outlineTitles])];
       const hasLocalEvidence = evidence.evidence.some((item) => item.kind === "local");
+      const outlinesBlock = request.subjectContext?.outlines?.length
+        ? `SUBJECT CHAPTERS & DOCUMENT STRUCTURE:\n${request.subjectContext.outlines
+            .map((o) => {
+              const heads = o.headings
+                .slice(0, 8)
+                .map((h) => `${h.heading} (p. ${h.pageNumber})`)
+                .join("; ");
+              return `- ${o.documentTitle} (${o.pageCount}p)${heads ? `: ${heads}` : ""}`;
+            })
+            .join("\n")}`
+        : "";
+      const unavailableBlock = request.subjectContext?.unavailableFiles?.length
+        ? `UNAVAILABLE / UNINDEXED SUBJECT FILES (DO NOT pretend to have read or cite these):\n${request.subjectContext.unavailableFiles
+            .map((u) => `- ${u.name} [${u.status}: ${u.reason}]`)
+            .join("\n")}\nIf the student asks about any unavailable file above, state clearly that it is ${request.subjectContext.unavailableFiles[0].status} and cannot be read yet.`
+        : "";
       // Casual delivery on a real study question must not downgrade the answer to
       // compact chat formatting; only genuinely conversational turns do.
       const conversationalTurn = isCasualConversation({
@@ -122,10 +145,12 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         buildComegaSystemPrompt({
           subjectTitle,
           studentName: "Student",
-          documentTitles,
+          documentTitles: allReadableTitles,
           // Avoid duplicating local notes when evidenceBlock already carries STUDENT NOTES.
           documentContent: hasLocalEvidence ? undefined : context.subjectExcerpt || undefined,
         }),
+        outlinesBlock,
+        unavailableBlock,
         `CURRENT RUNTIME DATE: ${runtimeDate} (Year ${runtimeYear}). Use the retrieved ${runtimeYear} evidence above directly; never default to a 2024 cutoff.`,
         languageGuidance({
           language: analysis.language,

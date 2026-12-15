@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
+import Link from "next/link";
 import {
   Copy,
   Check,
@@ -9,6 +10,8 @@ import {
   ThumbsUp,
   ThumbsDown,
   FileDown,
+  ClipboardCheck,
+  Layers,
 } from "lucide-react";
 import { Message } from "@/types";
 import { VoiceSpeakerButton } from "./voice-speaker-button";
@@ -22,6 +25,12 @@ import {
 interface MessageActionsProps {
   message: Message;
   onRegenerate?: () => void;
+  /** Re-answer with a simpler/detailed angle (last assistant message only). */
+  onRegenerateAngle?: (angle: "simpler" | "detailed") => void;
+  /** Deep link to a source-based quiz for this chat's subject/topic. */
+  quizHref?: string;
+  /** Deep link to the flashcard generator prefilled with this topic. */
+  flashcardsHref?: string;
   onSaveToLibrary?: (msg: Message) => void;
   isSaved?: boolean;
 }
@@ -29,6 +38,9 @@ interface MessageActionsProps {
 export const MessageActions = memo(function MessageActions({
   message,
   onRegenerate,
+  onRegenerateAngle,
+  quizHref,
+  flashcardsHref,
   onSaveToLibrary,
   isSaved = false,
 }: MessageActionsProps) {
@@ -164,6 +176,46 @@ export const MessageActions = memo(function MessageActions({
           <ThumbsDown className="h-4 w-4 text-white" strokeWidth={2.5} />
         </button>
       </div>
+
+      {/* Follow-up deepening (last answer only) */}
+      {onRegenerateAngle && (
+        <>
+          <button
+            onClick={() => onRegenerateAngle("simpler")}
+            disabled={isRegeneratingLocal}
+            className="ml-1 inline-flex h-8 items-center rounded-full border border-white/[0.08] px-3 text-[12px] font-medium text-[#A1A1AA] transition-all duration-150 hover:bg-white/[0.06] hover:text-white active:scale-[0.97] disabled:opacity-50"
+          >
+            Explain simpler
+          </button>
+          <button
+            onClick={() => onRegenerateAngle("detailed")}
+            disabled={isRegeneratingLocal}
+            className="inline-flex h-8 items-center rounded-full border border-white/[0.08] px-3 text-[12px] font-medium text-[#A1A1AA] transition-all duration-150 hover:bg-white/[0.06] hover:text-white active:scale-[0.97] disabled:opacity-50"
+          >
+            Go deeper
+          </button>
+        </>
+      )}
+
+      {/* Study next steps, grounded in this chat's subject/topic */}
+      {quizHref && (
+        <Link
+          href={quizHref}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] px-3 text-[12px] font-medium text-[#A1A1AA] transition-all duration-150 hover:bg-white/[0.06] hover:text-white active:scale-[0.97]"
+        >
+          <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={2} />
+          Quiz me
+        </Link>
+      )}
+      {flashcardsHref && (
+        <Link
+          href={flashcardsHref}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.08] px-3 text-[12px] font-medium text-[#A1A1AA] transition-all duration-150 hover:bg-white/[0.06] hover:text-white active:scale-[0.97]"
+        >
+          <Layers className="h-3.5 w-3.5" strokeWidth={2} />
+          Flashcards
+        </Link>
+      )}
     </div>
   );
 });
