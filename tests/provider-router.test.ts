@@ -1,16 +1,21 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- fetch fake mirrors the recorded-call harness */
 import test from "node:test";
 import assert from "node:assert/strict";
 
 process.env.GROQ_API_KEY = process.env.GROQ_API_KEY || "test-groq-key";
 process.env.NVIDIA_API_KEY = process.env.NVIDIA_API_KEY || "test-nvidia-key";
+process.env.OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY || "test-openrouter-key";
 process.env.EXA_API_KEY = process.env.EXA_API_KEY || "test-exa-key";
 delete process.env.GROQ_MODEL;
 delete process.env.NVIDIA_MODEL;
+delete process.env.OPENROUTER_MODEL;
+delete process.env.OPENROUTER_BASE_URL;
 
 const {
   streamRoutedChat,
   generateRoutedChat,
   selectProviderRoute,
+  providerStatus,
   AiProviderError,
 } = await import("../src/lib/ai/provider-router.ts");
 const { exaSearch } = await import("../src/lib/ai/exa.ts");
@@ -169,9 +174,10 @@ test("a mid-stream failure after the first token never falls back or duplicates"
 test("complex requests route primary to NVIDIA in the route plan", () => {
   const route = selectProviderRoute({ complexity: "complex" });
   assert.equal(route.primary, "nvidia");
-  assert.deepEqual(route.fallback, ["groq"]);
+  assert.deepEqual(route.fallback, ["groq", "openrouter"], "GLM is appended last, never ahead of Groq");
   const normal = selectProviderRoute({});
   assert.equal(normal.primary, "groq");
+  assert.deepEqual(normal.fallback, ["nvidia", "openrouter"], "GLM is last fallback for normal text too");
   const vision = selectProviderRoute({ requiresVision: true });
   assert.equal(vision.primary, "nvidia");
   assert.deepEqual(vision.fallback, [], "Groq must never receive image content");
@@ -207,6 +213,124 @@ test("non-streaming generation returns tool calls from the routed provider", asy
   });
   assert.equal(result.provider, "groq");
   assert.equal(result.toolCalls?.[0]?.name, "save_study_note");
+});
+
+test("Groq and NVIDIA failures fall back to OpenRouter GLM last, then stream", async () => {
+  const { calls, fetchImpl } = recordingFetch((call) => {
+    if (call.url.includes("groq.com")) {
+      return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+        status: 429,
+        headers: { "retry-after": "0", "Content-Type": "application/json" },
+      });
+    }
+    if (call.url.includes("nvidia.com")) {
+      return new Response(JSON.stringify({ error: { message: "unauthorized" } }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return sseResponse(["GLM ", "answer"]);
+  });
+  const chunks: string[] = [];
+  const iterator = streamRoutedChat({ ...baseParams, fetchImpl });
+  while (true) {
+    const step = await iterator.next();
+    if (step.done) {
+      assert.equal(step.value.provider, "openrouter");
+      assert.equal(step.value.model, "z-ai/glm-5.3:free");
+      break;
+    }
+    chunks.push(step.value);
+  }
+  assert.equal(chunks.join(""), "GLM answer");
+  const orCall = calls.find((c) => c.url.includes("openrouter.ai"));
+  assert.ok(orCall, "OpenRouter must be attempted");
+  assert.match(orCall.url, /^https:\/\/openrouter\.ai\/api\/v1\/chat\/completions$/);
+  assert.equal(orCall.body.model, "z-ai/glm-5.3:free");
+  assert.equal(orCall.headers.Authorization, `Bearer ${process.env.OPENROUTER_API_KEY}`);
+  assert.equal(calls.filter((c) => c.url.includes("nvidia.com")).length, 1);
+  assert.equal(calls.filter((c) => c.url.includes("openrouter.ai")).length, 1);
+  assert.ok(calls.at(-1)!.url.includes("openrouter.ai"), "GLM runs only after Groq+NVIDIA fail");
+});
+
+test("OpenRouter structured JSON response is returned when earlier providers fail", async () => {
+  const { calls, fetchImpl } = recordingFetch((call) => {
+    if (call.url.includes("openrouter.ai")) {
+      return new Response(
+        JSON.stringify({
+          choices: [{ finish_reason: "stop", message: { content: "{\"answer\":42}" } }],
+          usage: { prompt_tokens: 5, completion_tokens: 2 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify({ error: { message: "unauthorized" } }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  const result = await generateRoutedChat({
+    ...baseParams,
+    responseFormat: { type: "json_object" },
+    fetchImpl,
+  });
+  assert.equal(result.provider, "openrouter");
+  assert.equal(JSON.parse(result.text).answer, 42);
+  const orCall = calls.find((c) => c.url.includes("openrouter.ai"))!;
+  assert.deepEqual(orCall.body.response_format, { type: "json_object" });
+});
+
+test("OpenRouter tool calls are returned when earlier providers fail", async () => {
+  const { calls, fetchImpl } = recordingFetch((call) => {
+    if (call.url.includes("openrouter.ai")) {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: {
+                content: null,
+                tool_calls: [{ id: "call_glm", function: { name: "glm_lookup", arguments: "{\"x\":1}" } }],
+              },
+            },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 2 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    return new Response(JSON.stringify({ error: { message: "unauthorized" } }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  const result = await generateRoutedChat({
+    ...baseParams,
+    tools: [
+      {
+        type: "function",
+        function: { name: "glm_lookup", description: "Look up x", parameters: { type: "object", properties: { x: { type: "number" } } } },
+      },
+    ],
+    fetchImpl,
+  });
+  assert.equal(result.provider, "openrouter");
+  assert.equal(result.toolCalls?.[0]?.name, "glm_lookup");
+  assert.match(result.toolCalls?.[0]?.arguments ?? "", /"x":1/);
+  const orCall = calls.find((c) => c.url.includes("openrouter.ai"))!;
+  assert.equal(orCall.body.tools.length, 1);
+});
+
+test("providerStatus reports OpenRouter GLM without leaking secrets", () => {
+  const status = providerStatus();
+  const or = status.find((entry) => entry.provider === "openrouter");
+  assert.ok(or);
+  assert.equal(or.model, "z-ai/glm-5.3:free");
+  assert.equal(or.configured, true);
+  assert.equal(or.capabilities.vision, false);
+  assert.equal(or.capabilities.tools, true);
+  assert.equal(or.capabilities.structuredOutput, true);
+  assert.ok(!JSON.stringify(status).includes(process.env.OPENROUTER_API_KEY!));
 });
 
 test("Exa deep search maps results and sends the key as a bearer token", async () => {

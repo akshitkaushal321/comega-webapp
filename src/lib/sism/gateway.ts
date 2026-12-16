@@ -7,6 +7,7 @@
  *  - Normal text → Groq `openai/gpt-oss-120b`, NVIDIA fallback on failure.
  *  - Complex or high-effort reasoning → NVIDIA Nemotron, Groq fallback.
  *  - Images → NVIDIA Nemotron VL (Groq GPT-OSS has no vision).
+ *  - OpenRouter GLM-5.3 → final fallback only, after Groq/NVIDIA fail.
  * Fallback only happens before the first token, so a partial answer is
  * never regenerated. No prompt construction happens here.
  */

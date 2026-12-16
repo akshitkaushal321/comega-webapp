@@ -5,12 +5,15 @@
  *  - Groq   `openai/gpt-oss-120b`  → normal chat, tutoring, reasoning, coding.
  *  - NVIDIA `nvidia/nemotron-3.5-super-vl-120b-a12b` → vision, document
  *    understanding (text extracted upstream) and advanced/complex reasoning.
+ *  - OpenRouter `z-ai/glm-5.3:free` → last-resort reasoning fallback only.
  *  - Exa (see `exa.ts`) → semantic web search and deep research.
  *
  * Routing rules are deliberately conservative and capability-checked:
  *  - Groq is the default and the fallback for normal text.
  *  - NVIDIA is primary for high-effort/complex requests and mandatory for
  *    images because Groq's GPT-OSS endpoint rejects multimodal content.
+ *  - OpenRouter GLM-5.3 is appended as the FINAL fallback (after Groq and
+ *    NVIDIA) when configured; it is never a primary route.
  *  - Fallback only happens before the first token is yielded, so a partial
  *    answer is never regenerated or duplicated.
  *
@@ -20,7 +23,7 @@
 
 import type { ReasoningEffort } from "./effort.ts";
 
-export type AiProviderId = "groq" | "nvidia";
+export type AiProviderId = "groq" | "nvidia" | "openrouter";
 
 export interface ProviderCapabilities {
   text: boolean;
@@ -141,6 +144,10 @@ export class AiProviderError extends Error {
  * - NVIDIA Nemotron 3.5 Super VL: text 200, tool_calls 200, image_url 200.
  *   Raw PDF `image_url`/`file`/`input_file` parts returned 422, so documents
  *   are extracted to text before reaching the model.
+ * - OpenRouter GLM-5.3 (free endpoint, verified via OpenRouter's
+ *   `/models/{id}/endpoints`): supported_parameters include tools,
+ *   tool_choice, response_format and structured_outputs; input modalities
+ *   are text only, so vision/documents stay false.
  */
 export const PROVIDER_CAPABILITIES: Record<AiProviderId, ProviderCapabilities> = {
   groq: {
@@ -159,12 +166,22 @@ export const PROVIDER_CAPABILITIES: Record<AiProviderId, ProviderCapabilities> =
     vision: true,
     documents: false,
   },
+  openrouter: {
+    text: true,
+    streaming: true,
+    tools: true,
+    structuredOutput: true,
+    vision: false,
+    documents: false,
+  },
 };
 
 const DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 const DEFAULT_NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
+const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+const DEFAULT_OPENROUTER_MODEL = "z-ai/glm-5.3:free";
 
 export function providerConfigs(): Record<AiProviderId, ProviderConfig> {
   return {
@@ -182,18 +199,28 @@ export function providerConfigs(): Record<AiProviderId, ProviderConfig> {
       model: process.env.NVIDIA_MODEL || DEFAULT_NVIDIA_MODEL,
       capabilities: PROVIDER_CAPABILITIES.nvidia,
     },
+    openrouter: {
+      id: "openrouter",
+      label: "OpenRouter",
+      baseUrl: (process.env.OPENROUTER_BASE_URL || DEFAULT_OPENROUTER_BASE_URL).replace(/\/+$/, ""),
+      model: process.env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL,
+      capabilities: PROVIDER_CAPABILITIES.openrouter,
+    },
   };
 }
 
-export function providerApiKeys(provider: AiProviderId): string[] {
-  if (provider === "nvidia") {
-    const key = process.env.NVIDIA_API_KEY?.trim();
-    return key ? [key] : [];
-  }
+/** Primary key first, then numbered fallbacks (`<NAME>_2` … `<NAME>_5`). */
+function envApiKeys(baseName: string): string[] {
   return [
-    process.env.GROQ_API_KEY,
-    ...Array.from({ length: 4 }, (_, index) => process.env[`GROQ_API_KEY_${index + 2}`]),
+    process.env[baseName],
+    ...Array.from({ length: 4 }, (_, index) => process.env[`${baseName}_${index + 2}`]),
   ].filter((key): key is string => Boolean(key?.trim()));
+}
+
+export function providerApiKeys(provider: AiProviderId): string[] {
+  const baseName =
+    provider === "groq" ? "GROQ_API_KEY" : provider === "nvidia" ? "NVIDIA_API_KEY" : "OPENROUTER_API_KEY";
+  return envApiKeys(baseName);
 }
 
 export function isProviderConfigured(provider: AiProviderId): boolean {
@@ -202,7 +229,7 @@ export function isProviderConfigured(provider: AiProviderId): boolean {
 
 /** True when at least one text provider can answer. */
 export function isAnyProviderConfigured(): boolean {
-  return isProviderConfigured("groq") || isProviderConfigured("nvidia");
+  return isProviderConfigured("groq") || isProviderConfigured("nvidia") || isProviderConfigured("openrouter");
 }
 
 /**
@@ -223,10 +250,17 @@ export function selectProviderRoute(hints: ProviderRouteHints = {}): ProviderRou
     };
   }
 
+  // OpenRouter (GLM-5.3) is appended LAST in every fallback chain: existing
+  // primary/fallback behavior is unchanged, and GLM is only attempted after
+  // Groq and NVIDIA have both failed before the first token.
+  const reasoningFallback: AiProviderId[] = [];
+  if (isProviderConfigured("groq")) reasoningFallback.push("groq");
+  if (isProviderConfigured("openrouter")) reasoningFallback.push("openrouter");
+
   if (complex) {
     return {
       primary: "nvidia",
-      fallback: isProviderConfigured("groq") ? ["groq"] : [],
+      fallback: reasoningFallback,
       reason: "complex_reasoning",
       requiresVision,
     };
@@ -235,15 +269,19 @@ export function selectProviderRoute(hints: ProviderRouteHints = {}): ProviderRou
   if (highEffort || hints.preferNvidia) {
     return {
       primary: "nvidia",
-      fallback: isProviderConfigured("groq") ? ["groq"] : [],
+      fallback: reasoningFallback,
       reason: highEffort ? "high_effort" : "complex_reasoning",
       requiresVision,
     };
   }
 
+  const normalFallback: AiProviderId[] = [];
+  if (isProviderConfigured("nvidia")) normalFallback.push("nvidia");
+  if (isProviderConfigured("openrouter")) normalFallback.push("openrouter");
+
   return {
     primary: "groq",
-    fallback: isProviderConfigured("nvidia") ? ["nvidia"] : [],
+    fallback: normalFallback,
     reason: "normal_text",
     requiresVision,
   };
@@ -930,7 +968,7 @@ export async function generateRoutedChat(params: ProviderChatParams): Promise<Ro
 /** Human-readable, secret-free provider status for diagnostics. */
 export function providerStatus(): Array<{ provider: AiProviderId; model: string; configured: boolean; capabilities: ProviderCapabilities }> {
   const configs = providerConfigs();
-  return (["groq", "nvidia"] as const).map((provider) => ({
+  return (["groq", "nvidia", "openrouter"] as const).map((provider) => ({
     provider,
     model: configs[provider].model,
     configured: isProviderConfigured(provider),
