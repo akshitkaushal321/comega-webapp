@@ -184,7 +184,7 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
       if (formatting === "structured")
         add("Use a `##` headline, short `###` subheadings and bullet or numbered lists so the answer is scannable at a glance; never return one dense paragraph.");
       if (formatting === "compact")
-        add("Keep to a compact answer; no headings, tables, charts or resource blocks.");
+        add("Keep to a compact answer, but still structure explanatory content with a short heading and bullets or numbered steps — never one dense paragraph.");
       if (formatting === "plain") add("Use plain prose without markdown headings, tables or code fences.");
 
       if (verbosity === "concise") add("Keep to the essential answer; avoid extended tangents.");
@@ -194,7 +194,7 @@ export function createPersonalityAdaptationSystem(): PersonalityAdaptationSystem
       if (explanationStyle === "examples") add("Include one concrete worked example.");
       if (explanationStyle === "brief") add("Prefer a short direct explanation.");
 
-      if (isConversation) add("No headings, tables, charts or resource blocks.");
+      if (isConversation) add("Casual turn: keep it brief, but structure any explanatory answer with a short heading and bullets/steps instead of one dense paragraph.");
 
       return {
         tone,

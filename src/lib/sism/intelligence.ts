@@ -243,6 +243,25 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
         request.effort === "low"
           ? "Use ```chart fences only with valid JSON. Do not emit a resource block unless the student explicitly asks for study material."
           : "Use ```chart fences only with valid JSON. For a substantive study answer, ALWAYS finish with one ```resource fence of type \"note\" holding a compact, self-contained Markdown mini-note — Comega renders it as the study-material card at the end of the answer.",
+        // Format contract, last position for recency: brief depth means fewer
+        // bullets, never a dense prose paragraph, for study questions. The
+        // exemplar skeleton matters — abstract "use structure" rules alone
+        // get ignored on short definition questions.
+        ["definition", "causal", "procedure", "comparison", "exam_prep", "calculation"].includes(analysis.intent)
+          ? [
+              "FORMAT CONTRACT (mandatory — follow this exact shape, brief depth = fewer bullets, never prose):",
+              "**<one-line answer>**",
+              "## Key idea",
+              "- **<term/part>:** <one short line>",
+              "- **<term/part>:** <one short line>",
+              "## How it works",
+              "1. <step one>",
+              "2. <step two>",
+              "## Example",
+              "<one short example sentence>",
+              "A single dense paragraph is invalid for this question. If a section has nothing to add, drop the section — never merge everything back into prose.",
+            ].join("\n")
+          : "",
       ]
         .filter(Boolean)
         .join("\n\n");

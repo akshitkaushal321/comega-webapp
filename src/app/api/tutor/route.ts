@@ -166,8 +166,13 @@ export async function POST(req: Request) {
     clientSubjectFiles.length > 0 || subjectPdfs.length > 0 || attachmentPdfs.length > 0 || attachmentImages.length > 0;
   const chatIntent = classifyChatIntent(message);
   const isIdentityQuestion = /akshit|kaushal|founder|founded|comega|who are you/i.test(message);
+  // Definition/explanatory questions ("What is rag?") must take the full
+  // structured path even when short: the low-effort fast path answers them
+  // as one dense paragraph and ignores the structure rules.
+  const isStudyIntent = ["definition", "causal", "procedure", "comparison", "exam_prep", "calculation"].includes(analysis.intent);
   const isFastPath =
     !isIdentityQuestion &&
+    !isStudyIntent &&
     !analysis.isFollowUp &&
     (chatIntent.intent !== "learning" || (isSimpleFactualQuery(message) && !hasSubjectMaterial));
   // Casual chat needs less context — keeping it small reduces token pressure.
@@ -569,12 +574,12 @@ export async function POST(req: Request) {
 
   // Conversation-specific formatting stays separate from personality policy.
   const conversationGuidance = isConversation
-    ? `\n\nRESPONSE FORMAT — NORMAL CHAT: Write about 3–5 concise sentences. Use plain prose; simple lists or short code are fine when useful. Do not add headings, tables, charts, or resource blocks unless the student explicitly asks for them.`
+    ? `\n\nRESPONSE FORMAT — NORMAL CHAT: Match the format to the question. Simple factual or greeting turns: answer briefly in a few sentences. Explanatory turns: use the structured format — a short ## heading, bullets or numbered steps for parts/processes, one idea per short paragraph (1–2 sentences). Break any paragraph longer than three sentences into bullets.`
     : "";
   const generationEffort = isFastPath
     ? { ...EFFORT_PROFILES.low, maxTokens: Math.min(EFFORT_PROFILES.low.maxTokens, 900) }
     : isConversation
-      ? { ...effort, maxTokens: Math.min(effort.maxTokens, 1200), promptGuidance: "NORMAL CHAT FORMAT: Use about 3–5 concise sentences. Simple lists and short code snippets are fine when useful. No headings, tables, charts, or resource blocks unless asked." }
+      ? { ...effort, maxTokens: Math.min(effort.maxTokens, 1200), promptGuidance: "NORMAL CHAT FORMAT: Match format to the question — brief prose for simple facts, but structured headings/bullets/numbered steps for anything explanatory. Never return one dense paragraph when the answer has parts or steps." }
       : effort;
   // Verified identity + product knowledge. This is structured context for the
   // model to reason over semantically — not a set of canned answers or keyword
@@ -662,7 +667,7 @@ CRITICAL PEDAGOGICAL BOUNDARIES:
 REQUEST COMPLEXITY: ${analysis.complexity || "moderate"}. Target depth: ${analysis.responseDepth || "balanced"}.
 ${analysis.secondaryIntents?.length ? `SECONDARY INTENTS: ${analysis.secondaryIntents.join(", ")}.` : ""}
 
-${generationEffort.promptGuidance}`;
+${generationEffort.promptGuidance}${isStudyIntent ? `\n\nFORMAT CONTRACT (mandatory — follow this exact shape, brief depth = fewer bullets, never prose):\n**<one-line answer>**\n## Key idea\n- **<term/part>:** <one short line>\n- **<term/part>:** <one short line>\n## How it works\n1. <step one>\n2. <step two>\n## Example\n<one short example sentence>\nA single dense paragraph is invalid for this question. If a section has nothing to add, drop the section — never merge everything back into prose.` : ""}`;
 
   // ── SISM path ────────────────────────────────────────────────────────────
   // Text-only streaming runs through the seven SISM systems. Image attachments
