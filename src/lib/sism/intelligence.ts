@@ -17,6 +17,7 @@ import { buildPersonalityPolicy } from "../ai/personality-policy.ts";
 import { buildComegaSystemPrompt } from "../ai/system-prompt.ts";
 import { isCodingQuery } from "./planner.ts";
 import { isCasualConversation } from "./conversation-mode.ts";
+import { selectVisualPlan } from "./visual-plan.ts";
 import type {
   IntelligenceSystem,
   SISMGenerationEnvelope,
@@ -137,6 +138,14 @@ export function createIntelligenceSystem(): IntelligenceSystem {
         message: request.message,
       });
       const codingQuery = !conversationalTurn && isCodingQuery(analysis.resolvedQuestion);
+      // One deterministic format decision for this turn (table / chart /
+      // flowchart / mind map / timeline / equations), or none at all.
+      const visualPlan = selectVisualPlan({
+        intent: analysis.intent,
+        question: analysis.resolvedQuestion,
+        requestKind: conversationalTurn ? "conversation" : analysis.requestKind,
+        routeClass: analysis.routeClass,
+      });
       const now = new Date();
       const runtimeDate = now.toISOString().slice(0, 10);
       const runtimeYear = now.getUTCFullYear();
@@ -198,7 +207,7 @@ export function createIntelligenceSystem(): IntelligenceSystem {
           ? `RESPONSE FORMAT PREFERENCES (structure and depth only): ${style.restrictions.join(" ")}`
           : "",
         analysis.intent === "calculation" || plan.formatFlags.math
-          ? "VERIFICATION: Show each intermediate calculation step clearly and double-check arithmetic and units before stating the final result."
+          ? "VERIFICATION: Show each intermediate calculation step clearly, double-check arithmetic and units, verify domain constraints and boundary cases, and state equality conditions before presenting the final result. Never present an unverified result as mathematically correct."
           : "",
         codingQuery
           ? "CODE QUALITY: Provide clean, properly indented, runnable code in fenced blocks with an explicit language tag, followed by a concise walkthrough and key edge cases."
@@ -243,6 +252,9 @@ Never violate mandatory constraints. Before finalising, verify every mandatory c
         request.effort === "low"
           ? "Use ```chart fences only with valid JSON. Do not emit a resource block unless the student explicitly asks for study material."
           : "Use ```chart fences only with valid JSON. For a substantive study answer, ALWAYS finish with one ```resource fence of type \"note\" holding a compact, self-contained Markdown mini-note — Comega renders it as the study-material card at the end of the answer.",
+        // Deterministic format choice for this turn. Empty for plain answers,
+        // so no visual is ever generated "just because".
+        visualPlan.guidance,
         // Format contract, last position for recency: brief depth means fewer
         // bullets, never a dense prose paragraph, for study questions. The
         // exemplar skeleton matters — abstract "use structure" rules alone

@@ -8,6 +8,9 @@ import { resolveCitationSource } from "@/lib/ai/citations";
 import { languageLabel, resolveLanguage, splitTokensByLine, tokenize, TOKEN_COLORS } from "@/lib/highlight";
 import { normalizeRunnerLanguage } from "@/lib/code-runner/languages";
 import { ChartErrorBoundary, ChartPending, ChartUnavailable, ChatChart } from "./chat-chart";
+import { DiagramBlock } from "./diagram-views";
+import { InlineMath, MathBlock } from "./math";
+import { splitDisplayMathSegments, tokenizeInline } from "@/lib/ai/math-format";
 
 interface MarkdownRendererProps {
   content: string;
@@ -181,41 +184,6 @@ function CodeBlock({ language, code, isOpen = false, onOpenRunner }: CodeBlockPr
   );
 }
 
-function MermaidFlow({ source }: { source: string }) {
-  const lines = source.split("\n").map((line) => line.trim()).filter(Boolean);
-  const direction = /\bLR\b|\bRL\b/.test(lines[0] || "") ? "horizontal" : "vertical";
-  const nodeLabels = new Map<string, string>();
-  const edges: Array<{ from: string; to: string; label?: string }> = [];
-
-  for (const line of lines.slice(1)) {
-    const edge = line.match(/([\w-]+)\s*-->(?:\|([^|]+)\|)?\s*([\w-]+)/);
-    if (edge) edges.push({ from: edge[1], to: edge[3], label: edge[2]?.trim() });
-    for (const match of line.matchAll(/([\w-]+)\s*(?:\[([^\]]+)\]|\(([^)]+)\)|\{([^}]+)\})/g)) {
-      nodeLabels.set(match[1], match[2] || match[3] || match[4]);
-    }
-  }
-  if (edges.length === 0) return <pre className="my-3 overflow-x-auto rounded-lg bg-[#181818] p-4 text-[12px] text-[#D4D4D8]">{source}</pre>;
-  for (const edge of edges) {
-    if (!nodeLabels.has(edge.from)) nodeLabels.set(edge.from, edge.from);
-    if (!nodeLabels.has(edge.to)) nodeLabels.set(edge.to, edge.to);
-  }
-
-  return (
-    <div role="img" aria-label="Inline flowchart" className={`my-4 flex ${direction === "horizontal" ? "flex-row flex-wrap items-center" : "flex-col items-start"} gap-2 overflow-x-auto py-1`}>
-      {edges.map((edge, index) => (
-        <div key={`${edge.from}-${edge.to}-${index}`} className={`flex ${direction === "horizontal" ? "flex-row" : "flex-col"} items-center gap-2`}>
-          {index === 0 && <div className="rounded-lg border border-white/15 bg-zinc-800/70 px-3 py-2 text-sm text-[#D4D4D8]">{nodeLabels.get(edge.from)}</div>}
-          <div className={`flex ${direction === "horizontal" ? "flex-row" : "flex-col"} items-center gap-1 text-[#A1A1AA]`} aria-hidden="true">
-            {edge.label && <span className="text-[11px]">{edge.label}</span>}
-            <span>{direction === "horizontal" ? "→" : "↓"}</span>
-          </div>
-          <div className="rounded-lg border border-white/15 bg-zinc-800/70 px-3 py-2 text-sm text-[#D4D4D8]">{nodeLabels.get(edge.to)}</div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function renderChartBlock(source: string, key: string): React.ReactNode {
   const spec = parseChartSpec(source);
   if (!spec) return <ChartUnavailable key={key} />;
@@ -227,15 +195,29 @@ function renderChartBlock(source: string, key: string): React.ReactNode {
 }
 
 export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStreaming = false, sources = [], compact = false, onOpenRunner }: MarkdownRendererProps) {
+  const [settling, setSettling] = useState(false);
+  const [prevStreaming, setPrevStreaming] = useState(isStreaming);
+  if (isStreaming !== prevStreaming) {
+    setPrevStreaming(isStreaming);
+    setSettling(!isStreaming && prevStreaming);
+  }
+  useEffect(() => {
+    if (!settling) return;
+    const timer = window.setTimeout(() => setSettling(false), 380);
+    return () => window.clearTimeout(timer);
+  }, [settling]);
+
+  const animateWords = isStreaming || settling;
+
   const elements = useMemo(() => {
-    const inline = (text: string) => renderInline(text, sources, isStreaming);
+    const inline = (text: string) => renderInline(text, sources, animateWords);
     const lines = content.replace(/\r\n/g, "\n").split("\n");
     const result: React.ReactNode[] = [];
     let tableRows: string[][] = [];
     let codeLines: string[] = [];
     let inCode = false;
     let codeLanguage = "";
-    let inMath = false;
+    let inMath: "$$" | "\\[" | null = null;
     let mathLines: string[] = [];
 
     const flushTable = (key: number) => {
@@ -280,7 +262,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           result.push(isChartFence || isJsonChart
             ? renderChartBlock(source, `chart-${index}`)
             : lowerLang === "mermaid"
-              ? <MermaidFlow key={`diagram-${index}`} source={source} />
+              ? <DiagramBlock key={`diagram-${index}`} source={source} />
               : <CodeBlock key={`code-${index}`} language={codeLanguage} code={source} onOpenRunner={onOpenRunner} />);
           codeLines = [];
           inCode = false;
@@ -293,22 +275,62 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
       }
       if (inCode) { codeLines.push(line); continue; }
 
-      const displayMath = line.trim().match(/^\$\$([\s\S]+)\$\$$/);
-      if (displayMath && line.trim().length > 4) {
-        result.push(<div key={`math-${index}`} role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-white">{displayMath[1].trim()}</div>);
-        continue;
-      }
-      if (line.trim() === "$$") {
-        if (inMath) {
-          result.push(<div key={`math-${index}`} role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-white">{mathLines.join(" ")}</div>);
+      if (inMath) {
+        const closeDelim = inMath === "$$" ? "$$" : "\\]";
+        const closeIdx = line.indexOf(closeDelim);
+        if (closeIdx !== -1) {
+          const before = line.slice(0, closeIdx).trimEnd();
+          if (before) mathLines.push(before);
+          const tex = mathLines.join("\n").trim();
+          if (tex) {
+            result.push(<MathBlock key={`math-${index}`} tex={tex} />);
+          }
           mathLines = [];
-          inMath = false;
-        } else inMath = true;
+          inMath = null;
+          const after = line.slice(closeIdx + 2).trim();
+          if (after) {
+            result.push(<p key={`math-after-${index}`} className="cm-tutor-p">{inline(after)}</p>);
+          }
+        } else {
+          mathLines.push(line);
+        }
         continue;
       }
-      if (inMath) { mathLines.push(line.trim()); continue; }
 
       const trimmedLine = line.trim();
+      const lineSegments = splitDisplayMathSegments(line);
+      const hasDisplayMathSegment = lineSegments.some((seg) => seg.type === "display-math");
+
+      if (hasDisplayMathSegment) {
+        if (tableRows.length) flushTable(index);
+        if (lineSegments.length === 1 && lineSegments[0].type === "display-math") {
+          result.push(<MathBlock key={`math-${index}`} tex={lineSegments[0].tex} />);
+        } else {
+          lineSegments.forEach((seg, segIdx) => {
+            if (seg.type === "display-math") {
+              result.push(<MathBlock key={`math-${index}-${segIdx}`} tex={seg.tex} />);
+            } else if (seg.value.trim()) {
+              result.push(<p key={`p-${index}-${segIdx}`} className="cm-tutor-p">{inline(seg.value.trim())}</p>);
+            }
+          });
+        }
+        continue;
+      }
+
+      if (trimmedLine.startsWith("$$")) {
+        if (tableRows.length) flushTable(index);
+        inMath = "$$";
+        const firstPart = trimmedLine.slice(2).trimEnd();
+        if (firstPart) mathLines.push(firstPart);
+        continue;
+      }
+      if (trimmedLine.startsWith("\\[")) {
+        if (tableRows.length) flushTable(index);
+        inMath = "\\[";
+        const firstPart = trimmedLine.slice(2).trimEnd();
+        if (firstPart) mathLines.push(firstPart);
+        continue;
+      }
       const nextLine = (lines[index + 1] ?? "").trim();
       const looksLikeSeparator = /^[\s|:.-]+$/.test(nextLine) && nextLine.includes("-") && nextLine.includes("|");
       const isTableRow =
@@ -326,18 +348,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         continue;
       }
 
-      const heading = line.match(/^\s*(#{1,4})\s+(.+)$/);
+      const heading = line.match(/^\s*(#{1,6})\s+(.+)$/);
       if (heading) {
         const level = heading[1].length;
         const Tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
-        // Headings sit ~3px above body copy so the hierarchy is readable at a
-        // glance while streaming (Android renders the same scale).
-        const size = level === 1 ? "text-[22px]" : level === 2 ? "text-[20px]" : "text-[18px]";
-        // Never show "#" markers in chat headings, even if the model emits
-        // doubled/closed ATX markers or indents the heading.
         const headingText = heading[2].replace(/^#+\s*/, "").replace(/\s*#+\s*$/, "").trim();
         result.push(
-          <Tag key={index} className={`mb-2 mt-7 font-semibold leading-[1.4] text-white first:mt-0 ${size}`}>
+          <Tag key={index} className={`cm-tutor-heading ${level === 1 ? "text-[20px] font-semibold" : level === 2 ? "text-[18px] font-medium" : "text-[16px] font-medium"}`}>
             {inline(headingText)}
           </Tag>
         );
@@ -367,7 +384,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         }
         index = cursor - 1;
         result.push(
-          <ul key={`ul-${index}`} className="my-3 list-disc pl-[22px] font-light marker:text-white/60">
+          <ul key={`ul-${index}`} className={`cm-tutor-list list-disc pl-[22px] font-light marker:text-white/60`}>
             {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ul>
         );
@@ -390,14 +407,15 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
           cursor += 1;
         }
         index = cursor - 1;
+        const startNumber = Number(numbered[1]);
         result.push(
-          <ol key={`ol-${index}`} className="my-3 list-decimal pl-[22px] font-light marker:text-white/60">
+          <ol key={`ol-${index}`} start={startNumber !== 1 ? startNumber : undefined} className={`cm-tutor-list list-decimal pl-[22px] font-light marker:text-white/60`}>
             {items.map((item, itemIndex) => <li key={itemIndex} className="my-2 pl-1 leading-[1.7]">{inline(item)}</li>)}
           </ol>
         );
         continue;
       }
-      result.push(<p key={index} className="my-3 leading-[1.7] font-light first:mt-0">{inline(line.trim().replace(/^#+\s*/, ""))}</p>);
+      result.push(<p key={index} className="cm-tutor-p">{inline(line.trim().replace(/^#+\s*/, ""))}</p>);
     }
 
     if (inCode) {
@@ -409,13 +427,22 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
         if (isStreaming) result.push(<ChartPending key="chart-pending" />);
       } else {
         result.push(lowerLang === "mermaid"
-          ? <MermaidFlow key="diagram-open" source={source} />
+          ? <DiagramBlock key="diagram-open" source={source} />
           // During streaming the fence is still open: show a skeleton so the
           // block doesn't flicker as lines arrive one by one.
           : <CodeBlock key="code-open" language={codeLanguage} code={source} isOpen={isStreaming} onOpenRunner={onOpenRunner} />);
       }
     }
-    if (inMath && mathLines.length) result.push(<div key="math-open" role="math" className="my-3 overflow-x-auto rounded-lg bg-zinc-900/60 px-4 py-3 font-mono text-[14px] text-white">{mathLines.join(" ")}</div>);
+    if (inMath && mathLines.length) {
+      const tex = mathLines.join("\n").trim();
+      if (tex) {
+        result.push(
+          isStreaming
+            ? <div key="math-open" role="math" className="my-3 overflow-x-auto rounded-[12px] border border-white/[0.07] bg-white/[0.015] px-4 py-3 font-mono text-[13.5px] text-[#E4E4E7]">{tex}</div>
+            : <MathBlock key="math-open" tex={tex} />
+        );
+      }
+    }
     if (tableRows.length) flushTable(lines.length);
 
     // Attach the blinking caret to the end of the last paragraph, so it sits
@@ -438,7 +465,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content, isStre
     }
 
     return result;
-  }, [content, sources, isStreaming, onOpenRunner]);
+  }, [animateWords, content, sources, isStreaming, onOpenRunner]);
 
   return (
     <div
@@ -553,64 +580,61 @@ function CitationBadge({ source, marker, index, alignRight }: { source: External
   );
 }
 
-function renderInline(text: string, sources: ExternalSource[] = [], animateWords = false): React.ReactNode {
-  // Order matters: triple emphasis before bold before italic. Math and code are
-  // captured whole so symbols inside them are never treated as emphasis.
-  const parts = text.split(
-    /(\*\*\*[^*\n]+\*\*\*|\*\*[^*\n]+\*\*|\*[^\s*](?:[^*\n]*[^\s*])?\*|\$[^$\n]+\$|`[^`\n]+`|~~[^~\n]+~~|\[\d+\]|!?\[[^\]\n]*\]\(https?:\/\/[^\s)]+\))/g
-  );
-  return parts.map((part, index) => {
-    const link = part.match(/^(!?)\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)$/);
-    if (link) {
-      const [, bang, label, url] = link;
-      if (bang === "!") {
-        return <img key={index} src={url} alt={label} loading="lazy" className="my-2 max-h-[320px] w-auto max-w-full rounded-[12px] border border-white/10 object-contain" />;
-      }
-      return (
-        <a key={index} href={url} target="_blank" rel="noopener noreferrer" className="text-white underline decoration-white/40 underline-offset-2 transition-colors hover:decoration-white">
-          {label || url}
-        </a>
-      );
-    }
-    const citation = part.match(/^\[(\d+)\]$/);
-    if (citation) {
-      const source = resolveCitationSource(sources, part);
-      if (source) {
+function renderInline(text: string, sources: ExternalSource[] = [], animateWords = false, keyPrefix = ""): React.ReactNode {
+  const tokens = tokenizeInline(text);
+  return tokens.map((token, index) => {
+    const key = `${keyPrefix}-${index}`;
+    switch (token.type) {
+      case "image":
+        return <img key={key} src={token.url} alt={token.alt} loading="lazy" className="my-2 max-h-[320px] w-auto max-w-full rounded-[12px] border border-white/10 object-contain" />;
+      case "link":
         return (
-          <CitationBadge
-            key={index}
-            source={source}
-            marker={part}
-            index={index}
-            alignRight={Number(citation[1]) % 2 === 0}
-          />
+          <a key={key} href={token.url} target="_blank" rel="noopener noreferrer" className="text-white underline decoration-white/40 underline-offset-2 transition-colors hover:decoration-white">
+            {token.label ? renderInline(token.label, sources, animateWords, `${key}l`) : token.url}
+          </a>
         );
+      case "citation": {
+        const source = resolveCitationSource(sources, token.marker);
+        if (source) {
+          return (
+            <CitationBadge
+              key={key}
+              source={source}
+              marker={token.marker}
+              index={index}
+              alignRight={token.num % 2 === 0}
+            />
+          );
+        }
+        return <span key={key} className="text-[10px] text-[#8E8E9E]">{token.marker}</span>;
       }
-      return <span key={index} className="text-[10px] text-[#8E8E9E]">{part}</span>;
+      case "bolditalic":
+        return (
+          <strong key={key} className="font-semibold italic text-white">
+            {renderInline(token.value, sources, animateWords, `${key}bi`)}
+          </strong>
+        );
+      case "bold":
+        return (
+          <strong key={key} className="font-semibold text-white">
+            {renderInline(token.value, sources, animateWords, `${key}b`)}
+          </strong>
+        );
+      case "italic":
+        return (
+          <em key={key} className="italic">
+            {renderInline(token.value, sources, animateWords, `${key}i`)}
+          </em>
+        );
+      case "math":
+        return <InlineMath key={key} tex={token.tex} />;
+      case "code":
+        return <code key={key} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-white">{token.value}</code>;
+      case "strike":
+        return <del key={key}>{renderInline(token.value, sources, animateWords, `${key}s`)}</del>;
+      case "text":
+      default:
+        return animateWords ? renderWordSpans(token.value, `${key}w`) : token.value;
     }
-    if (part.startsWith("***") && part.endsWith("***")) {
-      const inner = part.slice(3, -3).trim();
-      return (
-        <strong key={index} className="font-normal italic text-white">
-          {animateWords ? renderWordSpans(inner, `bi${index}`) : inner}
-        </strong>
-      );
-    }
-    if (part.startsWith("**") && part.endsWith("**")) {
-      const inner = part.slice(2, -2).trim();
-      return (
-        <strong key={index} className="font-normal text-white">
-          {animateWords ? renderWordSpans(inner, `b${index}`) : inner}
-        </strong>
-      );
-    }
-    if (part.startsWith("*") && part.endsWith("*")) {
-      const inner = part.slice(1, -1).trim();
-      return <em key={index} className="italic">{animateWords ? renderWordSpans(inner, `i${index}`) : inner}</em>;
-    }
-    if (part.startsWith("$") && part.endsWith("$")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-white">{part.slice(1, -1)}</code>;
-    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded-[5px] border border-white/[0.06] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.85em] text-white">{part.slice(1, -1)}</code>;
-    if (part.startsWith("~~") && part.endsWith("~~")) return <del key={index}>{part.slice(2, -2)}</del>;
-    return animateWords ? renderWordSpans(part, `w${index}`) : part;
   });
 }

@@ -4,6 +4,7 @@ import { memo, useState } from "react";
 import { X, FileDown, BookmarkPlus, Check, Sparkles, Clock3, Copy } from "lucide-react";
 import { GeneratedResource } from "@/types";
 import { MarkdownRenderer } from "./markdown-renderer";
+import { downloadResourcePdf } from "@/lib/pdf/resource-pdf";
 
 interface ResourcePreviewModalProps {
   resource: GeneratedResource | null;
@@ -21,9 +22,24 @@ export const ResourcePreviewModal = memo(function ResourcePreviewModal({
   const [copied, setCopied] = useState(false);
   if (!resource) return null;
 
-  const isPdf = resource.type === "pdf";
+  const handleDownload = async () => {
+    try {
+      const exported = await downloadResourcePdf({
+        title: resource.title,
+        content: resource.content,
+        description: resource.description,
+        type: resource.type,
+        topics: resource.topics,
+        level: resource.level,
+      });
+      if (exported) return;
+      handleMarkdown();
+    } catch (error) {
+      console.error("Download failed:", error);
+    }
+  };
 
-  const handleDownload = () => {
+  const handleMarkdown = () => {
     try {
       const blob = new Blob([resource.content], { type: "text/markdown;charset=utf-8" });
       const filename = `${resource.title.replace(/[\s/\\?%*:|"<>]/g, "_").replace(/\.pdf$/i, "")}.md`;
@@ -71,7 +87,7 @@ export const ResourcePreviewModal = memo(function ResourcePreviewModal({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] bg-white/[0.02] px-4 py-3.5 sm:px-5">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-[11px] border border-[#579BFF]/20 bg-[#579BFF]/10 text-[#8FC0FF]">
+            <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-[11px] border border-[#EE217F]/25 bg-[#EE217F]/12 text-[#FF8FB8]">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -124,8 +140,15 @@ export const ResourcePreviewModal = memo(function ResourcePreviewModal({
               onClick={handleDownload}
               className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-white/[0.1] bg-white/[0.04] px-3 text-[11.5px] font-medium text-[#E5E7EB] transition-colors hover:bg-white/[0.08]"
             >
-              <FileDown className="h-3.5 w-3.5 text-[#8FC0FF]" aria-hidden="true" />
-              {isPdf ? "Download content" : "Download"}
+              <FileDown className="h-3.5 w-3.5 text-[#FF8FB8]" aria-hidden="true" />
+              Download PDF
+            </button>
+            <button
+              onClick={handleMarkdown}
+              title="Download as Markdown"
+              className="text-[11px] text-[#71717A] underline underline-offset-2 transition-colors hover:text-[#D4D4D8]"
+            >
+              Markdown
             </button>
             <button
               onClick={() => onSaveToLibrary(resource)}

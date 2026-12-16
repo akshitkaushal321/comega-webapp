@@ -25,6 +25,7 @@ import { classifyChatIntent, isSimpleFactualQuery } from "@/lib/cpie/intent-clas
 import { EFFORT_PROFILES, resolveEffort } from "@/lib/ai/effort";
 import { researchExternal, resolveResearchPolicy } from "@/lib/ai/external-search";
 import { analyseQuestion, classifyRequestKind, languageGuidance } from "@/lib/ai/nlp";
+import { selectVisualPlan } from "@/lib/sism/visual-plan";
 import { buildPersonalityPolicy } from "@/lib/ai/personality-policy";
 import { sanitizeChartsInResponse } from "@/lib/ai/chart-parser";
 import type { ComegaEvent, CpieUserContext } from "@/types/backend";
@@ -175,6 +176,13 @@ export async function POST(req: Request) {
     !isStudyIntent &&
     !analysis.isFollowUp &&
     (chatIntent.intent !== "learning" || (isSimpleFactualQuery(message) && !hasSubjectMaterial));
+  // Same deterministic format decision the SISM path uses, so the legacy
+  // (non-streaming / attachment) path produces the same shapes.
+  const visualPlan = selectVisualPlan({
+    intent: analysis.intent,
+    question: analysis.resolvedQuestion,
+    requestKind: isConversation ? "conversation" : requestKind,
+  });
   // Casual chat needs less context — keeping it small reduces token pressure.
   const historyBudget = isConversation
     ? Math.min(effort.historyCharBudget, 1200)
@@ -667,7 +675,7 @@ CRITICAL PEDAGOGICAL BOUNDARIES:
 REQUEST COMPLEXITY: ${analysis.complexity || "moderate"}. Target depth: ${analysis.responseDepth || "balanced"}.
 ${analysis.secondaryIntents?.length ? `SECONDARY INTENTS: ${analysis.secondaryIntents.join(", ")}.` : ""}
 
-${generationEffort.promptGuidance}${isStudyIntent ? `\n\nFORMAT CONTRACT (mandatory — follow this exact shape, brief depth = fewer bullets, never prose):\n**<one-line answer>**\n## Key idea\n- **<term/part>:** <one short line>\n- **<term/part>:** <one short line>\n## How it works\n1. <step one>\n2. <step two>\n## Example\n<one short example sentence>\nA single dense paragraph is invalid for this question. If a section has nothing to add, drop the section — never merge everything back into prose.` : ""}`;
+${generationEffort.promptGuidance}${visualPlan.guidance ? `\n\n${visualPlan.guidance}` : ""}${isStudyIntent ? `\n\nFORMAT CONTRACT (mandatory — follow this exact shape, brief depth = fewer bullets, never prose):\n**<one-line answer>**\n## Key idea\n- **<term/part>:** <one short line>\n- **<term/part>:** <one short line>\n## How it works\n1. <step one>\n2. <step two>\n## Example\n<one short example sentence>\nA single dense paragraph is invalid for this question. If a section has nothing to add, drop the section — never merge everything back into prose.` : ""}`;
 
   // ── SISM path ────────────────────────────────────────────────────────────
   // Text-only streaming runs through the seven SISM systems. Image attachments

@@ -52,7 +52,6 @@ import { ttsEngine } from "@/lib/voice/tts";
 import { useAuth } from "@/components/auth/auth-provider";
 import { getStoredOnboarding, rememberDetectedLanguage, usePreferences } from "@/lib/settings";
 import { detectLanguage, analyseQuestion, classifyRequestKind } from "@/lib/ai/nlp";
-import type { SISMResearchStage } from "@/types/sism";
 import { toast } from "sonner";
 import {
   generateChatTitle,
@@ -321,8 +320,6 @@ const REASONING_OPTIONS = [
   { id: "medium", label: "Medium" },
   { id: "high", label: "High" },
 ] as const;
-
-type ReasoningLevel = (typeof REASONING_OPTIONS)[number]["id"];
 
 /* ─── Custom SVG Icons (Memoized with Muted Accent Colors) ─────────────── */
 const SummaryIcon = memo(function SummaryIcon() {
@@ -864,6 +861,17 @@ export default function TutorPage() {
     setIsTyping,
     lastPrompt,
     setLastPrompt,
+    researchStage,
+    setResearchStage,
+    cardsByMessage,
+    setCardsByMessage,
+    activeModelId,
+    setActiveModelId,
+    reasoningLevel,
+    setReasoningLevel,
+    abortControllerRef,
+    generationActiveRef,
+    sendInFlightRef,
     savedMessages,
     setSavedMessages,
     savedResources,
@@ -877,10 +885,6 @@ export default function TutorPage() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [previewResource, setPreviewResource] = useState<GeneratedResource | null>(null);
   const [saveModalResource, setSaveModalResource] = useState<SaveTargetResource | null>(null);
-  // Contextual knowledge cards are generated once an answer settles. They are
-  // keyed by assistant message id and kept in client state only — the core
-  // response-generation pipeline and stored messages stay untouched.
-  const [cardsByMessage, setCardsByMessage] = useState<Record<string, KnowledgeCard[]>>({});
   const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(() => Boolean(routeConvId && routeConvId !== activeConvId));
   // Server and first client render must agree; pick the session greeting after mount.
@@ -894,10 +898,6 @@ export default function TutorPage() {
   const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [effortMenuOpen, setEffortMenuOpen] = useState(false);
-  const [activeModelId, setActiveModelId] = useState<string>(MODEL_OPTIONS[0].id);
-  const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>("medium");
-  // Backend-driven research activity stage, surfaced over the tutor SSE stream.
-  const [researchStage, setResearchStage] = useState<SISMResearchStage | null>(null);
   const [showLatest, setShowLatest] = useState(false);
 
   // Gemini-style compact composer: starts as a slim pill on an empty chat and
@@ -965,9 +965,6 @@ export default function TutorPage() {
 
   const chatContainerRef = useRef<HTMLDivElement | null>(null);
   const isUserScrolledUpRef = useRef(false);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const generationActiveRef = useRef(false);
-  const sendInFlightRef = useRef(false);
   const messagesLengthRef = useRef(0);
   const lastPromptRef = useRef("");
   const [sendError, setSendError] = useState<string | null>(null);
@@ -1068,7 +1065,7 @@ export default function TutorPage() {
     isUserScrolledUpRef.current = true;
     stopSmoothFollow();
     setShowLatest(true);
-  }, [stopSmoothFollow]);
+  }, [generationActiveRef, stopSmoothFollow]);
 
   // Track if user manually scrolled up so we don't yank their reading position.
   // Frames produced by the follow loop are ignored, otherwise our own easing
@@ -1081,7 +1078,7 @@ export default function TutorPage() {
     setShowLatest(distanceFromBottom > 120);
     // Scrolling back to the bottom while generating re-arms the smooth follow.
     if (!isUserScrolledUpRef.current && generationActiveRef.current) startSmoothFollow();
-  }, [startSmoothFollow]);
+  }, [generationActiveRef, startSmoothFollow]);
 
   // "Latest" jump button: re-arm follow and ease back to the newest content.
   const scrollToLatest = useCallback(() => {
@@ -1148,7 +1145,7 @@ export default function TutorPage() {
     };
     window.addEventListener("comega:new-chat", handleNewChat);
     return () => window.removeEventListener("comega:new-chat", handleNewChat);
-  }, [router, stopSmoothFollow]);
+  }, [abortControllerRef, generationActiveRef, router, sendInFlightRef, stopSmoothFollow]);
 
   /** Cards are a post-answer enhancement; failures never affect the answer. */
   const requestKnowledgeCards = useCallback(
@@ -1211,7 +1208,7 @@ export default function TutorPage() {
         })
         .catch(() => { /* optional enhancement — never fail the answer */ });
     },
-    [activeSubject.title, isChatOnly, preferences.responseLanguage]
+    [activeSubject.title, isChatOnly, preferences.responseLanguage, setCardsByMessage]
   );
 
   /**
@@ -1304,7 +1301,7 @@ export default function TutorPage() {
 
     run();
     return () => { isCancelled = true; };
-  }, [routeConvId, user?.id, router, loadConversation, setSelectedSubjectId, restoreCardsForConversation]);
+  }, [routeConvId, user?.id, router, loadConversation, setSelectedSubjectId, setCardsByMessage, restoreCardsForConversation]);
 
   const handleSaveMessage = useCallback(
     (msg: Message) => {
@@ -1351,7 +1348,7 @@ export default function TutorPage() {
     }
     generationActiveRef.current = false;
     setIsTyping(false);
-  }, [setIsTyping]);
+  }, [abortControllerRef, generationActiveRef, setIsTyping]);
 
   const executeTutorGeneration = useCallback(
     async (
@@ -1692,7 +1689,7 @@ export default function TutorPage() {
         }
       }
     },
-    [activeSubject.id, activeSubject.title, isChatOnly, messages, reasoningLevel, preferences.allowDataPersonalization, preferences.responseLanguage, requestKnowledgeCards, session, user, setIsTyping, setLastPrompt, setMessages]
+    [abortControllerRef, activeSubject.id, activeSubject.title, generationActiveRef, isChatOnly, messages, reasoningLevel, preferences.allowDataPersonalization, preferences.responseLanguage, requestKnowledgeCards, session, user, setIsTyping, setLastPrompt, setMessages, setResearchStage]
   );
 
   const handleVoiceTranscript = useCallback((newText: string) => {
@@ -1848,6 +1845,8 @@ export default function TutorPage() {
       setSelectedChip,
       stopRecording,
       recordStudyActivity,
+      generationActiveRef,
+      sendInFlightRef,
       user,
     ]
   );

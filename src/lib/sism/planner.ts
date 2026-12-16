@@ -9,6 +9,7 @@ import type { ReasoningEffort } from "../ai/effort";
 import { EFFORT_PROFILES } from "../ai/effort.ts";
 import { isCasualConversation } from "./conversation-mode.ts";
 import { isVisuallyRelevant } from "./visual-relevance.ts";
+import { selectVisualPlan } from "./visual-plan.ts";
 import type {
   ResponseArchitectureSystem,
   SISMPlanSection,
@@ -67,6 +68,14 @@ export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
 
       void evidence; // Evidence affects prompt content, not deterministic structure.
 
+      // One deterministic format decision, reused by the prompt itself.
+      const visual = selectVisualPlan({
+        intent: analysis.intent,
+        question: analysis.resolvedQuestion,
+        requestKind: conversational ? "conversation" : analysis.requestKind,
+        routeClass: analysis.routeClass,
+      });
+
       // The retrieval permission system is the single image gate at every effort.
       const wantsImages = imagePermission
         ? imagePermission.allowed
@@ -96,10 +105,13 @@ export function createResponseArchitectureSystem(): ResponseArchitectureSystem {
       return {
         sections: [...sections],
         formatFlags: {
-          table: analysis.intent === "comparison" || analysis.routeClass === "DEEP_COMPARATIVE_ANALYSIS",
-          chart: !conversational && isChartRequest(`${analysis.resolvedQuestion} ${(analysis.keyphrases ?? []).join(" ")}`),
+          table:
+            visual.allowTable ||
+            analysis.intent === "comparison" ||
+            analysis.routeClass === "DEEP_COMPARATIVE_ANALYSIS",
+          chart: !conversational && visual.allowChart,
           resource: false,
-          math: analysis.intent === "calculation",
+          math: analysis.intent === "calculation" || visual.primary === "math",
           images: wantsImages,
         },
         depth:

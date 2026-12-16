@@ -13,6 +13,7 @@ import {
   GitBranch,
 } from "lucide-react";
 import { GeneratedResource } from "@/types";
+import { downloadResourcePdf } from "@/lib/pdf/resource-pdf";
 
 interface ResourceCardProps {
   resource: GeneratedResource;
@@ -52,9 +53,20 @@ export const ResourceCard = memo(function ResourceCard({
   const [downloading, setDownloading] = useState(false);
   const { icon, label } = typeMeta(resource.type);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     setDownloading(true);
     try {
+      // Real PDF first; if the engine cannot load (offline), keep the previous
+      // Markdown download so the note is never lost.
+      const exported = await downloadResourcePdf({
+        title: resource.title,
+        content: resource.content,
+        description: resource.description,
+        type: resource.type,
+        topics: resource.topics,
+        level: resource.level,
+      });
+      if (exported) return;
       const blob = new Blob([resource.content], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -117,8 +129,8 @@ export const ResourceCard = memo(function ResourceCard({
           type="button"
           onClick={handleDownload}
           disabled={downloading}
-          title="Download as Markdown"
-          aria-label="Download note"
+          title="Download as PDF"
+          aria-label="Download note as PDF"
           className={ACTION_CLASS}
         >
           <FileDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
