@@ -9,20 +9,38 @@ const platforms = [
   {
     id: "windows",
     label: "WINDOWS",
+    badge: "v1.0.7 · 116.3 MB",
     title: "Comega for Windows",
     description: "A focused study window for your materials, tutor, and progress.",
-    meta: ["Windows 10 or 11", "Same account as the web app"],
+    meta: [
+      "Windows 10 or 11 (64-bit)",
+      "Version 1.0.7 · 116.3 MB (.exe)",
+      "Same account as the web app",
+    ],
     mark: WindowsMark,
     buttonLabel: "Download for Windows",
+    downloadUrl:
+      "https://github.com/akshitkaushal321/comega-webapp/releases/download/v1.0.7/Comega.Setup.1.0.7.exe",
+    fileName: "Comega.Setup.1.0.7.exe",
+    hint: "Windows Installer (.exe) · 116.3 MB",
   },
   {
     id: "android",
     label: "ANDROID",
+    badge: "v1.3.0 · 22.7 MB",
     title: "Comega for Android",
     description: "Your subjects and tutor close at hand, wherever you study.",
-    meta: ["Android 10 or later", "Same account as the web app"],
+    meta: [
+      "Android 10 or later",
+      "Version 1.3.0 · 22.7 MB (.apk)",
+      "Same account as the web app",
+    ],
     mark: AndroidMark,
     buttonLabel: "Download for Android",
+    downloadUrl:
+      "https://github.com/akshitkaushal321/comega-webapp/releases/download/v1.0.7/app-release.apk",
+    fileName: "app-release.apk",
+    hint: "Android Release (.apk) · 22.7 MB",
   },
 ] as const;
 
@@ -97,7 +115,7 @@ export function DownloadClient() {
           <span>with you.</span>
         </h1>
         <p className="lead">
-          Comega is coming to Windows and Android — the same connected learning space, wherever you study.
+          Download Comega for Windows and Android — the same connected learning space, wherever you study.
         </p>
 
         <div className="download-cards">
@@ -115,7 +133,7 @@ export function DownloadClient() {
                   </span>
                   <span className="download-badge">
                     <span className="download-badge-dot" aria-hidden="true" />
-                    Coming soon
+                    {platform.badge}
                   </span>
                 </div>
 
@@ -137,17 +155,16 @@ export function DownloadClient() {
                 </div>
 
                 <div className="download-card-foot">
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
+                  <a
+                    href={platform.downloadUrl}
+                    download={platform.fileName}
                     className="download-cta-btn"
                   >
                     <Mark aria-hidden="true" />
                     <span>{platform.buttonLabel}</span>
                     <ArrowDownRight aria-hidden="true" />
-                  </button>
-                  <span className="download-cta-hint">Build not available yet</span>
+                  </a>
+                  <span className="download-cta-hint">{platform.hint}</span>
                 </div>
               </article>
             );
@@ -155,7 +172,7 @@ export function DownloadClient() {
         </div>
 
         <p className="download-availability-note">
-          Downloads aren&apos;t open yet. These buttons will activate here as each build becomes available.
+          Latest production builds are ready to install on Windows and Android.
         </p>
       </section>
 
@@ -173,7 +190,7 @@ export function DownloadClient() {
             number="01"
             icon={Download}
             title="Get the app"
-            text="When your platform is ready, grab the build from this page."
+            text="Choose Windows or Android above to download the latest installer."
           />
           <DownloadStep
             number="02"
